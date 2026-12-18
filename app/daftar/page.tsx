@@ -687,7 +687,7 @@ export default function DaftarPublicPage() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {[
                   { key: 'reguler' as const, title: 'Paket Reguler', sub: 'Kamar Reguler Putra', b: billingReguler },
-                  { key: 'vip' as const, title: 'Paket VIP (Al-Fachriyah 1–4)', sub: 'Fasilitas Kamar VIP + Dipan', b: billingVip },
+                  { key: 'vip' as const, title: 'Paket VIP', sub: 'Fasilitas Kamar VIP + Dipan', b: billingVip },
                 ].map((opt) => {
                   const active = paket === opt.key;
                   return (
@@ -759,7 +759,7 @@ export default function DaftarPublicPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
               <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-xs text-slate-700">
-                <p className="font-bold text-slate-900">Tanggal Pendaftaran Tercatat Otomatis</p>
+                <p className="font-bold text-slate-900">Tanggal Pendaftaran</p>
                 <p className="font-mono font-bold text-emerald-800 mt-1">{todayIso}</p>
                 <p className="text-[11px] text-slate-500 mt-0.5">
                   Siapkan berkas fisik wajib saat datang/sowan ke pondok.
