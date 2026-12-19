@@ -5,12 +5,15 @@ import {
   AlertCircle,
   Building2,
   CheckCircle2,
+  CreditCard,
   Landmark,
+  Layers,
   Palette,
   Save,
   Settings,
   SlidersHorizontal,
   Sparkles,
+  ToggleRight,
   Wallet,
   X,
 } from 'lucide-react';
@@ -48,6 +51,11 @@ import {
   NEW_MASTER_PEMBAYARAN_SEEDS,
   resolveCanonicalDompetForItem,
 } from '@/lib/keuangan';
+import {
+  DompetPosPembayaranTab,
+  ModulAktifUnitTab,
+  SusunanDivisiTab,
+} from '@/components/UnitSettingsTabs';
 
 const MODULE_DISPLAY_LABELS: Record<string, string> = {
   beranda: 'Beranda Utama',
@@ -75,23 +83,39 @@ const TAB_ITEMS: Array<{
   label: string;
   shortLabel: string;
   icon: React.ComponentType<{ className?: string }>;
+  allowKeuangan?: boolean;
 }> = [
   { key: 'identitas', label: '1. Identitas & Rekening', shortLabel: '1. Identitas', icon: Building2 },
   { key: 'legalitas', label: '2. Logo, Stempel & TTD', shortLabel: '2. Logo & Kop', icon: Landmark },
   { key: 'keuangan', label: '3. Keuangan & Tarif', shortLabel: '3. Keuangan', icon: Wallet },
   { key: 'operasional', label: '4. Aturan Divisi & Kamar', shortLabel: '4. Aturan & Kal', icon: SlidersHorizontal },
-  { key: 'tema', label: '5. Tema & Tampilan', shortLabel: '5. Tema & Tampilan', icon: Palette },
+  { key: 'modul', label: '5. Modul Aktif Unit', shortLabel: '5. Modul Unit', icon: ToggleRight },
+  { key: 'divisi', label: '6. Susunan Divisi', shortLabel: '6. Divisi', icon: Layers },
+  { key: 'dompet_pos', label: '7. Dompet & Pos Pembayaran', shortLabel: '7. Dompet & Pos', icon: CreditCard, allowKeuangan: true },
+  { key: 'tema', label: '8. Tema & Tampilan', shortLabel: '8. Tema', icon: Palette, allowKeuangan: true },
 ];
 
 export default function PengaturanPage() {
   const {
     pengurus,
     isSuperAdmin,
+    isBendahara,
+    canEditModule,
     jabatanLabels,
     editableModules,
   } = useAuth();
   const canEdit = isSuperAdmin;
   const canManageFinance = isSuperAdmin;
+  const canManageDompetPos = isSuperAdmin || isBendahara || canEditModule('keuangan');
+  const visibleTabs = useMemo(
+    () =>
+      isSuperAdmin
+        ? TAB_ITEMS
+        : canManageDompetPos
+        ? TAB_ITEMS.filter((t) => t.allowKeuangan)
+        : [],
+    [isSuperAdmin, canManageDompetPos]
+  );
 
   const [activeTab, setActiveTab] = useState<PengaturanTabKey>('tema');
   const [loading, setLoading] = useState(true);
@@ -342,12 +366,14 @@ export default function PengaturanPage() {
     const timer = setTimeout(() => {
       if (isSuperAdmin) {
         setActiveTab((prev) => (prev === 'tema' ? 'identitas' : prev));
+      } else if (canManageDompetPos) {
+        setActiveTab((prev) => (prev === 'dompet_pos' || prev === 'tema' ? prev : 'dompet_pos'));
       } else {
         setActiveTab('tema');
       }
     }, 0);
     return () => clearTimeout(timer);
-  }, [isSuperAdmin]);
+  }, [isSuperAdmin, canManageDompetPos]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -740,14 +766,14 @@ export default function PengaturanPage() {
         </section>
       )}
 
-      {/* NAVIGASI 5 TAB (Hanya tampil untuk Super Admin) */}
-      {isSuperAdmin && (
+      {/* NAVIGASI TAB (Super Admin: semua tab; Keuangan: Dompet & Pos + Tema) */}
+      {visibleTabs.length > 0 && (
         <div
           role="tablist"
           aria-label="Kategori Pengaturan Aplikasi"
           className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 p-1.5 bg-slate-100 rounded-xl border border-slate-200"
         >
-          {TAB_ITEMS.map((tab, idx) => {
+          {visibleTabs.map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.key;
             return (
@@ -758,8 +784,6 @@ export default function PengaturanPage() {
                 aria-selected={active}
                 onClick={() => setActiveTab(tab.key)}
                 className={`min-h-[40px] px-3 py-2 rounded-lg text-xs font-semibold inline-flex items-center justify-center sm:justify-start gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
-                  idx === TAB_ITEMS.length - 1 ? 'col-span-2 sm:col-span-1' : ''
-                } ${
                   active
                     ? 'bg-white text-emerald-800 shadow-xs border border-slate-200/80'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
@@ -835,7 +859,28 @@ export default function PengaturanPage() {
         />
       )}
 
-      {(!isSuperAdmin || activeTab === 'tema') && (
+      {isSuperAdmin && activeTab === 'modul' && (
+        <ModulAktifUnitTab isSuperAdmin={isSuperAdmin} onToast={showToast} />
+      )}
+
+      {isSuperAdmin && activeTab === 'divisi' && (
+        <SusunanDivisiTab isSuperAdmin={isSuperAdmin} onToast={showToast} />
+      )}
+
+      {canManageDompetPos && activeTab === 'dompet_pos' && (
+        <DompetPosPembayaranTab
+          canManage={canManageDompetPos}
+          todayStr={todayStr}
+          masterItems={masterItems}
+          riwayatMap={riwayatMap}
+          onRefreshLegacyMaster={async () => {
+            await loadAllData(false);
+          }}
+          onToast={showToast}
+        />
+      )}
+
+      {((!isSuperAdmin && !canManageDompetPos) || activeTab === 'tema') && (
         <TemaAplikasiTab
           tema={formData.aturan_operasional.tema}
           logoUrl={formData.logo_url}

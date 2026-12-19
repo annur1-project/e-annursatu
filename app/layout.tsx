@@ -11,6 +11,7 @@ import Navbar from '@/components/Navbar';
 import ThemeProvider from '@/components/ThemeProvider';
 import ServiceWorkerRegister from '@/components/ServiceWorkerRegister';
 import { AuthProvider } from '@/lib/auth';
+import { UnitConfigProvider } from '@/components/UnitConfigProvider';
 
 const plusJakarta = Plus_Jakarta_Sans({
   subsets: ['latin'],
@@ -77,7 +78,9 @@ export default function RootLayout({
         <ThemeProvider />
         <ServiceWorkerRegister />
         <AuthProvider>
-          <Navbar>{children}</Navbar>
+          <UnitConfigProvider>
+            <Navbar>{children}</Navbar>
+          </UnitConfigProvider>
         </AuthProvider>
       </body>
     </html>

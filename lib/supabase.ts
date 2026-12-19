@@ -1,4 +1,10 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import {
+  buildDefaultDivisiSeed,
+  buildDefaultDompetSeed,
+  buildDefaultPosPembayaranSeed,
+  DEFAULT_MODUL_AKTIF,
+} from './unit';
 
 type Row = Record<string, unknown>;
 
@@ -115,6 +121,35 @@ function createMockSupabaseClient(): SupabaseClient {
   const nowIso = new Date().toISOString();
 
   const db: Record<string, Row[]> = {
+    master_unit_asrama: [
+      {
+        id: 'unit-induk-putra',
+        kode_unit: 'induk_putra',
+        nama_unit: 'Induk Putra',
+        modul_aktif: { ...DEFAULT_MODUL_AKTIF },
+        aktif: true,
+        updated_at: nowIso,
+      },
+      {
+        id: 'unit-al-burhany',
+        kode_unit: 'al_burhany',
+        nama_unit: 'Al-Burhany',
+        modul_aktif: { ...DEFAULT_MODUL_AKTIF },
+        aktif: true,
+        updated_at: nowIso,
+      },
+      {
+        id: 'unit-az-zubaidah',
+        kode_unit: 'az_zubaidah',
+        nama_unit: 'Az-Zubaidah',
+        modul_aktif: { ...DEFAULT_MODUL_AKTIF },
+        aktif: true,
+        updated_at: nowIso,
+      },
+    ],
+    master_divisi: buildDefaultDivisiSeed('induk_putra') as unknown as Row[],
+    master_dompet: buildDefaultDompetSeed('induk_putra') as unknown as Row[],
+    master_pos_pembayaran: buildDefaultPosPembayaranSeed('induk_putra') as unknown as Row[],
     profiles: [
       {
         id: 'mock-admin-id',

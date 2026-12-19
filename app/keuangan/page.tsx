@@ -65,6 +65,14 @@ import {
   uploadKeuanganLampiranImage,
 } from '@/lib/keuangan';
 import { TransparencyBanner, useAuth } from '@/lib/auth';
+import {
+  ACTIVE_UNIT_KODE,
+  mapDompetToLegacyKey,
+  slugifyKode,
+  UNIT_CONFIG_UPDATED_EVENT,
+  type MasterDompetItem,
+  type MasterPosPembayaranItem,
+} from '@/lib/unit';
 
 function isBisyarohTransaction(tx: { kategori?: string | null; keterangan?: string | null }): boolean {
   const kat = String(tx.kategori || '').toLowerCase();
@@ -492,6 +500,8 @@ export default function KeuanganPage() {
   const [loading, setLoading] = useState<boolean>(true);
   const [santriList, setSantriList] = useState<SantriItem[]>([]);
   const [masterPembayaran, setMasterPembayaran] = useState<MasterPembayaranItem[]>([]);
+  const [unitDompetList, setUnitDompetList] = useState<MasterDompetItem[]>([]);
+  const [unitPosList, setUnitPosList] = useState<MasterPosPembayaranItem[]>([]);
   const [tarifRiwayat, setTarifRiwayat] = useState<TarifRiwayatItem[]>([]);
   const [pembayaranDetails, setPembayaranDetails] = useState<PembayaranDetailItem[]>([]);
   const [kasTransaksi, setKasTransaksi] = useState<KeuanganTransaksiItem[]>([]);
@@ -719,6 +729,8 @@ export default function KeuanganPage() {
         kasRes,
         pengaturanRes,
         pengurusRes,
+        unitDompetRes,
+        unitPosRes,
       ] = await Promise.all([
         supabase.from('santri').select('*').order('nama_lengkap', { ascending: true }),
         supabase.from('master_pembayaran').select('*').eq('aktif', true).order('urutan', { ascending: true }),
@@ -733,6 +745,16 @@ export default function KeuanganPage() {
         canViewBisyaroh
           ? supabase.from('v_pengurus_lengkap').select('*').eq('status', 'aktif').order('nama_lengkap', { ascending: true })
           : Promise.resolve({ data: null, error: null }),
+        supabase
+          .from('master_dompet')
+          .select('*')
+          .eq('kode_unit', ACTIVE_UNIT_KODE)
+          .order('urutan_tampil', { ascending: true }),
+        supabase
+          .from('master_pos_pembayaran')
+          .select('*')
+          .eq('kode_unit', ACTIVE_UNIT_KODE)
+          .order('urutan_tampil', { ascending: true }),
       ]);
 
       if (santriRes.data) {
@@ -748,6 +770,12 @@ export default function KeuanganPage() {
       }
 
       if (masterRes.data) setMasterPembayaran(masterRes.data as MasterPembayaranItem[]);
+      if (!unitDompetRes.error && Array.isArray(unitDompetRes.data)) {
+        setUnitDompetList(unitDompetRes.data as MasterDompetItem[]);
+      }
+      if (!unitPosRes.error && Array.isArray(unitPosRes.data)) {
+        setUnitPosList(unitPosRes.data as MasterPosPembayaranItem[]);
+      }
       if (riwayatRes.data) setTarifRiwayat(riwayatRes.data as TarifRiwayatItem[]);
       if (detailRes.data) setPembayaranDetails(detailRes.data as PembayaranDetailItem[]);
       if (kasRes.data) setKasTransaksi(kasRes.data as KeuanganTransaksiItem[]);
@@ -809,7 +837,14 @@ export default function KeuanganPage() {
     const timer = setTimeout(() => {
       void fetchAllData();
     }, 0);
-    return () => clearTimeout(timer);
+    const handleUnitUpdated = () => {
+      void fetchAllData();
+    };
+    window.addEventListener(UNIT_CONFIG_UPDATED_EVENT, handleUnitUpdated);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener(UNIT_CONFIG_UPDATED_EVENT, handleUnitUpdated);
+    };
   }, [fetchAllData]);
 
   // ==========================================================================
@@ -985,11 +1020,56 @@ export default function KeuanganPage() {
     });
   }, [tahunAjaran, todayStr]);
 
-  // Item Tahunan Aktif (termasuk 4 pos wajib: Al-Adzkar, Almamater, Kitab Madin, Infaq Madin + pemetaan dompet kanonik, bebas duplikat)
+  // Item Tahunan & Custom Aktif (termasuk pos dinamis dari master_pos_pembayaran + 4 pos wajib + riwayat tanggal berlaku)
   const itemTahunanList = useMemo(() => {
     const fallbackStart = todayStr ? Number(todayStr.slice(0, 4)) : 0;
     const startYear = parseInt(tahunAjaran.split('/')[0] || String(fallbackStart), 10);
     const refDate = startYear ? `${startYear}-07-01` : todayStr || '';
+
+    const dompetById = new Map<string, MasterDompetItem>();
+    unitDompetList.forEach((d) => dompetById.set(d.id, d));
+
+    const inactivePosKodes = new Set<string>();
+    const inactivePosNames = new Set<string>();
+    unitPosList
+      .filter((p) => !p.aktif)
+      .forEach((p) => {
+        if (p.kode_item) inactivePosKodes.add(p.kode_item.trim().toLowerCase());
+        if (p.kode_sinkron_akademik) {
+          inactivePosKodes.add(String(p.kode_sinkron_akademik).trim().toLowerCase());
+        }
+        inactivePosNames.add(p.nama_item.trim().toLowerCase());
+      });
+
+    const posNominalByKey = new Map<string, number>();
+    const posDompetNameByKey = new Map<string, string>();
+    const posVirtualItems: MasterPembayaranItem[] = unitPosList
+      .filter((p) => p.aktif && p.jenis_tagihan !== 'bulanan')
+      .map((p) => {
+        const kode =
+          (p.kode_sinkron_akademik || '').trim() ||
+          (p.kode_item || '').trim() ||
+          `custom_${slugifyKode(p.nama_item)}`;
+        const linkedDompet = p.dompet_id ? dompetById.get(p.dompet_id) : undefined;
+        const legacyDompet = mapDompetToLegacyKey(linkedDompet);
+        posNominalByKey.set(kode.toLowerCase(), Number(p.nominal_default || 0));
+        posNominalByKey.set(p.nama_item.trim().toLowerCase(), Number(p.nominal_default || 0));
+        if (linkedDompet?.nama_dompet) {
+          posDompetNameByKey.set(kode.toLowerCase(), linkedDompet.nama_dompet);
+          posDompetNameByKey.set(p.nama_item.trim().toLowerCase(), linkedDompet.nama_dompet);
+        }
+        return {
+          id: `pos-${p.id}`,
+          kode,
+          nama_item: p.nama_item,
+          tipe_periode: 'tahunan' as const,
+          kategori_santri: 'semua' as const,
+          dompet_tujuan: legacyDompet,
+          wajib_ndalem: Boolean(p.wajib_ndalem),
+          aktif: true,
+          urutan: Number(p.urutan_tampil || 99),
+        };
+      });
 
     const baseTahunan = masterPembayaran.filter((m) => m.tipe_periode === 'tahunan');
     const existingKodes = new Set(masterPembayaran.map((m) => m.kode.trim().toLowerCase()));
@@ -1015,26 +1095,35 @@ export default function KeuanganPage() {
     const seenKodes = new Set<string>();
     const seenNames = new Set<string>();
 
-    return [...baseTahunan, ...missingVirtual]
+    return [...baseTahunan, ...posVirtualItems, ...missingVirtual]
       .sort((a, b) => Number(a.urutan || 0) - Number(b.urutan || 0))
       .filter((m) => {
         const k = m.kode.trim().toLowerCase();
         const n = m.nama_item.trim().toLowerCase();
+        if (inactivePosKodes.has(k) || inactivePosNames.has(n)) return false;
         if (seenKodes.has(k) || seenNames.has(n)) return false;
         seenKodes.add(k);
         seenNames.add(n);
         return true;
       })
-      .map((m) => ({
-        ...m,
-        dompet_tujuan: resolveCanonicalDompetForItem(m.kode, m.dompet_tujuan),
-        nominal: getNominalByKodeAndDate(
-          m.kode,
-          refDate,
-          ANNUAL_FEE_FALLBACK_NOMINALS[m.kode] || 50000
-        ),
-      }));
-  }, [masterPembayaran, tahunAjaran, todayStr, getNominalByKodeAndDate]);
+      .map((m) => {
+        const kLower = m.kode.trim().toLowerCase();
+        const nLower = m.nama_item.trim().toLowerCase();
+        const posFallback =
+          posNominalByKey.get(kLower) ??
+          posNominalByKey.get(nLower) ??
+          ANNUAL_FEE_FALLBACK_NOMINALS[m.kode] ??
+          50000;
+        const resolvedDompet = resolveCanonicalDompetForItem(m.kode, m.dompet_tujuan);
+        return {
+          ...m,
+          dompet_tujuan: resolvedDompet,
+          customDompetLabel:
+            posDompetNameByKey.get(kLower) ?? posDompetNameByKey.get(nLower) ?? undefined,
+          nominal: getNominalByKodeAndDate(m.kode, refDate, posFallback),
+        };
+      });
+  }, [masterPembayaran, unitDompetList, unitPosList, tahunAjaran, todayStr, getNominalByKodeAndDate]);
 
   // ==========================================================================
   // DAFTAR KAMAR LENGKAP (TANPA DUPLIKAT & NATURAL SORT)
@@ -4132,7 +4221,7 @@ export default function KeuanganPage() {
                                           : 'bg-emerald-100 text-emerald-800'
                                       }`}
                                     >
-                                      {isMda ? 'Dompet MDA' : isPendaftaran ? 'Pendaftaran' : 'Syahriyah'}
+                                      {it.customDompetLabel || (isMda ? 'Dompet MDA' : isPendaftaran ? 'Pendaftaran' : 'Syahriyah')}
                                     </span>
                                   </div>
                                 </div>

@@ -19,6 +19,7 @@ import {
   getDynamicTahunAjaranAktif,
   getDynamicTahunSekarang,
 } from "@/lib/pengaturan";
+import { useUnitConfig } from "@/components/UnitConfigProvider";
 import {
   Users,
   Plus,
@@ -428,7 +429,29 @@ export default function DataPengurusPage() {
     refreshAuth,
     pengurus: currentPengurus,
   } = useAuth();
+  const { isModuleEnabled } = useUnitConfig();
   const canEditPengurus = canEditModule("pengurus") || isSuperAdmin;
+  const activePermissionGroups = useMemo(() => {
+    return MODULE_PERMISSION_GROUPS.map((grp) => {
+      const activeMods = grp.modules.filter((m) => isModuleEnabled(m));
+      if (activeMods.length === 0) return null;
+      if (grp.key === "koperasi_laundry" && activeMods.length === 1) {
+        return {
+          ...grp,
+          label: activeMods[0] === "koperasi" ? "Koperasi Pondok" : "Sie Laundry",
+          modules: activeMods,
+        };
+      }
+      if (grp.key === "kegiatan_kalender" && activeMods.length === 1) {
+        return {
+          ...grp,
+          label: activeMods[0] === "kegiatan" ? "Kegiatan Pondok" : "Kalender Pondok",
+          modules: activeMods,
+        };
+      }
+      return { ...grp, modules: activeMods };
+    }).filter((g): g is NonNullable<typeof g> => Boolean(g));
+  }, [isModuleEnabled]);
 
   // State Data Utama
   const [pengurusList, setPengurusList] = useState<PengurusItem[]>([]);
@@ -3051,7 +3074,7 @@ export default function DataPengurusPage() {
                         type="button"
                         onClick={() => {
                           const allKeys = new Set<string>();
-                          MODULE_PERMISSION_GROUPS.forEach((g) => g.modules.forEach((m) => allKeys.add(m)));
+                          activePermissionGroups.forEach((g) => g.modules.forEach((m) => allKeys.add(m)));
                           setAccountModules(allKeys);
                         }}
                         className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-[10px] font-semibold text-slate-700 hover:bg-slate-50"
@@ -3069,7 +3092,7 @@ export default function DataPengurusPage() {
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-60 overflow-y-auto pr-1">
-                    {MODULE_PERMISSION_GROUPS.map((grp) => {
+                    {activePermissionGroups.map((grp) => {
                       const checked = grp.modules.every((m) => accountModules.has(m));
                       return (
                         <label

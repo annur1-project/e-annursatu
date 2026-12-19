@@ -49,6 +49,7 @@ import {
 import { renderQuickMenuIcon } from '@/components/QuickMenuConfigModal';
 import InstallPWAButton from '@/components/InstallPWAButton';
 import { isPublicAppPath, useAuth, type AppModuleKey } from '@/lib/auth';
+import { useUnitConfig } from '@/components/UnitConfigProvider';
 
 interface NavMenuItem {
   name: string;
@@ -83,6 +84,7 @@ const menuItems: NavMenuItem[] = [
 export default function Navbar({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { loading: authLoading, pengurus, jabatanLabels, canEditModule, isSuperAdmin, signOut } = useAuth();
+  const { isModuleEnabled } = useUnitConfig();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [tema, setTema] = useState<TemaAplikasiConfig>(DEFAULT_TEMA_APLIKASI);
@@ -191,7 +193,9 @@ export default function Navbar({ children }: { children: React.ReactNode }) {
     );
   }
 
-  const visibleMenuItems = menuItems.filter((item) => !item.adminOnly || isSuperAdmin);
+  const visibleMenuItems = menuItems.filter(
+    (item) => (!item.adminOnly || isSuperAdmin) && isModuleEnabled(item.moduleKey)
+  );
   const effectiveLogo = logoUrl || '/icons/logo-e1.png';
   const brandTitle =
     tema.appShortTitle === 'e-Pondok An-Nur 1' ? 'e-annursatu' : tema.appShortTitle || 'e-annursatu';
@@ -464,6 +468,10 @@ export default function Navbar({ children }: { children: React.ReactNode }) {
         {mobileNavHrefs.map((href) => {
           const catalogItem =
             QUICK_MENU_CATALOG.find((c) => c.href === href) || QUICK_MENU_CATALOG[0];
+          const matchedNav = menuItems.find((m) => m.href === catalogItem.href);
+          if (matchedNav && !isModuleEnabled(matchedNav.moduleKey)) {
+            return null;
+          }
           const isActive =
             !mobileMenuOpen &&
             (catalogItem.href === '/' ? pathname === '/' : pathname?.startsWith(catalogItem.href));

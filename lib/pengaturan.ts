@@ -1,4 +1,12 @@
-export type PengaturanTabKey = 'identitas' | 'legalitas' | 'keuangan' | 'operasional' | 'tema';
+export type PengaturanTabKey =
+  | 'identitas'
+  | 'legalitas'
+  | 'keuangan'
+  | 'operasional'
+  | 'modul'
+  | 'divisi'
+  | 'dompet_pos'
+  | 'tema';
 
 export interface MasterPembayaranItem {
   id: string;
