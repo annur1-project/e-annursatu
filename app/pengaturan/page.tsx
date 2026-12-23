@@ -38,7 +38,6 @@ import {
   getDynamicTahunAjaranAktif,
   getDynamicTahunPsbInfo,
   getTarifAktifFromRiwayat,
-  hitungRincianPendaftaran,
   isKeamananThresholdValid,
   isMissingColumnError,
   mergeAturanOperasional,
@@ -102,6 +101,137 @@ function formatModulAksesLabel(kode: string | null | undefined): string {
 
 interface ToastFn {
   (type: 'success' | 'error', message: string): void;
+}
+
+/* ========================================================================== */
+/* STRUKTUR & HELPER PAKET PENDAFTARAN PSB DINAMIS (psb_paket_list)           */
+/* ========================================================================== */
+interface PsbPaketCostItem {
+  id: string;
+  nama_item: string;
+  nominal: number;
+  ikut_promo_gratis: boolean;
+}
+
+interface PsbPaketCustom {
+  id: string;
+  nama: string;
+  deskripsi: string;
+  aktif: boolean;
+  items: PsbPaketCostItem[];
+}
+
+const PSB_PAKET_LOCAL_KEY = 'siap_psb_paket_list_v1';
+
+function buildDefaultPsbPaketList(
+  skema: Pick<
+    PengaturanFormState['aturan_operasional']['pendaftaran'],
+    'uang_pangkal' | 'dipan_vip' | 'formulir' | 'kotak_almari' | 'syahriyah_reguler' | 'syahriyah_vip'
+  > = DEFAULT_SKEMA_PENDAFTARAN
+): PsbPaketCustom[] {
+  const uangPangkal = Number(skema.uang_pangkal ?? DEFAULT_SKEMA_PENDAFTARAN.uang_pangkal);
+  const dipanVip = Number(skema.dipan_vip ?? DEFAULT_SKEMA_PENDAFTARAN.dipan_vip);
+  const formulir = Number(skema.formulir ?? DEFAULT_SKEMA_PENDAFTARAN.formulir);
+  const kotakAlmari = Number(skema.kotak_almari ?? DEFAULT_SKEMA_PENDAFTARAN.kotak_almari);
+  const syahriyahReguler = Number(skema.syahriyah_reguler ?? DEFAULT_SKEMA_PENDAFTARAN.syahriyah_reguler);
+  const syahriyahVip = Number(skema.syahriyah_vip ?? DEFAULT_SKEMA_PENDAFTARAN.syahriyah_vip);
+
+  return [
+    {
+      id: 'reguler',
+      nama: 'Paket Reguler',
+      deskripsi: 'Kamar Reguler Putra',
+      aktif: true,
+      items: [
+        { id: 'reg-pangkal', nama_item: 'Uang Pangkal Pondok', nominal: uangPangkal, ikut_promo_gratis: true },
+        { id: 'reg-formulir', nama_item: 'Formulir Pendaftaran', nominal: formulir, ikut_promo_gratis: false },
+        { id: 'reg-almari', nama_item: 'Kotak Almari', nominal: kotakAlmari, ikut_promo_gratis: false },
+        { id: 'reg-syahriyah', nama_item: 'Syahriyah Bulan Pertama', nominal: syahriyahReguler, ikut_promo_gratis: false },
+      ],
+    },
+    {
+      id: 'vip',
+      nama: 'Paket VIP',
+      deskripsi: 'Fasilitas Kamar VIP + Dipan',
+      aktif: true,
+      items: [
+        { id: 'vip-pangkal', nama_item: 'Uang Pangkal Pondok', nominal: uangPangkal, ikut_promo_gratis: true },
+        { id: 'vip-dipan', nama_item: 'Dipan (Khusus VIP)', nominal: dipanVip, ikut_promo_gratis: false },
+        { id: 'vip-formulir', nama_item: 'Formulir Pendaftaran', nominal: formulir, ikut_promo_gratis: false },
+        { id: 'vip-almari', nama_item: 'Kotak Almari', nominal: kotakAlmari, ikut_promo_gratis: false },
+        { id: 'vip-syahriyah', nama_item: 'Syahriyah Bulan Pertama', nominal: syahriyahVip, ikut_promo_gratis: false },
+      ],
+    },
+  ];
+}
+
+function normalizePsbPaketList(
+  raw: unknown,
+  fallbackSkema: Pick<
+    PengaturanFormState['aturan_operasional']['pendaftaran'],
+    'uang_pangkal' | 'dipan_vip' | 'formulir' | 'kotak_almari' | 'syahriyah_reguler' | 'syahriyah_vip'
+  >
+): PsbPaketCustom[] {
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return buildDefaultPsbPaketList(fallbackSkema);
+  }
+  const normalized: PsbPaketCustom[] = raw
+    .filter((entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === 'object')
+    .map((entry, pIdx) => {
+      const rawItems = Array.isArray(entry.items) ? entry.items : [];
+      const items: PsbPaketCostItem[] = rawItems
+        .filter((it): it is Record<string, unknown> => Boolean(it) && typeof it === 'object')
+        .map((it, iIdx) => ({
+          id: String(it.id || `item-${pIdx + 1}-${iIdx + 1}`),
+          nama_item: String(it.nama_item ?? ''),
+          nominal: Math.max(0, Number(it.nominal || 0)),
+          ikut_promo_gratis: Boolean(it.ikut_promo_gratis),
+        }));
+      return {
+        id: String(entry.id || `paket-${pIdx + 1}`),
+        nama: String(entry.nama ?? ''),
+        deskripsi: String(entry.deskripsi ?? ''),
+        aktif: entry.aktif !== false,
+        items,
+      };
+    });
+  return normalized.length > 0 ? normalized : buildDefaultPsbPaketList(fallbackSkema);
+}
+
+function computePsbPaketTotals(paket: PsbPaketCustom): { totalNormal: number; totalPromo: number } {
+  let totalNormal = 0;
+  let totalPromo = 0;
+  paket.items.forEach((it) => {
+    const nom = Math.max(0, Number(it.nominal || 0));
+    totalNormal += nom;
+    if (!it.ikut_promo_gratis) totalPromo += nom;
+  });
+  return { totalNormal, totalPromo };
+}
+
+function readPsbPaketLocal(): PsbPaketCustom[] | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(PSB_PAKET_LOCAL_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writePsbPaketLocal(list: PsbPaketCustom[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(PSB_PAKET_LOCAL_KEY, JSON.stringify(list));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function makeUid(prefix: string): string {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
 /* ========================================================================== */
@@ -1068,6 +1198,12 @@ export default function PengaturanPage() {
 
   const [formData, setFormData] = useState<PengaturanFormState>(DEFAULT_PENGATURAN_FORM);
   const [savedSnapshot, setSavedSnapshot] = useState<string>(JSON.stringify(DEFAULT_PENGATURAN_FORM));
+  const [psbPaketList, setPsbPaketList] = useState<PsbPaketCustom[]>(() =>
+    buildDefaultPsbPaketList(DEFAULT_SKEMA_PENDAFTARAN)
+  );
+  const [savedPaketSnapshot, setSavedPaketSnapshot] = useState<string>(() =>
+    JSON.stringify(buildDefaultPsbPaketList(DEFAULT_SKEMA_PENDAFTARAN))
+  );
 
   // Master Pembayaran & Riwayat Tarif
   const [masterItems, setMasterItems] = useState<MasterPembayaranItem[]>([]);
@@ -1091,8 +1227,10 @@ export default function PengaturanPage() {
   });
 
   const hasUnsavedChanges = useMemo(
-    () => JSON.stringify(formData) !== savedSnapshot,
-    [formData, savedSnapshot]
+    () =>
+      JSON.stringify(formData) !== savedSnapshot ||
+      JSON.stringify(psbPaketList) !== savedPaketSnapshot,
+    [formData, savedSnapshot, psbPaketList, savedPaketSnapshot]
   );
 
   const loadAllData = async (showSpinner = false) => {
@@ -1182,8 +1320,14 @@ export default function PengaturanPage() {
       aturan_operasional: mergedAturan,
     };
 
+    const hasDbPaketCol = Object.prototype.hasOwnProperty.call(rowObj, 'psb_paket_list');
+    const rawPaketList = hasDbPaketCol ? rowObj.psb_paket_list : readPsbPaketLocal();
+    const resolvedPaketList = normalizePsbPaketList(rawPaketList, nextForm.aturan_operasional.pendaftaran);
+
     setFormData(nextForm);
     setSavedSnapshot(JSON.stringify(nextForm));
+    setPsbPaketList(resolvedPaketList);
+    setSavedPaketSnapshot(JSON.stringify(resolvedPaketList));
     applyThemeToDocument(nextForm.aturan_operasional.tema, { logoUrl: nextForm.logo_url });
 
     const today = new Date().toISOString().split('T')[0];
@@ -1368,10 +1512,34 @@ export default function PengaturanPage() {
       id: 1,
       ...core,
       ...ext,
+      psb_paket_list: psbPaketList,
       updated_at: updatedAt,
     });
 
     if (fullError && isMissingColumnError(fullError)) {
+      const { error: coreWithPaketError } = await supabase.from('pengaturan_aplikasi').upsert({
+        id: 1,
+        ...core,
+        psb_paket_list: psbPaketList,
+        updated_at: updatedAt,
+      });
+
+      if (!coreWithPaketError) {
+        setSaving(false);
+        writeExtendedLocal(ext);
+        writePsbPaketLocal(psbPaketList);
+        writeTemaLocal(formData.aturan_operasional.tema);
+        writeTemaModeOverride(null);
+        applyThemeToDocument(formData.aturan_operasional.tema, { logoUrl: formData.logo_url });
+        setSavedSnapshot(JSON.stringify(formData));
+        setSavedPaketSnapshot(JSON.stringify(psbPaketList));
+        showToast(
+          'success',
+          'Pengaturan inti & paket PSB tersimpan ke database; aturan lanjutan tersimpan lokal.'
+        );
+        return;
+      }
+
       const { error: coreError } = await supabase.from('pengaturan_aplikasi').upsert({
         id: 1,
         ...core,
@@ -1383,13 +1551,15 @@ export default function PengaturanPage() {
         return;
       }
       writeExtendedLocal(ext);
+      writePsbPaketLocal(psbPaketList);
       writeTemaLocal(formData.aturan_operasional.tema);
       writeTemaModeOverride(null);
       applyThemeToDocument(formData.aturan_operasional.tema, { logoUrl: formData.logo_url });
       setSavedSnapshot(JSON.stringify(formData));
+      setSavedPaketSnapshot(JSON.stringify(psbPaketList));
       showToast(
         'success',
-        'Pengaturan inti tersimpan ke database & aturan lanjutan tersimpan lokal.'
+        'Pengaturan inti tersimpan ke database; aturan lanjutan & paket PSB tersimpan lokal.'
       );
       return;
     }
@@ -1401,10 +1571,12 @@ export default function PengaturanPage() {
     }
 
     writeExtendedLocal(ext);
+    writePsbPaketLocal(psbPaketList);
     writeTemaLocal(formData.aturan_operasional.tema);
     writeTemaModeOverride(null);
     applyThemeToDocument(formData.aturan_operasional.tema, { logoUrl: formData.logo_url });
     setSavedSnapshot(JSON.stringify(formData));
+    setSavedPaketSnapshot(JSON.stringify(psbPaketList));
     showToast('success', 'Seluruh pengaturan pondok, keuangan, legalitas, divisi & tema tersimpan!');
   };
 
@@ -1835,18 +2007,6 @@ export default function PengaturanPage() {
       {canManageDompetPos && activeTab === 'keuangan' && (() => {
         const totalSaldoAwal = computeTotalSaldoAwal(formData);
         const psb = formData.aturan_operasional.pendaftaran;
-        const simVipPromo = hitungRincianPendaftaran({ paket: 'vip', jumlahPendaftarSaatIni: 0, skema: psb });
-        const simVipNormal = hitungRincianPendaftaran({
-          paket: 'vip',
-          jumlahPendaftarSaatIni: psb.kuota_gratis_uang_pangkal,
-          skema: psb,
-        });
-        const simRegPromo = hitungRincianPendaftaran({ paket: 'reguler', jumlahPendaftarSaatIni: 0, skema: psb });
-        const simRegNormal = hitungRincianPendaftaran({
-          paket: 'reguler',
-          jumlahPendaftarSaatIni: psb.kuota_gratis_uang_pangkal,
-          skema: psb,
-        });
         const updatePendaftaran = (
           updater: (prev: typeof psb) => typeof psb
         ) => {
@@ -2219,7 +2379,7 @@ export default function PengaturanPage() {
               </div>
             </section>
 
-            {/* Bagian D: Skema Biaya Pendaftaran Santri Baru (PSB) */}
+            {/* Bagian D: Skema Biaya Pendaftaran Santri Baru (PSB) — Paket Dinamis */}
             <section className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
                 <div>
@@ -2228,124 +2388,343 @@ export default function PengaturanPage() {
                     Skema Biaya Pendaftaran Santri Baru (PSB)
                   </h2>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Rincian biaya Paket VIP &amp; Reguler termasuk promo gratis Uang Pangkal untuk pendaftar pertama.
+                    Atur daftar paket pendaftaran dan rincian biayanya secara dinamis. Perubahan akan langsung tampil di halaman pendaftaran publik.
                   </p>
                 </div>
                 {canManageFinance && (
-                  <button
-                    type="button"
-                    onClick={() => updatePendaftaran(() => ({ ...DEFAULT_SKEMA_PENDAFTARAN }))}
-                    className="min-h-[36px] px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    Reset Tarif PSB Standar
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!confirm('Kembalikan daftar paket PSB ke 2 paket standar (Reguler & VIP)?')) return;
+                        updatePendaftaran(() => ({ ...DEFAULT_SKEMA_PENDAFTARAN }));
+                        setPsbPaketList(buildDefaultPsbPaketList(DEFAULT_SKEMA_PENDAFTARAN));
+                      }}
+                      className="min-h-[36px] px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      Reset Tarif PSB Standar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPsbPaketList((prev) => [
+                          ...prev,
+                          {
+                            id: makeUid('paket'),
+                            nama: `Paket Baru ${prev.length + 1}`,
+                            deskripsi: 'Deskripsi fasilitas paket',
+                            aktif: true,
+                            items: [
+                              {
+                                id: makeUid('item'),
+                                nama_item: 'Formulir Pendaftaran',
+                                nominal: 0,
+                                ikut_promo_gratis: false,
+                              },
+                            ],
+                          },
+                        ])
+                      }
+                      className="min-h-[36px] px-3.5 py-1.5 siap-btn-primary rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      Tambah Paket
+                    </button>
+                  </div>
                 )}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
-                <div>
-                  <label htmlFor="psb_uang_pangkal" className="font-semibold text-slate-700 block mb-1.5">
-                    1. Uang Pangkal Pondok (Rp)
-                  </label>
-                  <input
-                    id="psb_uang_pangkal"
-                    type="number"
-                    min={0}
-                    disabled={!canManageFinance}
-                    value={psb.uang_pangkal}
-                    onChange={(e) =>
-                      updatePendaftaran((prev) => ({ ...prev, uang_pangkal: Number(e.target.value || 0) }))
-                    }
-                    className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono tabular-nums"
-                  />
-                </div>
+              {/* Daftar Kartu Paket Pendaftaran Dinamis */}
+              <div className="space-y-4">
+                {psbPaketList.length === 0 ? (
+                  <div className="p-6 text-center text-xs text-slate-500 border border-dashed border-slate-200 rounded-xl">
+                    Belum ada paket pendaftaran. Klik <strong>+ Tambah Paket</strong> atau <strong>Reset Tarif PSB Standar</strong>.
+                  </div>
+                ) : (
+                  psbPaketList.map((pkt, pktIdx) => {
+                    const totals = computePsbPaketTotals(pkt);
+                    const hasPromoItem = pkt.items.some((it) => it.ikut_promo_gratis);
+                    return (
+                      <div
+                        key={pkt.id}
+                        className={`rounded-2xl border p-4 sm:p-5 space-y-4 transition-colors ${
+                          pkt.aktif
+                            ? 'bg-slate-50/70 border-slate-200'
+                            : 'bg-slate-50/40 border-slate-200/80 opacity-80'
+                        }`}
+                      >
+                        {/* Header Paket */}
+                        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1 text-xs">
+                            <div>
+                              <label
+                                htmlFor={`psb_pkt_nama_${pkt.id}`}
+                                className="font-semibold text-slate-700 block mb-1"
+                              >
+                                Nama Paket #{pktIdx + 1}
+                              </label>
+                              <input
+                                id={`psb_pkt_nama_${pkt.id}`}
+                                type="text"
+                                disabled={!canManageFinance}
+                                value={pkt.nama}
+                                placeholder="Contoh: Paket Reguler"
+                                onChange={(e) =>
+                                  setPsbPaketList((prev) =>
+                                    prev.map((p) =>
+                                      p.id === pkt.id ? { ...p, nama: e.target.value } : p
+                                    )
+                                  )
+                                }
+                                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl font-bold text-slate-900 disabled:opacity-60"
+                              />
+                            </div>
+                            <div>
+                              <label
+                                htmlFor={`psb_pkt_desk_${pkt.id}`}
+                                className="font-semibold text-slate-700 block mb-1"
+                              >
+                                Deskripsi / Fasilitas
+                              </label>
+                              <input
+                                id={`psb_pkt_desk_${pkt.id}`}
+                                type="text"
+                                disabled={!canManageFinance}
+                                value={pkt.deskripsi}
+                                placeholder="Contoh: Kamar Reguler Putra"
+                                onChange={(e) =>
+                                  setPsbPaketList((prev) =>
+                                    prev.map((p) =>
+                                      p.id === pkt.id ? { ...p, deskripsi: e.target.value } : p
+                                    )
+                                  )
+                                }
+                                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-slate-800 disabled:opacity-60"
+                              />
+                            </div>
+                          </div>
 
-                <div>
-                  <label htmlFor="psb_dipan_vip" className="font-semibold text-slate-700 block mb-1.5">
-                    2. Dipan (Khusus VIP) (Rp)
-                  </label>
-                  <input
-                    id="psb_dipan_vip"
-                    type="number"
-                    min={0}
-                    disabled={!canManageFinance}
-                    value={psb.dipan_vip}
-                    onChange={(e) =>
-                      updatePendaftaran((prev) => ({ ...prev, dipan_vip: Number(e.target.value || 0) }))
-                    }
-                    className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono tabular-nums"
-                  />
-                </div>
+                          {canManageFinance && (
+                            <div className="flex items-center gap-2 shrink-0 sm:pt-5">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPsbPaketList((prev) =>
+                                    prev.map((p) =>
+                                      p.id === pkt.id ? { ...p, aktif: !p.aktif } : p
+                                    )
+                                  )
+                                }
+                                className="min-h-[36px] px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-200 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                              >
+                                {pkt.aktif ? (
+                                  <>
+                                    <ToggleRight className="w-4 h-4 siap-text-accent" />
+                                    <span className="siap-text-accent">Aktif</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <ToggleLeft className="w-4 h-4 text-slate-400" />
+                                    <span className="text-slate-500">Nonaktif</span>
+                                  </>
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (!confirm(`Hapus paket "${pkt.nama || 'tanpa nama'}"?`)) return;
+                                  setPsbPaketList((prev) => prev.filter((p) => p.id !== pkt.id));
+                                }}
+                                aria-label={`Hapus paket ${pkt.nama}`}
+                                title="Hapus Paket"
+                                className="min-h-[36px] px-2.5 py-1.5 bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 rounded-xl text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                <span className="hidden sm:inline">Hapus Paket</span>
+                              </button>
+                            </div>
+                          )}
+                        </div>
 
-                <div>
-                  <label htmlFor="psb_formulir" className="font-semibold text-slate-700 block mb-1.5">
-                    3. Formulir Pendaftaran (Rp)
-                  </label>
-                  <input
-                    id="psb_formulir"
-                    type="number"
-                    min={0}
-                    disabled={!canManageFinance}
-                    value={psb.formulir}
-                    onChange={(e) =>
-                      updatePendaftaran((prev) => ({ ...prev, formulir: Number(e.target.value || 0) }))
-                    }
-                    className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono tabular-nums"
-                  />
-                </div>
+                        {/* Daftar Rincian Item Biaya */}
+                        <div className="space-y-2 border-t border-slate-200/80 pt-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wide">
+                              Rincian Item Biaya ({pkt.items.length})
+                            </span>
+                            {canManageFinance && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPsbPaketList((prev) =>
+                                    prev.map((p) =>
+                                      p.id === pkt.id
+                                        ? {
+                                            ...p,
+                                            items: [
+                                              ...p.items,
+                                              {
+                                                id: makeUid('item'),
+                                                nama_item: '',
+                                                nominal: 0,
+                                                ikut_promo_gratis: false,
+                                              },
+                                            ],
+                                          }
+                                        : p
+                                    )
+                                  )
+                                }
+                                className="px-2.5 py-1.5 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg text-[11px] font-bold siap-text-accent inline-flex items-center gap-1 cursor-pointer"
+                              >
+                                <Plus className="w-3.5 h-3.5" />
+                                Tambah Item
+                              </button>
+                            )}
+                          </div>
 
-                <div>
-                  <label htmlFor="psb_kotak_almari" className="font-semibold text-slate-700 block mb-1.5">
-                    4. Kotak Almari (Rp)
-                  </label>
-                  <input
-                    id="psb_kotak_almari"
-                    type="number"
-                    min={0}
-                    disabled={!canManageFinance}
-                    value={psb.kotak_almari}
-                    onChange={(e) =>
-                      updatePendaftaran((prev) => ({ ...prev, kotak_almari: Number(e.target.value || 0) }))
-                    }
-                    className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono tabular-nums"
-                  />
-                </div>
+                          {pkt.items.length === 0 ? (
+                            <div className="text-[11px] text-slate-400 italic py-2">
+                              Belum ada rincian item biaya pada paket ini.
+                            </div>
+                          ) : (
+                            <div className="space-y-2">
+                              {pkt.items.map((it) => (
+                                <div
+                                  key={it.id}
+                                  className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_160px_auto_auto] gap-2 items-center bg-white border border-slate-200 rounded-xl p-2.5 text-xs"
+                                >
+                                  <input
+                                    type="text"
+                                    disabled={!canManageFinance}
+                                    value={it.nama_item}
+                                    placeholder="Nama item biaya (mis. Uang Pangkal Pondok)"
+                                    onChange={(e) =>
+                                      setPsbPaketList((prev) =>
+                                        prev.map((p) =>
+                                          p.id === pkt.id
+                                            ? {
+                                                ...p,
+                                                items: p.items.map((row) =>
+                                                  row.id === it.id
+                                                    ? { ...row, nama_item: e.target.value }
+                                                    : row
+                                                ),
+                                              }
+                                            : p
+                                        )
+                                      )
+                                    }
+                                    className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 disabled:opacity-60"
+                                  />
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    disabled={!canManageFinance}
+                                    value={it.nominal}
+                                    placeholder="Nominal Rp"
+                                    onChange={(e) =>
+                                      setPsbPaketList((prev) =>
+                                        prev.map((p) =>
+                                          p.id === pkt.id
+                                            ? {
+                                                ...p,
+                                                items: p.items.map((row) =>
+                                                  row.id === it.id
+                                                    ? {
+                                                        ...row,
+                                                        nominal: Math.max(0, Number(e.target.value || 0)),
+                                                      }
+                                                    : row
+                                                ),
+                                              }
+                                            : p
+                                        )
+                                      )
+                                    }
+                                    className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg font-mono tabular-nums text-slate-900 disabled:opacity-60"
+                                  />
+                                  <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-700 cursor-pointer whitespace-nowrap px-1">
+                                    <input
+                                      type="checkbox"
+                                      disabled={!canManageFinance}
+                                      checked={it.ikut_promo_gratis}
+                                      onChange={(e) =>
+                                        setPsbPaketList((prev) =>
+                                          prev.map((p) =>
+                                            p.id === pkt.id
+                                              ? {
+                                                  ...p,
+                                                  items: p.items.map((row) =>
+                                                    row.id === it.id
+                                                      ? {
+                                                          ...row,
+                                                          ikut_promo_gratis: e.target.checked,
+                                                        }
+                                                      : row
+                                                  ),
+                                                }
+                                              : p
+                                          )
+                                        )
+                                      }
+                                      className="w-3.5 h-3.5 siap-accent-control rounded"
+                                    />
+                                    Gratis saat Kuota Promo
+                                  </label>
+                                  {canManageFinance && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setPsbPaketList((prev) =>
+                                          prev.map((p) =>
+                                            p.id === pkt.id
+                                              ? {
+                                                  ...p,
+                                                  items: p.items.filter((row) => row.id !== it.id),
+                                                }
+                                              : p
+                                          )
+                                        )
+                                      }
+                                      aria-label={`Hapus item ${it.nama_item}`}
+                                      title="Hapus Item"
+                                      className="p-1.5 text-rose-600 hover:bg-rose-50 border border-rose-200 rounded-lg inline-flex items-center justify-center cursor-pointer justify-self-end"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
 
-                <div>
-                  <label htmlFor="psb_syahriyah_vip" className="font-semibold text-slate-700 block mb-1.5">
-                    5a. Syahriyah VIP Bulan 1 (Rp)
-                  </label>
-                  <input
-                    id="psb_syahriyah_vip"
-                    type="number"
-                    min={0}
-                    disabled={!canManageFinance}
-                    value={psb.syahriyah_vip}
-                    onChange={(e) =>
-                      updatePendaftaran((prev) => ({ ...prev, syahriyah_vip: Number(e.target.value || 0) }))
-                    }
-                    className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono tabular-nums"
-                  />
-                </div>
+                        {/* Preview Otomatis Total Normal & Total Kuota Promo */}
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-3 border-t border-slate-200 text-xs">
+                          <span className="text-[11px] text-slate-500">
+                            {hasPromoItem
+                              ? `Item bertanda promo digratiskan untuk ${psb.kuota_gratis_uang_pangkal} pendaftar pertama.`
+                              : 'Tidak ada item bertanda gratis kuota promo pada paket ini.'}
+                          </span>
+                          <div className="flex flex-wrap items-center gap-3 font-mono font-bold tabular-nums">
+                            <span className="text-slate-700">
+                              Total Normal: <span className="text-slate-900">{formatRp(totals.totalNormal)}</span>
+                            </span>
+                            <span className="siap-text-accent">
+                              Total Kuota Promo: {formatRp(totals.totalPromo)}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
 
-                <div>
-                  <label htmlFor="psb_syahriyah_reguler" className="font-semibold text-slate-700 block mb-1.5">
-                    5b. Syahriyah Reguler Bulan 1 (Rp)
-                  </label>
-                  <input
-                    id="psb_syahriyah_reguler"
-                    type="number"
-                    min={0}
-                    disabled={!canManageFinance}
-                    value={psb.syahriyah_reguler}
-                    onChange={(e) =>
-                      updatePendaftaran((prev) => ({ ...prev, syahriyah_reguler: Number(e.target.value || 0) }))
-                    }
-                    className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono tabular-nums"
-                  />
-                </div>
-
+              {/* Pengaturan Umum PSB (Kuota, Tahun PSB, Tahun Ajaran Publik) */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs pt-3 border-t border-slate-100">
                 <div>
                   <label htmlFor="psb_kuota_promo" className="font-semibold text-slate-700 block mb-1.5">
                     Kuota Gratis Uang Pangkal
@@ -2428,7 +2807,7 @@ export default function PengaturanPage() {
                   />
                 </div>
 
-                <div className="flex items-end pb-2 sm:col-span-2 lg:col-span-3">
+                <div className="flex items-end pb-1 sm:col-span-2 lg:col-span-4">
                   <label className="inline-flex items-center gap-2 cursor-pointer font-semibold text-slate-800">
                     <input
                       type="checkbox"
@@ -2441,37 +2820,6 @@ export default function PengaturanPage() {
                     />
                     Aktifkan Free Uang Pangkal
                   </label>
-                </div>
-              </div>
-
-              {/* Ringkasan Kalkulasi Paket VIP vs Reguler */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-slate-100 text-xs">
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-slate-900">Paket Kamar VIP</span>
-                    <span className="text-[11px] font-mono font-bold siap-text-accent tabular-nums">
-                      Normal: {formatRp(simVipNormal.totalNormal)} &middot; Promo: {formatRp(simVipPromo.totalPromo)}
-                    </span>
-                  </div>
-                  <div className="text-[11px] text-slate-600 space-y-0.5 tabular-nums">
-                    <div>Uang Pangkal {formatRp(psb.uang_pangkal)} (Free untuk {psb.kuota_gratis_uang_pangkal} pendaftar pertama)</div>
-                    <div>Dipan {formatRp(psb.dipan_vip)} &middot; Formulir {formatRp(psb.formulir)} &middot; Kotak Almari {formatRp(psb.kotak_almari)}</div>
-                    <div>Syahriyah Bulan Pertama {formatRp(psb.syahriyah_vip)} (otomatis masuk Dompet Operasional)</div>
-                  </div>
-                </div>
-
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-slate-900">Paket Kamar Reguler</span>
-                    <span className="text-[11px] font-mono font-bold siap-text-accent tabular-nums">
-                      Normal: {formatRp(simRegNormal.totalNormal)} &middot; Promo: {formatRp(simRegPromo.totalPromo)}
-                    </span>
-                  </div>
-                  <div className="text-[11px] text-slate-600 space-y-0.5 tabular-nums">
-                    <div>Uang Pangkal {formatRp(psb.uang_pangkal)} (Free untuk {psb.kuota_gratis_uang_pangkal} pendaftar pertama)</div>
-                    <div>Formulir {formatRp(psb.formulir)} &middot; Kotak Almari {formatRp(psb.kotak_almari)}</div>
-                    <div>Syahriyah Bulan Pertama {formatRp(psb.syahriyah_reguler)} (otomatis masuk Dompet Operasional)</div>
-                  </div>
                 </div>
               </div>
             </section>
@@ -2544,6 +2892,7 @@ export default function PengaturanPage() {
                 onClick={() => {
                   const reverted = JSON.parse(savedSnapshot) as PengaturanFormState;
                   setFormData(reverted);
+                  setPsbPaketList(JSON.parse(savedPaketSnapshot) as PsbPaketCustom[]);
                   applyThemeToDocument(reverted.aturan_operasional.tema, {
                     logoUrl: reverted.logo_url,
                   });

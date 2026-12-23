@@ -31,7 +31,6 @@ import {
 } from '@/lib/pengaturan';
 import { formatRupiah } from '@/lib/laporan';
 import {
-  calculatePsbBilling,
   compressBuktiTransfer,
   fetchPsbRecords,
   generateNextNoRegistrasi,
@@ -46,6 +45,121 @@ import {
 import { PsbPondokInfoCard, PsbPublicHeader } from '@/components/PsbPondokInfo';
 
 const MIN_DP_BOOKING = 300000;
+const PSB_PAKET_LOCAL_KEY = 'siap_psb_paket_list_v1';
+
+interface PsbPaketCostItem {
+  id: string;
+  nama_item: string;
+  nominal: number;
+  ikut_promo_gratis: boolean;
+}
+
+interface PsbPaketCustom {
+  id: string;
+  nama: string;
+  deskripsi: string;
+  aktif: boolean;
+  items: PsbPaketCostItem[];
+}
+
+function buildDefaultPsbPaketList(skema: SkemaPendaftaranConfig): PsbPaketCustom[] {
+  const uangPangkal = Number(skema.uang_pangkal ?? DEFAULT_SKEMA_PENDAFTARAN.uang_pangkal);
+  const dipanVip = Number(skema.dipan_vip ?? DEFAULT_SKEMA_PENDAFTARAN.dipan_vip);
+  const formulir = Number(skema.formulir ?? DEFAULT_SKEMA_PENDAFTARAN.formulir);
+  const kotakAlmari = Number(skema.kotak_almari ?? DEFAULT_SKEMA_PENDAFTARAN.kotak_almari);
+  const syahriyahReguler = Number(skema.syahriyah_reguler ?? DEFAULT_SKEMA_PENDAFTARAN.syahriyah_reguler);
+  const syahriyahVip = Number(skema.syahriyah_vip ?? DEFAULT_SKEMA_PENDAFTARAN.syahriyah_vip);
+
+  return [
+    {
+      id: 'reguler',
+      nama: 'Paket Reguler',
+      deskripsi: 'Kamar Reguler Putra',
+      aktif: true,
+      items: [
+        { id: 'reg-pangkal', nama_item: 'Uang Pangkal Pondok', nominal: uangPangkal, ikut_promo_gratis: true },
+        { id: 'reg-formulir', nama_item: 'Formulir Pendaftaran', nominal: formulir, ikut_promo_gratis: false },
+        { id: 'reg-almari', nama_item: 'Kotak Almari', nominal: kotakAlmari, ikut_promo_gratis: false },
+        { id: 'reg-syahriyah', nama_item: 'Syahriyah Bulan Pertama', nominal: syahriyahReguler, ikut_promo_gratis: false },
+      ],
+    },
+    {
+      id: 'vip',
+      nama: 'Paket VIP',
+      deskripsi: 'Fasilitas Kamar VIP + Dipan',
+      aktif: true,
+      items: [
+        { id: 'vip-pangkal', nama_item: 'Uang Pangkal Pondok', nominal: uangPangkal, ikut_promo_gratis: true },
+        { id: 'vip-dipan', nama_item: 'Dipan (Khusus VIP)', nominal: dipanVip, ikut_promo_gratis: false },
+        { id: 'vip-formulir', nama_item: 'Formulir Pendaftaran', nominal: formulir, ikut_promo_gratis: false },
+        { id: 'vip-almari', nama_item: 'Kotak Almari', nominal: kotakAlmari, ikut_promo_gratis: false },
+        { id: 'vip-syahriyah', nama_item: 'Syahriyah Bulan Pertama', nominal: syahriyahVip, ikut_promo_gratis: false },
+      ],
+    },
+  ];
+}
+
+function normalizePsbPaketList(raw: unknown, fallbackSkema: SkemaPendaftaranConfig): PsbPaketCustom[] {
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return buildDefaultPsbPaketList(fallbackSkema);
+  }
+  const normalized: PsbPaketCustom[] = raw
+    .filter((entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === 'object')
+    .map((entry, pIdx) => {
+      const rawItems = Array.isArray(entry.items) ? entry.items : [];
+      const items: PsbPaketCostItem[] = rawItems
+        .filter((it): it is Record<string, unknown> => Boolean(it) && typeof it === 'object')
+        .map((it, iIdx) => ({
+          id: String(it.id || `item-${pIdx + 1}-${iIdx + 1}`),
+          nama_item: String(it.nama_item ?? ''),
+          nominal: Math.max(0, Number(it.nominal || 0)),
+          ikut_promo_gratis: Boolean(it.ikut_promo_gratis),
+        }));
+      return {
+        id: String(entry.id || `paket-${pIdx + 1}`),
+        nama: String(entry.nama ?? ''),
+        deskripsi: String(entry.deskripsi ?? ''),
+        aktif: entry.aktif !== false,
+        items,
+      };
+    });
+  return normalized.length > 0 ? normalized : buildDefaultPsbPaketList(fallbackSkema);
+}
+
+function readPsbPaketLocal(): PsbPaketCustom[] | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(PSB_PAKET_LOCAL_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function calculateCustomPaket(paket: PsbPaketCustom, isPromoAktif: boolean) {
+  let totalNormal = 0;
+  let totalEfektif = 0;
+  let hasPromoItem = false;
+
+  const items = paket.items.map((it) => {
+    const nominalNormal = Math.max(0, Number(it.nominal || 0));
+    const isFreePromo = Boolean(isPromoAktif && it.ikut_promo_gratis);
+    if (isFreePromo) hasPromoItem = true;
+    const nominalBayar = isFreePromo ? 0 : nominalNormal;
+    totalNormal += nominalNormal;
+    totalEfektif += nominalBayar;
+    return {
+      ...it,
+      nominalNormal,
+      nominalBayar,
+      isFreePromo,
+    };
+  });
+
+  return { items, totalNormal, totalEfektif, hasPromoItem };
+}
 
 interface WilayahRow {
   Kelurahan: string;
@@ -72,12 +186,15 @@ export default function DaftarPublicPage() {
     rekening_atas_nama: PSB_PROFIL_PONDOK.rekeningOfflinePdf.atasNama,
   });
   const [skema, setSkema] = useState<SkemaPendaftaranConfig>(DEFAULT_SKEMA_PENDAFTARAN);
+  const [paketList, setPaketList] = useState<PsbPaketCustom[]>(() =>
+    buildDefaultPsbPaketList(DEFAULT_SKEMA_PENDAFTARAN)
+  );
   const [profilPondok, setProfilPondok] = useState<ProfilPondokPsbConfig>(DEFAULT_PROFIL_PONDOK_PSB);
   const [quotaUsed, setQuotaUsed] = useState(0);
   const [existingPsb, setExistingPsb] = useState<PsbPendaftaranRecord[]>([]);
 
   // Form Steps Data
-  const [paket, setPaket] = useState<PsbPaket>('reguler');
+  const [selectedPaketId, setSelectedPaketId] = useState<string>('reguler');
   const [todayIso, setTodayIso] = useState('');
   const [dynamicPsbInfo, setDynamicPsbInfo] = useState<{
     tahunPsb: number;
@@ -172,6 +289,16 @@ export default function DaftarPublicPage() {
         row.aturan_operasional ?? localExt?.aturan_operasional
       );
       setSkema(mergedAturan.pendaftaran);
+      const hasDbPaketCol = Object.prototype.hasOwnProperty.call(row, 'psb_paket_list');
+      const rawPaketList = hasDbPaketCol ? row.psb_paket_list : readPsbPaketLocal();
+      const normalizedPakets = normalizePsbPaketList(rawPaketList, mergedAturan.pendaftaran);
+      setPaketList(normalizedPakets);
+      const firstActive = normalizedPakets.find((p) => p.aktif) || normalizedPakets[0];
+      if (firstActive) {
+        setSelectedPaketId((prev) =>
+          normalizedPakets.some((p) => p.aktif && p.id === prev) ? prev : firstActive.id
+        );
+      }
       if (mergedAturan.profil_pondok) {
         setProfilPondok(mergedAturan.profil_pondok);
       }
@@ -224,34 +351,38 @@ export default function DaftarPublicPage() {
   );
 
   const sisaKuota = Math.max(0, maxKuota - quotaUsed);
-  const isPromoAktif = sisaKuota > 0;
+  const isPromoAktif = sisaKuota > 0 && skema.promo_aktif !== false;
 
-  const billingReguler = useMemo(
-    () =>
-      calculatePsbBilling({
-        paket: 'reguler',
-        jumlahPendaftarTerhitung: quotaUsed,
-        skema: skemaEfektif,
-        forceFreeUangPangkal: isPromoAktif,
-      }),
-    [quotaUsed, skemaEfektif, isPromoAktif]
+  const activePaketList = useMemo(() => {
+    const filtered = paketList.filter((p) => p.aktif);
+    return filtered.length > 0 ? filtered : buildDefaultPsbPaketList(skemaEfektif);
+  }, [paketList, skemaEfektif]);
+
+  const promoMaxAmount = useMemo(() => {
+    let max = 0;
+    activePaketList.forEach((p) => {
+      const promoSum = p.items
+        .filter((it) => it.ikut_promo_gratis)
+        .reduce((acc, it) => acc + Math.max(0, Number(it.nominal || 0)), 0);
+      if (promoSum > max) max = promoSum;
+    });
+    return max > 0 ? max : Number(skema.uang_pangkal || 5000000);
+  }, [activePaketList, skema.uang_pangkal]);
+
+  const selectedPaketObj = useMemo(
+    () => activePaketList.find((p) => p.id === selectedPaketId) || activePaketList[0],
+    [activePaketList, selectedPaketId]
   );
 
-  const billingVip = useMemo(
-    () =>
-      calculatePsbBilling({
-        paket: 'vip',
-        jumlahPendaftarTerhitung: quotaUsed,
-        skema: skemaEfektif,
-        forceFreeUangPangkal: isPromoAktif,
-      }),
-    [quotaUsed, skemaEfektif, isPromoAktif]
+  const selectedBilling = useMemo(
+    () => calculateCustomPaket(selectedPaketObj, isPromoAktif),
+    [selectedPaketObj, isPromoAktif]
   );
 
-  const selectedBilling = paket === 'vip' ? billingVip : billingReguler;
+  const selectedPaketNama = selectedPaketObj?.nama || 'Paket Reguler';
   const parsedDpInput = Number.isFinite(Number(dpNominal)) ? Number(dpNominal) : 0;
   const effectiveBayarNominal =
-    jenisBayar === 'lunas' ? selectedBilling.totalBiayaAkhir : parsedDpInput;
+    jenisBayar === 'lunas' ? selectedBilling.totalEfektif : parsedDpInput;
 
   const copyText = (key: string, text: string) => {
     navigator.clipboard?.writeText(text);
@@ -381,7 +512,7 @@ export default function DaftarPublicPage() {
       no_registrasi: noRegistrasi,
       tahun_psb: tahunPsbAktif,
       status: 'menunggu_verifikasi',
-      paket,
+      paket: selectedPaketNama as PsbPaket,
       kamar_rencana: '',
       rencana_tgl_masuk: todayIso,
       nama_lengkap: namaLengkap.trim(),
@@ -399,11 +530,11 @@ export default function DaftarPublicPage() {
       kabupaten: kabupaten.trim(),
       provinsi: provinsi.trim(),
       kode_pos: kodePos.trim(),
-      dapat_promo_pangkal: selectedBilling.rincian.isFreeUangPangkal,
-      total_biaya_awal: selectedBilling.totalBiayaAwal,
+      dapat_promo_pangkal: selectedBilling.hasPromoItem,
+      total_biaya_awal: selectedBilling.totalEfektif,
       nominal_keringanan: 0,
       catatan_keringanan: '',
-      total_biaya_akhir: selectedBilling.totalBiayaAkhir,
+      total_biaya_akhir: selectedBilling.totalEfektif,
       dp_nominal: effectiveBayarNominal,
       dp_terbayar: 0,
       pelunasan_terbayar: 0,
@@ -438,7 +569,7 @@ export default function DaftarPublicPage() {
       `Assalamu'alaikum Admin PSB ${pengaturan.nama_pesantren}.\nSaya wali santri telah mengirim pendaftaran online:\n` +
         `• No. Registrasi: ${submittedRecord.no_registrasi}\n` +
         `• Nama Calon Santri: ${submittedRecord.nama_lengkap}\n` +
-        `• Paket: ${submittedRecord.paket.toUpperCase()}\n` +
+        `• Paket: ${submittedRecord.paket}\n` +
         `• Transfer DP: ${formatRupiah(submittedRecord.dp_nominal)}\n` +
         `• Tanggal Daftar: ${submittedRecord.rencana_tgl_masuk}\n` +
         `Mohon konfirmasi bukti transfer kami. Terima kasih.`
@@ -503,7 +634,7 @@ export default function DaftarPublicPage() {
                 </div>
                 <div className="flex justify-between gap-2">
                   <span className="text-slate-500">Paket Dipilih</span>
-                  <span className="font-bold text-emerald-800 uppercase">
+                  <span className="font-bold text-emerald-800">
                     {submittedRecord.paket}
                     {submittedRecord.dapat_promo_pangkal ? ' · Kuota Free Uang Pangkal' : ''}
                   </span>
@@ -615,9 +746,7 @@ export default function DaftarPublicPage() {
                 {loadingInit
                   ? 'Memuat kuota promo...'
                   : isPromoAktif
-                  ? `Tersisa ${sisaKuota} Kuota Promo Free Uang Pangkal ${formatRupiah(
-                      Number(skema.uang_pangkal || 5000000)
-                    )}`
+                  ? `Tersisa ${sisaKuota} Kuota Promo Free Uang Pangkal ${formatRupiah(promoMaxAmount)}`
                   : 'Kuota Promo Penuh'}
               </p>
             </div>
@@ -685,16 +814,14 @@ export default function DaftarPublicPage() {
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {[
-                  { key: 'reguler' as const, title: 'Paket Reguler', sub: 'Kamar Reguler Putra', b: billingReguler },
-                  { key: 'vip' as const, title: 'Paket VIP', sub: 'Fasilitas Kamar VIP + Dipan', b: billingVip },
-                ].map((opt) => {
-                  const active = paket === opt.key;
+                {activePaketList.map((opt) => {
+                  const active = selectedPaketObj?.id === opt.id;
+                  const calc = calculateCustomPaket(opt, isPromoAktif);
                   return (
                     <button
-                      key={opt.key}
+                      key={opt.id}
                       type="button"
-                      onClick={() => setPaket(opt.key)}
+                      onClick={() => setSelectedPaketId(opt.id)}
                       className={`text-left rounded-2xl border-2 p-4 sm:p-5 transition-all cursor-pointer flex flex-col justify-between gap-3 ${
                         active
                           ? 'border-emerald-700 bg-emerald-50/50 shadow-sm'
@@ -705,9 +832,11 @@ export default function DaftarPublicPage() {
                         <div className="flex items-start justify-between gap-2">
                           <div>
                             <p className="text-sm sm:text-base font-extrabold text-slate-900">
-                              {opt.title}
+                              {opt.nama}
                             </p>
-                            <p className="text-xs text-slate-500">{opt.sub}</p>
+                            {opt.deskripsi && (
+                              <p className="text-xs text-slate-500">{opt.deskripsi}</p>
+                            )}
                           </div>
                           <span
                             className={`px-2.5 py-1 rounded-lg text-[11px] font-bold shrink-0 ${
@@ -721,9 +850,9 @@ export default function DaftarPublicPage() {
                         </div>
 
                         <div className="border-t border-slate-200/80 pt-2.5 space-y-1 text-xs">
-                          {opt.b.rincian.items.map((it) => (
-                            <div key={it.label} className="flex items-center justify-between gap-2">
-                              <span className="text-slate-600">{it.label}</span>
+                          {calc.items.map((it) => (
+                            <div key={it.id} className="flex items-center justify-between gap-2">
+                              <span className="text-slate-600">{it.nama_item}</span>
                               {it.isFreePromo ? (
                                 <span className="font-mono text-right">
                                   <span className="line-through text-slate-400 mr-1.5 text-[11px]">
@@ -745,10 +874,10 @@ export default function DaftarPublicPage() {
 
                       <div className="border-t border-slate-200 pt-3 flex items-baseline justify-between gap-2 w-full">
                         <span className="text-xs font-bold text-slate-700">
-                          {opt.b.rincian.isFreeUangPangkal ? 'Total Biaya (Kuota Promo)' : 'Total Tarif Normal'}
+                          {calc.hasPromoItem ? 'Total Biaya (Kuota Promo)' : 'Total Tarif Normal'}
                         </span>
                         <span className="text-lg font-black font-mono text-emerald-800">
-                          {formatRupiah(opt.b.totalBiayaAwal)}
+                          {formatRupiah(calc.totalEfektif)}
                         </span>
                       </div>
                     </button>
@@ -1149,7 +1278,7 @@ export default function DaftarPublicPage() {
                 >
                   <p className="font-bold text-slate-900">Booking DP (Minimal Rp 300.000)</p>
                   <p className="text-[11px] text-slate-600 mt-0.5">
-                    Sisa tagihan ({formatRupiah(Math.max(0, selectedBilling.totalBiayaAkhir - MIN_DP_BOOKING))}) dilunasi saat santri datang/sowan.
+                    Sisa tagihan ({formatRupiah(Math.max(0, selectedBilling.totalEfektif - MIN_DP_BOOKING))}) dilunasi saat santri datang/sowan.
                   </p>
                 </button>
 
@@ -1157,7 +1286,7 @@ export default function DaftarPublicPage() {
                   type="button"
                   onClick={() => {
                     setJenisBayar('lunas');
-                    setDpNominal(selectedBilling.totalBiayaAkhir);
+                    setDpNominal(selectedBilling.totalEfektif);
                   }}
                   className={`p-3.5 rounded-xl border-2 text-left cursor-pointer ${
                     jenisBayar === 'lunas'
@@ -1166,10 +1295,10 @@ export default function DaftarPublicPage() {
                   }`}
                 >
                   <p className="font-bold text-slate-900">
-                    Langsung Lunas ({formatRupiah(selectedBilling.totalBiayaAkhir)})
+                    Langsung Lunas ({formatRupiah(selectedBilling.totalEfektif)})
                   </p>
                   <p className="text-[11px] text-slate-600 mt-0.5">
-                    Sudah termasuk Syahriyah bulan pertama paket {paket.toUpperCase()}.
+                    Sudah termasuk rincian {selectedPaketNama}.
                   </p>
                 </button>
               </div>
@@ -1267,14 +1396,14 @@ export default function DaftarPublicPage() {
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Paket &amp; Asal</span>
-                <span className="font-semibold text-slate-800 uppercase">
-                  {paket} · {desa}, {kabupaten}
+                <span className="font-semibold text-slate-800">
+                  {selectedPaketNama} · {desa}, {kabupaten}
                 </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Total Biaya / Transfer Sekarang</span>
                 <span className="font-mono font-bold text-emerald-800">
-                  {formatRupiah(selectedBilling.totalBiayaAkhir)} / DP {formatRupiah(effectiveBayarNominal)}
+                  {formatRupiah(selectedBilling.totalEfektif)} / DP {formatRupiah(effectiveBayarNominal)}
                 </span>
               </div>
             </div>
