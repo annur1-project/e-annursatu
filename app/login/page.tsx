@@ -23,7 +23,14 @@ function getSafeNextPath(raw: string | null): string {
 function LoginFormContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { isAuthenticated, loading, authNotice, clearAuthNotice, signInWithUsername } = useAuth();
+  const {
+    isAuthenticated,
+    loading,
+    authNotice,
+    clearAuthNotice,
+    refreshAuth,
+    signInWithUsername,
+  } = useAuth();
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -105,10 +112,25 @@ function LoginFormContent() {
         {(authNotice || errorMsg) && (
           <div
             role="alert"
-            className="mt-5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-xs sm:text-sm text-rose-800 flex items-start gap-2.5"
+            className="mt-5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-xs sm:text-sm text-rose-800 space-y-2"
           >
-            <ShieldAlert className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-            <span>{errorMsg || authNotice}</span>
+            <div className="flex items-start gap-2.5">
+              <ShieldAlert className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+              <span className="whitespace-pre-line break-words min-w-0 leading-relaxed">
+                {errorMsg || authNotice}
+              </span>
+            </div>
+            {authNotice && !errorMsg && (
+              <div className="pl-6">
+                <button
+                  type="button"
+                  onClick={() => void refreshAuth()}
+                  className="text-xs font-semibold text-rose-900 underline underline-offset-2 hover:text-rose-700"
+                >
+                  Coba periksa sesi ulang
+                </button>
+              </div>
+            )}
           </div>
         )}
 
