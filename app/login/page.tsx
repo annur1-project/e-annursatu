@@ -2,10 +2,23 @@
 
 import React, { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Eye, EyeOff, Lock, LogIn, ShieldAlert, User } from 'lucide-react';
+import { ExternalLink, Eye, EyeOff, Loader2, Lock, LogIn, ShieldAlert, User } from 'lucide-react';
 import InstallPWAButton from '@/components/InstallPWAButton';
 import { useAuth } from '@/lib/auth';
-import { isSupabaseConfigured } from '@/lib/supabase';
+import {
+  PORTAL_SSO_LOGIN_URL,
+  isSiapPortalHostname,
+  isSupabaseConfigured,
+} from '@/lib/supabase';
+
+function getSafeNextPath(raw: string | null): string {
+  if (!raw) return '/';
+  const trimmed = raw.trim();
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//') && !trimmed.startsWith('/\\')) {
+    return trimmed;
+  }
+  return '/';
+}
 
 function LoginFormContent() {
   const router = useRouter();
@@ -18,6 +31,11 @@ function LoginFormContent() {
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isMockEnv, setIsMockEnv] = useState(false);
+  const [isSiapDomain, setIsSiapDomain] = useState(false);
+
+  useEffect(() => {
+    setIsSiapDomain(isSiapPortalHostname());
+  }, []);
 
   useEffect(() => {
     if (isSupabaseConfigured()) return;
@@ -39,8 +57,7 @@ function LoginFormContent() {
 
   useEffect(() => {
     if (!loading && isAuthenticated) {
-      const nextUrl = searchParams.get('next') || '/';
-      router.replace(nextUrl.startsWith('/') ? nextUrl : '/');
+      router.replace(getSafeNextPath(searchParams.get('next')));
     }
   }, [isAuthenticated, loading, router, searchParams]);
 
@@ -58,8 +75,7 @@ function LoginFormContent() {
       if (res.mustChangePassword) {
         router.replace('/profil?wajib_ganti=1');
       } else {
-        const nextUrl = searchParams.get('next') || '/';
-        router.replace(nextUrl.startsWith('/') ? nextUrl : '/');
+        router.replace(getSafeNextPath(searchParams.get('next')));
       }
     } finally {
       setSubmitting(false);
@@ -96,8 +112,36 @@ function LoginFormContent() {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-          <div>
+        {loading || isAuthenticated ? (
+          <div className="mt-8 mb-4 flex flex-col items-center justify-center gap-3 text-center">
+            <Loader2 className="w-6 h-6 animate-spin text-[#065f46]" />
+            <p className="text-sm font-medium text-slate-700">
+              {isAuthenticated
+                ? 'Sesi aktif terverifikasi. Mengalihkan ke dashboard...'
+                : 'Memeriksa sesi Portal SSO An-Nur 1...'}
+            </p>
+          </div>
+        ) : (
+          <>
+            {isSiapDomain && (
+              <div className="mt-6 space-y-3">
+                <a
+                  href={PORTAL_SSO_LOGIN_URL}
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#065f46] hover:bg-emerald-900 text-white font-semibold text-sm py-3 px-4 transition min-h-[46px] shadow-sm"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                  Masuk via Portal SIAP An-Nur 1
+                </a>
+                <div className="flex items-center gap-3 py-1">
+                  <div className="h-px flex-1 bg-slate-200" />
+                  <span className="text-[11px] font-medium text-slate-400">atau akun lokal</span>
+                  <div className="h-px flex-1 bg-slate-200" />
+                </div>
+              </div>
+            )}
+
+            <form onSubmit={handleSubmit} className={`${isSiapDomain ? 'mt-2' : 'mt-6'} space-y-4`}>
+              <div>
             <label htmlFor="login-username" className="block text-xs font-semibold text-slate-700 mb-1.5">
               Username Pengurus
             </label>
@@ -151,11 +195,13 @@ function LoginFormContent() {
             <LogIn className="w-4 h-4" />
             {submitting ? 'Memeriksa Akun...' : 'Masuk ke e-annursatu'}
           </button>
-        </form>
+            </form>
 
-        <div className="mt-4">
-          <InstallPWAButton variant="login" />
-        </div>
+            <div className="mt-4">
+              <InstallPWAButton variant="login" />
+            </div>
+          </>
+        )}
 
         {isMockEnv && (
           <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">

@@ -1,3 +1,4 @@
+import { createBrowserClient } from '@supabase/ssr';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import {
   buildDefaultDivisiSeed,
@@ -89,6 +90,20 @@ export function normalizeUsername(raw: string): string {
 export function usernameToAuthEmail(username: string): string {
   const clean = normalizeUsername(username);
   return `${clean}@pengurus.annur1.local`;
+}
+
+export const PORTAL_SSO_LOGIN_URL = 'https://portal.annur1.web.id/login';
+
+export function isAnnurDomain(): boolean {
+  if (typeof window === 'undefined') return false;
+  const host = window.location.hostname.toLowerCase();
+  return host === 'annur1.web.id' || host.endsWith('.annur1.web.id');
+}
+
+export function isSiapPortalHostname(): boolean {
+  if (typeof window === 'undefined') return false;
+  const host = window.location.hostname.toLowerCase();
+  return host === 'siap.annur1.web.id';
 }
 
 export function isSupabaseConfigured(): boolean {
@@ -1033,11 +1048,29 @@ let cachedRealClient: SupabaseClient | null = null;
 let cachedMockClient: SupabaseClient | null = null;
 let runtimeEnvPromise: Promise<void> | null = null;
 
+function createConfiguredSupabaseClient(url: string, anonKey: string): SupabaseClient {
+  if (typeof window !== 'undefined') {
+    const cookieOptions = isAnnurDomain()
+      ? {
+          domain: '.annur1.web.id',
+          path: '/',
+          sameSite: 'lax' as const,
+          secure: true,
+        }
+      : {
+          path: '/',
+          sameSite: 'lax' as const,
+        };
+    return createBrowserClient(url, anonKey, { cookieOptions });
+  }
+  return createClient(url, anonKey);
+}
+
 function getRealClientSync(): SupabaseClient | null {
   if (cachedRealClient) return cachedRealClient;
   const { url, anonKey } = readSyncCredentials();
   if (url && anonKey) {
-    cachedRealClient = createClient(url, anonKey);
+    cachedRealClient = createConfiguredSupabaseClient(url, anonKey);
     return cachedRealClient;
   }
   return null;
@@ -1057,7 +1090,7 @@ async function resolveClientAsync(): Promise<SupabaseClient> {
           const anonKey = (json?.anonKey || '').trim();
           if (url && anonKey) {
             (window as unknown as GlobalSupabaseEnvHolder).__SIAP_SUPABASE_ENV__ = { url, anonKey };
-            cachedRealClient = createClient(url, anonKey);
+            cachedRealClient = createConfiguredSupabaseClient(url, anonKey);
           }
         })
         .catch(() => {

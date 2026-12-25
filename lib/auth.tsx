@@ -2,7 +2,12 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { supabase, usernameToAuthEmail, normalizeUsername } from '@/lib/supabase';
+import {
+  PORTAL_SSO_LOGIN_URL,
+  normalizeUsername,
+  supabase,
+  usernameToAuthEmail,
+} from '@/lib/supabase';
 import { getDynamicTahunAjaranAktif, isMissingColumnError } from '@/lib/pengaturan';
 import { Eye, Lock } from 'lucide-react';
 
@@ -391,6 +396,53 @@ function writeAuthCache(data: { userEmail: string; pengurus: PengurusAuthProfile
   }
 }
 
+function hasPortalAppAccess(row: Record<string, unknown>, appKey: string): boolean {
+  if (row.aktif !== true) return false;
+  const role = String(row.role || '').trim().toLowerCase();
+  if (role === 'super_admin') return true;
+
+  const target = appKey.trim().toLowerCase();
+  if (row[`akses_${target}`] === true || row[target] === true) {
+    return true;
+  }
+
+  const listKeys = ['aplikasi', 'apps', 'allowed_apps', 'akses_aplikasi', 'app_access', 'kode_aplikasi'];
+  for (const key of listKeys) {
+    const val = row[key];
+    if (!val) continue;
+    if (Array.isArray(val)) {
+      if (val.some((item) => String(item || '').trim().toLowerCase() === target)) {
+        return true;
+      }
+    } else if (typeof val === 'string') {
+      const trimmed = val.trim();
+      if (trimmed.toLowerCase() === target) return true;
+      if (trimmed.startsWith('[')) {
+        try {
+          const parsed = JSON.parse(trimmed);
+          if (
+            Array.isArray(parsed) &&
+            parsed.some((item) => String(item || '').trim().toLowerCase() === target)
+          ) {
+            return true;
+          }
+        } catch {
+          // ignore malformed JSON
+        }
+      } else if (trimmed.includes(',')) {
+        if (trimmed.split(',').some((item) => item.trim().toLowerCase() === target)) {
+          return true;
+        }
+      }
+    } else if (typeof val === 'object') {
+      const obj = val as Record<string, unknown>;
+      if (obj[target] === true) return true;
+    }
+  }
+
+  return false;
+}
+
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -417,17 +469,75 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     try {
       const { data: sessionRes } = await supabase.auth.getSession();
-      const sessionUser = sessionRes?.session?.user ?? null;
+      const rawSessionUser = sessionRes?.session?.user ?? null;
 
-      if (!sessionUser) {
+      if (!rawSessionUser) {
         setUserEmail(null);
         setPengurus(null);
         writeAuthCache(null);
         return;
       }
 
-      const email = sessionUser.email || '';
+      const { data: userRes, error: userErr } = await supabase.auth.getUser();
+      const sessionUser = userRes?.user ?? (userErr ? null : rawSessionUser);
+
+      if (!sessionUser) {
+        if (userErr && isSilent && pengurusRef.current) return;
+        setUserEmail(null);
+        setPengurus(null);
+        writeAuthCache(null);
+        return;
+      }
+
+      const email = String(sessionUser.email || '').trim().toLowerCase();
       const unameFromEmail = email.includes('@') ? email.split('@')[0].toLowerCase() : '';
+      const isLegacyLocalEmail = email.endsWith('@pengurus.annur1.local');
+
+      let portalRow: Record<string, unknown> | null = null;
+      let portalRole: string | null = null;
+
+      if (!isLegacyLocalEmail) {
+        if (!email) {
+          setUserEmail(null);
+          setPengurus(null);
+          writeAuthCache(null);
+          setAuthNotice('Email akun Portal tidak ditemukan. Silakan masuk ulang melalui Portal.');
+          await supabase.auth.signOut();
+          return;
+        }
+
+        const escapedEmail = email.replace(/[\\%_]/g, '\\$&');
+        const { data: portalData, error: portalError } = await supabase
+          .from('portal_akses')
+          .select('*')
+          .ilike('email', escapedEmail)
+          .maybeSingle();
+
+        if (portalError) {
+          if (isSilent && pengurusRef.current) return;
+          setUserEmail(null);
+          setPengurus(null);
+          writeAuthCache(null);
+          setAuthNotice('Gagal memverifikasi hak akses Portal. Silakan coba kembali.');
+          return;
+        }
+
+        const candidate = (portalData as Record<string, unknown> | null) ?? null;
+        const candidateEmail = String(candidate?.email || '').trim().toLowerCase();
+        if (!candidate || candidateEmail !== email || !hasPortalAppAccess(candidate, 'siap')) {
+          setUserEmail(null);
+          setPengurus(null);
+          writeAuthCache(null);
+          setAuthNotice(
+            'Akun Portal Anda belum memiliki akses aktif ke aplikasi SIAP. Hubungi Admin Portal.'
+          );
+          await supabase.auth.signOut();
+          return;
+        }
+
+        portalRow = candidate;
+        portalRole = String(candidate.role || '').trim().toLowerCase() || null;
+      }
 
       const fullCols =
         'id, nama_lengkap, username, role, allowed_modules, auth_user_id, status, no_wa, foto_url, masa_khidmat, must_change_password';
@@ -455,6 +565,47 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       if (!person) {
+        if (portalRow) {
+          const meta = (sessionUser.user_metadata as Record<string, unknown> | undefined) || {};
+          const portalNama = String(
+            portalRow.nama_lengkap || portalRow.nama || meta.full_name || meta.name || unameFromEmail || email
+          ).trim();
+          const isPortalSuper = portalRole === 'super_admin';
+          const fallbackJabatan: PengurusJabatanAuth[] =
+            portalRow.nama_jabatan || portalRow.jabatan
+              ? [
+                  {
+                    divisi: String(portalRow.divisi || 'Portal SSO'),
+                    nama_jabatan: String(portalRow.nama_jabatan || portalRow.jabatan),
+                    is_utama: true,
+                  },
+                ]
+              : [];
+
+          const ssoProfile: PengurusAuthProfile = {
+            id: String(sessionUser.id),
+            nama_lengkap: portalNama,
+            username: unameFromEmail || email,
+            role: isPortalSuper ? 'super_admin' : portalRole || 'pengurus',
+            allowed_modules: isPortalSuper
+              ? null
+              : normalizeAllowedModulesList(portalRow.allowed_modules ?? portalRow.modul_akses),
+            auth_user_id: String(sessionUser.id),
+            status: 'aktif',
+            no_wa: portalRow.no_wa ? String(portalRow.no_wa) : null,
+            foto_url: portalRow.foto_url ? String(portalRow.foto_url) : null,
+            masa_khidmat: getDynamicTahunAjaranAktif(),
+            must_change_password: false,
+            jabatan_list: fallbackJabatan,
+          };
+
+          setAuthNotice(null);
+          setUserEmail(email);
+          setPengurus(ssoProfile);
+          writeAuthCache({ userEmail: email, pengurus: ssoProfile });
+          return;
+        }
+
         if (isSilent && pengurusRef.current) return;
         setUserEmail(null);
         setPengurus(null);
@@ -465,7 +616,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       const statusStr = String(person.status || 'aktif').toLowerCase();
-      if (statusStr !== 'aktif') {
+      if (statusStr !== 'aktif' && portalRole !== 'super_admin') {
         setUserEmail(null);
         setPengurus(null);
         writeAuthCache(null);
@@ -487,28 +638,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       const resolvedUsername = String(person.username || unameFromEmail);
       const resolvedRole = isSuperAdminAccount({
-        role: person.role ? String(person.role) : null,
+        role: portalRole === 'super_admin' ? 'super_admin' : person.role ? String(person.role) : null,
         username: resolvedUsername,
         email,
       })
         ? 'super_admin'
-        : String(person.role || 'pengurus');
+        : String(person.role || portalRole || 'pengurus');
 
       const profileObj: PengurusAuthProfile = {
         id: String(person.id),
         nama_lengkap: String(person.nama_lengkap || ''),
         username: resolvedUsername,
         role: resolvedRole,
-        allowed_modules: normalizeAllowedModulesList(person.allowed_modules),
-        auth_user_id: person.auth_user_id ? String(person.auth_user_id) : null,
-        status: statusStr as 'aktif' | 'nonaktif' | 'boyong',
+        allowed_modules:
+          portalRole === 'super_admin'
+            ? null
+            : normalizeAllowedModulesList(person.allowed_modules),
+        auth_user_id: person.auth_user_id ? String(person.auth_user_id) : String(sessionUser.id),
+        status: statusStr === 'aktif' ? 'aktif' : (statusStr as 'aktif' | 'nonaktif' | 'boyong'),
         no_wa: person.no_wa ? String(person.no_wa) : null,
         foto_url: person.foto_url ? String(person.foto_url) : null,
         masa_khidmat: person.masa_khidmat ? String(person.masa_khidmat) : getDynamicTahunAjaranAktif(),
-        must_change_password: Boolean(person.must_change_password),
+        must_change_password: portalRow ? false : Boolean(person.must_change_password),
         jabatan_list: jabatanList,
       };
 
+      setAuthNotice(null);
       setUserEmail(email);
       setPengurus(profileObj);
       writeAuthCache({ userEmail: email, pengurus: profileObj });
@@ -674,6 +829,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await supabase.auth.signOut();
     setUserEmail(null);
     setPengurus(null);
+    if (typeof window !== 'undefined') {
+      window.location.href = PORTAL_SSO_LOGIN_URL;
+      return;
+    }
     router.replace('/login');
   }, [router]);
 
