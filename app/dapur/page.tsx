@@ -55,7 +55,6 @@ import {
   LS_DAPUR_MENU_KEY,
   LS_DAPUR_ABSEN_KEY,
   LS_DAPUR_KAS_KEY,
-  LS_DAPUR_BUKU_MASAK_KEY,
   LS_DAPUR_JUALAN_MALAM_KEY,
   KATEGORI_KAS_MASUK,
   KATEGORI_KAS_KELUAR,
@@ -317,6 +316,34 @@ export default function DapurPage() {
     };
   }, []);
 
+  const fetchAllBukuMasakFromSupabase = useCallback(async (): Promise<{
+    rows: DapurBukuMasakItem[];
+    error: unknown | null;
+  }> => {
+    const pageSize = 1000;
+    const allRows: DapurBukuMasakItem[] = [];
+    let from = 0;
+    while (true) {
+      const baseQuery = supabase
+        .from('dapur_buku_masak')
+        .select('*')
+        .order('tanggal', { ascending: true })
+        .order('created_at', { ascending: true });
+      const hasRange = typeof (baseQuery as { range?: unknown }).range === 'function';
+      const { data, error } = hasRange
+        ? await baseQuery.range(from, from + pageSize - 1)
+        : await baseQuery;
+      if (error) {
+        return { rows: [], error };
+      }
+      const chunk = Array.isArray(data) ? (data as DapurBukuMasakItem[]) : [];
+      allRows.push(...chunk);
+      if (!hasRange || chunk.length < pageSize) break;
+      from += pageSize;
+    }
+    return { rows: allRows, error: null };
+  }, []);
+
   const loadAllData = useCallback(async () => {
     setLoading(true);
     try {
@@ -338,10 +365,7 @@ export default function DapurPage() {
             col: 'tanggal',
             ascending: false,
           }),
-          fetchTableWithFallback<DapurBukuMasakItem>('dapur_buku_masak', LS_DAPUR_BUKU_MASAK_KEY, {
-            col: 'tanggal',
-            ascending: false,
-          }),
+          fetchAllBukuMasakFromSupabase(),
           fetchTableWithFallback<DapurJualanMalamItem>(
             'dapur_jualan_malam',
             LS_DAPUR_JUALAN_MALAM_KEY,
@@ -389,7 +413,14 @@ export default function DapurPage() {
       }
 
       setKasList(kasRes.rows);
-      setBukuMasakList(bukuMasakRes.rows);
+      if (bukuMasakRes.error) {
+        const fullMsg = formatSupabaseFullError(bukuMasakRes.error);
+        console.error('[dapur_buku_masak] Gagal memuat data:', bukuMasakRes.error);
+        setBukuMasakList([]);
+        showToast('error', 'Gagal Memuat dapur_buku_masak', fullMsg);
+      } else {
+        setBukuMasakList(bukuMasakRes.rows);
+      }
       setJualanMalamList(jualanMalamRes.rows);
 
       let loadedPengurus: PengurusSourceRow[] = [];
@@ -428,7 +459,7 @@ export default function DapurPage() {
     } finally {
       setLoading(false);
     }
-  }, [showToast]);
+  }, [fetchAllBukuMasakFromSupabase, formatSupabaseFullError, showToast]);
 
   useEffect(() => {
     let active = true;
@@ -675,9 +706,11 @@ export default function DapurPage() {
   }, [kasFiltered]);
 
   // 2 Pembukuan Terhubung: Buku 1 (Dompet Belanja Masak Harian) & Buku 2 (Kas Jualan Malam)
+  // Ringkasan "Hari Ini" selalu memakai tanggal lokal WIB (Asia/Jakarta), bukan UTC atau filter bulan.
+  const todayWib = todayStr || getLocalTodayStr();
   const bukuMasakSummary = useMemo(
-    () => computeBukuMasakSummary(bukuMasakList, selectedDate),
-    [bukuMasakList, selectedDate]
+    () => computeBukuMasakSummary(bukuMasakList, todayWib),
+    [bukuMasakList, todayWib]
   );
 
   const jualanMalamSummary = useMemo(
@@ -1521,20 +1554,15 @@ export default function DapurPage() {
         return;
       }
 
-      const { data: refreshedRows, error: fetchError } = await supabase
-        .from('dapur_buku_masak')
-        .select('*')
-        .order('tanggal', { ascending: false });
+      const { rows: refreshedRows, error: fetchError } = await fetchAllBukuMasakFromSupabase();
 
-      if (!fetchError && Array.isArray(refreshedRows)) {
-        const rows = refreshedRows as DapurBukuMasakItem[];
-        setBukuMasakList(rows);
-        writeLocalArray(LS_DAPUR_BUKU_MASAK_KEY, rows);
-      } else if (Array.isArray(data) && data.length > 0) {
-        const insertedRows = data as DapurBukuMasakItem[];
-        const merged = [...insertedRows, ...bukuMasakList];
-        setBukuMasakList(merged);
-        writeLocalArray(LS_DAPUR_BUKU_MASAK_KEY, merged);
+      if (!fetchError) {
+        setBukuMasakList(refreshedRows);
+      } else {
+        console.error('[dapur_buku_masak] Gagal memuat ulang setelah insert:', fetchError);
+        if (Array.isArray(data) && data.length > 0) {
+          setBukuMasakList((prev) => [...prev, ...(data as DapurBukuMasakItem[])]);
+        }
       }
 
       setShowBuku1Modal(false);
@@ -1718,18 +1746,14 @@ export default function DapurPage() {
       }
 
       const [refreshedMasak, refreshedJual] = await Promise.all([
-        supabase.from('dapur_buku_masak').select('*').order('tanggal', { ascending: false }),
+        fetchAllBukuMasakFromSupabase(),
         supabase.from('dapur_jualan_malam').select('*').order('tanggal', { ascending: false }),
       ]);
 
-      if (!refreshedMasak.error && Array.isArray(refreshedMasak.data)) {
-        const rows = refreshedMasak.data as DapurBukuMasakItem[];
-        setBukuMasakList(rows);
-        writeLocalArray(LS_DAPUR_BUKU_MASAK_KEY, rows);
+      if (!refreshedMasak.error) {
+        setBukuMasakList(refreshedMasak.rows);
       } else if (Array.isArray(insertedMasak) && insertedMasak.length > 0) {
-        const merged = [...(insertedMasak as DapurBukuMasakItem[]), ...bukuMasakList];
-        setBukuMasakList(merged);
-        writeLocalArray(LS_DAPUR_BUKU_MASAK_KEY, merged);
+        setBukuMasakList((prev) => [...prev, ...(insertedMasak as DapurBukuMasakItem[])]);
       }
 
       if (!refreshedJual.error && Array.isArray(refreshedJual.data)) {
@@ -1842,9 +1866,22 @@ export default function DapurPage() {
         setKasList(next);
         await persistDelete('dapur_kas', LS_DAPUR_KAS_KEY, next, deleteDialog.id);
       } else if (deleteDialog.kind === 'buku_masak') {
-        const next = bukuMasakList.filter((b) => b.id !== deleteDialog.id);
-        setBukuMasakList(next);
-        await persistDelete('dapur_buku_masak', LS_DAPUR_BUKU_MASAK_KEY, next, deleteDialog.id);
+        const { error: delErr } = await supabase
+          .from('dapur_buku_masak')
+          .delete()
+          .eq('id', deleteDialog.id);
+        if (delErr) {
+          const fullMsg = formatSupabaseFullError(delErr);
+          console.error('[dapur_buku_masak] Gagal menghapus:', delErr);
+          showToast('error', 'Gagal Menghapus Data Buku 1', fullMsg);
+          return;
+        }
+        const { rows: refreshedRows, error: fetchError } = await fetchAllBukuMasakFromSupabase();
+        if (!fetchError) {
+          setBukuMasakList(refreshedRows);
+        } else {
+          setBukuMasakList((prev) => prev.filter((b) => b.id !== deleteDialog.id));
+        }
       } else if (deleteDialog.kind === 'jualan_malam') {
         const next = jualanMalamList.filter((b) => b.id !== deleteDialog.id);
         setJualanMalamList(next);
@@ -2507,7 +2544,7 @@ export default function DapurPage() {
           <div className="mt-2.5">
             <strong
               className={`text-base sm:text-xl font-extrabold tabular-nums block ${
-                bukuMasakSummary.saldoAkhir < 0 ? 'text-rose-700' : 'text-slate-900'
+                bukuMasakSummary.isMinus ? 'text-rose-700' : 'text-slate-900'
               }`}
             >
               {loading ? '...' : formatRupiah(bukuMasakSummary.saldoAkhir)}

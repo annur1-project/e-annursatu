@@ -191,9 +191,13 @@ export const KATEGORI_KAS_KELUAR = [
 
 export function computeBukuMasakSummary(rows: DapurBukuMasakItem[], tanggal?: string) {
   const sortedAsc = [...rows].sort((a, b) => {
-    if (a.tanggal !== b.tanggal) return a.tanggal < b.tanggal ? -1 : 1;
+    const tglA = String(a.tanggal || '').slice(0, 10);
+    const tglB = String(b.tanggal || '').slice(0, 10);
+    if (tglA !== tglB) return tglA < tglB ? -1 : 1;
     return String(a.created_at || '').localeCompare(String(b.created_at || ''));
   });
+
+  const targetHari = tanggal ? String(tanggal).slice(0, 10) : '';
 
   let saldo = 0;
   let totalJatah = 0;
@@ -205,19 +209,24 @@ export function computeBukuMasakSummary(rows: DapurBukuMasakItem[], tanggal?: st
 
   const withBalance: Array<DapurBukuMasakItem & { saldoBerjalan: number }> = [];
   for (const row of sortedAsc) {
+    const tglRow = String(row.tanggal || '').slice(0, 10);
+    const arah = String(row.arah || '').trim().toLowerCase();
+    const tipe = String(row.tipe || '').trim().toLowerCase();
     const nom = Number(row.nominal || 0);
-    saldo += row.arah === 'masuk' ? nom : -nom;
-    if (row.tipe === 'jatah_harian') totalJatah += nom;
-    if (row.tipe === 'subsidi_jualan_malam') totalSubsidiMasuk += nom;
-    if (row.tipe === 'belanja_pagi') totalBelanjaPagi += nom;
-    if (row.tipe === 'belanja_sore') totalBelanjaSore += nom;
+    saldo += arah === 'masuk' ? nom : -nom;
+    if (tipe === 'jatah_harian') totalJatah += nom;
+    if (tipe === 'subsidi_jualan_malam') totalSubsidiMasuk += nom;
+    if (tipe === 'belanja_pagi') totalBelanjaPagi += nom;
+    if (tipe === 'belanja_sore') totalBelanjaSore += nom;
 
-    if (tanggal && row.tanggal === tanggal) {
-      if (row.tipe === 'jatah_harian') jatahHariIni += nom;
-      if (row.tipe === 'belanja_pagi' || row.tipe === 'belanja_sore') belanjaHariIni += nom;
+    if (targetHari && tglRow === targetHari) {
+      if (arah === 'masuk' && tipe === 'jatah_harian') jatahHariIni += nom;
+      if (arah === 'keluar' || tipe === 'belanja_pagi' || tipe === 'belanja_sore') {
+        belanjaHariIni += nom;
+      }
     }
 
-    withBalance.push({ ...row, saldoBerjalan: saldo });
+    withBalance.push({ ...row, tanggal: tglRow, saldoBerjalan: saldo });
   }
 
   return {
@@ -370,30 +379,44 @@ export function extractSupabaseError(err: unknown, fallback: string): string {
 }
 
 export function getLocalTodayStr(d = new Date()): string {
-  const yyyy = d.getFullYear();
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Jakarta',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(d);
+    const yyyy = parts.find((p) => p.type === 'year')?.value;
+    const mm = parts.find((p) => p.type === 'month')?.value;
+    const dd = parts.find((p) => p.type === 'day')?.value;
+    if (yyyy && mm && dd) return `${yyyy}-${mm}-${dd}`;
+  } catch {
+    // fallback if Intl timeZone is unavailable
+  }
+  const wibDate = new Date(d.getTime() + 7 * 60 * 60 * 1000);
+  const yyyy = wibDate.getUTCFullYear();
+  const mm = String(wibDate.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(wibDate.getUTCDate()).padStart(2, '0');
   return `${yyyy}-${mm}-${dd}`;
 }
 
 export function addDaysIso(isoDate: string, deltaDays: number): string {
   const parts = isoDate.split('-').map((n) => parseInt(n, 10));
   if (parts.length !== 3) return isoDate;
-  const dt = new Date(parts[0], parts[1] - 1, parts[2] + deltaDays);
+  const dt = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2] + deltaDays, 12, 0, 0));
   return getLocalTodayStr(dt);
 }
 
 export function getWeekRangeMondayToSunday(anchorIso: string): string[] {
   const parts = anchorIso.split('-').map((n) => parseInt(n, 10));
   if (parts.length !== 3) return [];
-  const dt = new Date(parts[0], parts[1] - 1, parts[2]);
-  const day = dt.getDay(); // 0 = Sunday, 1 = Monday ...
+  const dt = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2], 12, 0, 0));
+  const day = dt.getUTCDay(); // 0 = Sunday, 1 = Monday ...
   const diffToMonday = day === 0 ? -6 : 1 - day;
-  const monday = new Date(parts[0], parts[1] - 1, parts[2] + diffToMonday);
+  const mondayMs = Date.UTC(parts[0], parts[1] - 1, parts[2] + diffToMonday, 12, 0, 0);
   const days: string[] = [];
   for (let i = 0; i < 7; i += 1) {
-    const cur = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
-    days.push(getLocalTodayStr(cur));
+    days.push(getLocalTodayStr(new Date(mondayMs + i * 24 * 60 * 60 * 1000)));
   }
   return days;
 }
