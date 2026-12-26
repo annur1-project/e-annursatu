@@ -233,6 +233,7 @@ export default function DapurPage() {
   const [buku1Uraian, setBuku1Uraian] = useState<string>('');
   const [buku1Pj, setBuku1Pj] = useState<string>('');
   const [buku1Catatan, setBuku1Catatan] = useState<string>('');
+  const [buku1Error, setBuku1Error] = useState<string | null>(null);
 
   const [showBuku2Modal, setShowBuku2Modal] = useState<boolean>(false);
   const [buku2Tipe, setBuku2Tipe] = useState<'omzet_jualan' | 'modal_belanja'>('omzet_jualan');
@@ -273,6 +274,24 @@ export default function DapurPage() {
     setTimeout(() => {
       setToasts((prev) => prev.filter((item) => item.id !== id));
     }, 4500);
+  }, []);
+
+  const formatSupabaseFullError = useCallback((err: unknown): string => {
+    if (!err || typeof err !== 'object') {
+      return String(err || 'Terjadi kesalahan saat menyimpan ke Supabase.');
+    }
+    const e = err as {
+      message?: string;
+      details?: string | null;
+      code?: string | null;
+      hint?: string | null;
+    };
+    const parts: string[] = [];
+    if (e.message) parts.push(`Pesan: ${e.message}`);
+    if (e.details) parts.push(`Detail: ${e.details}`);
+    if (e.code) parts.push(`Kode: ${e.code}`);
+    if (e.hint) parts.push(`Petunjuk: ${e.hint}`);
+    return parts.length > 0 ? parts.join('\n') : JSON.stringify(err);
   }, []);
 
   // Hydration-safe local date & live 1-second clock ticker
@@ -1445,6 +1464,7 @@ export default function DapurPage() {
     );
     setBuku1Pj(pengurus?.nama_lengkap || 'Sie Dapur');
     setBuku1Catatan('');
+    setBuku1Error(null);
     setShowBuku1Modal(true);
   };
 
@@ -1465,28 +1485,70 @@ export default function DapurPage() {
       showToast('error', 'Validasi', 'Uraian dan nominal (> 0) wajib diisi.');
       return;
     }
+
+    const arahVal: 'masuk' | 'keluar' = buku1Tipe === 'jatah_harian' ? 'masuk' : 'keluar';
+    const payload: {
+      tanggal: string;
+      tipe: 'belanja_pagi' | 'belanja_sore' | 'jatah_harian';
+      arah: 'masuk' | 'keluar';
+      nominal: number;
+      uraian: string;
+      penanggung_jawab: string;
+      catatan: string;
+    } = {
+      tanggal: tglSave,
+      tipe: buku1Tipe,
+      arah: arahVal,
+      nominal: nom,
+      uraian: buku1Uraian.trim(),
+      penanggung_jawab: buku1Pj.trim() || 'Sie Dapur',
+      catatan: buku1Catatan.trim(),
+    };
+
     setSaving(true);
+    setBuku1Error(null);
     try {
-      const nextItem: DapurBukuMasakItem = {
-        id: createDapurId('bmasak'),
-        tanggal: tglSave,
-        tipe: buku1Tipe,
-        arah: buku1Tipe === 'jatah_harian' ? 'masuk' : 'keluar',
-        nominal: nom,
-        uraian: buku1Uraian.trim(),
-        penanggung_jawab: buku1Pj.trim() || 'Sie Dapur',
-        catatan: buku1Catatan.trim(),
-        created_at: new Date().toISOString(),
-      };
-      const nextList = [nextItem, ...bukuMasakList];
-      setBukuMasakList(nextList);
-      await persistUpsert('dapur_buku_masak', LS_DAPUR_BUKU_MASAK_KEY, nextList, nextItem);
+      const { data, error } = await supabase
+        .from('dapur_buku_masak')
+        .insert(payload)
+        .select();
+
+      if (error) {
+        const fullMsg = formatSupabaseFullError(error);
+        console.error('[dapur_buku_masak] Gagal insert:', error);
+        setBuku1Error(fullMsg);
+        showToast('error', 'Gagal Menyimpan ke dapur_buku_masak', fullMsg);
+        return;
+      }
+
+      const { data: refreshedRows, error: fetchError } = await supabase
+        .from('dapur_buku_masak')
+        .select('*')
+        .order('tanggal', { ascending: false });
+
+      if (!fetchError && Array.isArray(refreshedRows)) {
+        const rows = refreshedRows as DapurBukuMasakItem[];
+        setBukuMasakList(rows);
+        writeLocalArray(LS_DAPUR_BUKU_MASAK_KEY, rows);
+      } else if (Array.isArray(data) && data.length > 0) {
+        const insertedRows = data as DapurBukuMasakItem[];
+        const merged = [...insertedRows, ...bukuMasakList];
+        setBukuMasakList(merged);
+        writeLocalArray(LS_DAPUR_BUKU_MASAK_KEY, merged);
+      }
+
       setShowBuku1Modal(false);
+      setBuku1Error(null);
       showToast(
         'success',
         buku1Tipe === 'jatah_harian' ? 'Jatah Harian Diterima' : 'Belanja Masak Dicatat',
-        `${nextItem.uraian} (${formatRupiah(nom)}) masuk ke Buku 1 Dompet Belanja Masak.`
+        `${payload.uraian} (${formatRupiah(nom)}) tersimpan di Buku 1 Dompet Belanja Masak.`
       );
+    } catch (err) {
+      const fullMsg = formatSupabaseFullError(err);
+      console.error('[dapur_buku_masak] Exception saat insert:', err);
+      setBuku1Error(fullMsg);
+      showToast('error', 'Gagal Menyimpan ke dapur_buku_masak', fullMsg);
     } finally {
       setSaving(false);
     }
@@ -1602,44 +1664,83 @@ export default function DapurPage() {
 
     setSaving(true);
     try {
-      const nowIso = new Date().toISOString();
       const tgl = selectedDate || todayStr || getLocalTodayStr();
       const pjName = pengurus?.nama_lengkap || 'Sie Dapur';
-      const masakId = createDapurId('bmasak');
-      const jualId = createDapurId('bjual');
 
-      const buku1Item: DapurBukuMasakItem = {
-        id: masakId,
+      const buku1Payload = {
         tanggal: tgl,
-        tipe: 'subsidi_jualan_malam',
-        arah: 'masuk',
+        tipe: 'subsidi_jualan_malam' as const,
+        arah: 'masuk' as const,
         nominal: nom,
         uraian: 'Subsidi dari Kas Jualan Malam Dapur',
         penanggung_jawab: pjName,
         catatan: subsidiCatatan.trim(),
-        created_at: nowIso,
       };
 
-      const buku2Item: DapurJualanMalamItem = {
-        id: jualId,
+      const { data: insertedMasak, error: masakErr } = await supabase
+        .from('dapur_buku_masak')
+        .insert(buku1Payload)
+        .select();
+
+      if (masakErr) {
+        const fullMsg = formatSupabaseFullError(masakErr);
+        console.error('[dapur_buku_masak] Gagal insert subsidi:', masakErr);
+        showToast('error', 'Gagal Menyimpan Subsidi (Buku 1)', fullMsg);
+        return;
+      }
+
+      const insertedMasakId =
+        Array.isArray(insertedMasak) && insertedMasak[0]?.id
+          ? String(insertedMasak[0].id)
+          : undefined;
+
+      const buku2Payload = {
         tanggal: tgl,
-        tipe: 'subsidi_ke_masak',
-        arah: 'keluar',
+        tipe: 'subsidi_ke_masak' as const,
+        arah: 'keluar' as const,
         nominal: nom,
         uraian: 'Penarikan Subsidi Tutup Kekurangan Belanja Masak',
         penanggung_jawab: pjName,
         catatan: subsidiCatatan.trim(),
-        linked_masak_id: masakId,
-        created_at: nowIso,
+        ...(insertedMasakId ? { linked_masak_id: insertedMasakId } : {}),
       };
 
-      const nextBuku1 = [buku1Item, ...bukuMasakList];
-      const nextBuku2 = [buku2Item, ...jualanMalamList];
-      setBukuMasakList(nextBuku1);
-      setJualanMalamList(nextBuku2);
+      const { data: insertedJual, error: jualErr } = await supabase
+        .from('dapur_jualan_malam')
+        .insert(buku2Payload)
+        .select();
 
-      await persistUpsert('dapur_buku_masak', LS_DAPUR_BUKU_MASAK_KEY, nextBuku1, buku1Item);
-      await persistUpsert('dapur_jualan_malam', LS_DAPUR_JUALAN_MALAM_KEY, nextBuku2, buku2Item);
+      if (jualErr) {
+        const fullMsg = formatSupabaseFullError(jualErr);
+        console.error('[dapur_jualan_malam] Gagal insert subsidi:', jualErr);
+        showToast('error', 'Gagal Menyimpan Subsidi (Buku 2)', fullMsg);
+        return;
+      }
+
+      const [refreshedMasak, refreshedJual] = await Promise.all([
+        supabase.from('dapur_buku_masak').select('*').order('tanggal', { ascending: false }),
+        supabase.from('dapur_jualan_malam').select('*').order('tanggal', { ascending: false }),
+      ]);
+
+      if (!refreshedMasak.error && Array.isArray(refreshedMasak.data)) {
+        const rows = refreshedMasak.data as DapurBukuMasakItem[];
+        setBukuMasakList(rows);
+        writeLocalArray(LS_DAPUR_BUKU_MASAK_KEY, rows);
+      } else if (Array.isArray(insertedMasak) && insertedMasak.length > 0) {
+        const merged = [...(insertedMasak as DapurBukuMasakItem[]), ...bukuMasakList];
+        setBukuMasakList(merged);
+        writeLocalArray(LS_DAPUR_BUKU_MASAK_KEY, merged);
+      }
+
+      if (!refreshedJual.error && Array.isArray(refreshedJual.data)) {
+        const rows = refreshedJual.data as DapurJualanMalamItem[];
+        setJualanMalamList(rows);
+        writeLocalArray(LS_DAPUR_JUALAN_MALAM_KEY, rows);
+      } else if (Array.isArray(insertedJual) && insertedJual.length > 0) {
+        const merged = [...(insertedJual as DapurJualanMalamItem[]), ...jualanMalamList];
+        setJualanMalamList(merged);
+        writeLocalArray(LS_DAPUR_JUALAN_MALAM_KEY, merged);
+      }
 
       setShowSubsidiModal(false);
       showToast(
@@ -1647,6 +1748,10 @@ export default function DapurPage() {
         'Kekurangan Ditutup Otomatis',
         `${formatRupiah(nom)} dipindahkan dari Buku 2 (Kas Jualan Malam) untuk menyeimbangkan Buku 1 (Belanja Masak).`
       );
+    } catch (err) {
+      const fullMsg = formatSupabaseFullError(err);
+      console.error('[dapur_buku_masak] Exception saat simpan subsidi:', err);
+      showToast('error', 'Gagal Menyimpan Subsidi', fullMsg);
     } finally {
       setSaving(false);
     }
@@ -4551,12 +4656,24 @@ export default function DapurPage() {
               </h3>
               <button
                 type="button"
-                onClick={() => setShowBuku1Modal(false)}
+                onClick={() => {
+                  setBuku1Error(null);
+                  setShowBuku1Modal(false);
+                }}
                 className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
+            {buku1Error && (
+              <div
+                role="alert"
+                className="rounded-xl border border-rose-300 bg-rose-50 px-3 py-2.5 text-rose-800 whitespace-pre-line break-words leading-relaxed"
+              >
+                <p className="font-bold mb-0.5">Gagal menyimpan ke dapur_buku_masak:</p>
+                <p className="font-mono text-[11px]">{buku1Error}</p>
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="font-semibold text-slate-700 block mb-1">Tanggal</label>
@@ -4619,7 +4736,10 @@ export default function DapurPage() {
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => setShowBuku1Modal(false)}
+                onClick={() => {
+                  setBuku1Error(null);
+                  setShowBuku1Modal(false);
+                }}
                 className="min-h-[40px] px-4 py-2 border border-slate-200 rounded-xl font-semibold text-slate-700"
               >
                 Batal
@@ -4627,9 +4747,9 @@ export default function DapurPage() {
               <button
                 type="submit"
                 disabled={saving}
-                className="min-h-[40px] px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl font-bold"
+                className="min-h-[40px] px-4 py-2 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white rounded-xl font-bold"
               >
-                Simpan ke Buku 1
+                {saving ? 'Menyimpan...' : 'Simpan ke Buku 1'}
               </button>
             </div>
           </form>
