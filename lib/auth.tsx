@@ -135,7 +135,7 @@ const ALL_MODULES: AppModuleKey[] = [
 
 const ALL_MODULE_SET = new Set<string>(ALL_MODULES);
 const PUBLIC_PATHS = ['/login', '/daftar', '/cek-daftar'];
-const AUTH_SESSION_CACHE_KEY = 'eannursatu_auth_profile_cache_v1';
+const AUTH_SESSION_CACHE_KEY = 'eannursatu_auth_profile_cache_v2';
 
 export function isPublicAppPath(pathname: string | null | undefined): boolean {
   if (!pathname) return false;
@@ -189,6 +189,12 @@ export function normalizeAllowedModulesList(raw: unknown): string[] | null {
       group.modules.forEach((m) => normalized.add(m));
     } else if (ALL_MODULE_SET.has(val)) {
       normalized.add(val);
+    } else {
+      const tok = normalizeToken(val);
+      const mapped = PORTAL_MODULE_TOKEN_MAP[tok];
+      if (mapped) {
+        normalized.add(mapped);
+      }
     }
   }
   return Array.from(normalized);
@@ -323,16 +329,25 @@ export function derivePermissionsFromJabatan(
     }
   }
 
-  // Jika Admin Utama sudah mengatur checkbox hak akses modul secara eksplisit (array non-null),
-  // gunakan daftar centangan tersebut sebagai sumber otoritas modul.
+  // Jika daftar hak akses modul diberikan secara eksplisit (array non-null, mis. dari portal_akses),
+  // gunakan daftar centangan tersebut sebagai sumber otoritas modul tanpa jatuh ke jabatan lama.
   if (Array.isArray(options?.allowedModules)) {
     const customEditable = new Set<AppModuleKey>(['beranda']);
-    for (const mod of options.allowedModules) {
-      if (ALL_MODULE_SET.has(mod) && mod !== 'pengaturan' && mod !== 'pwa-tools') {
-        customEditable.add(mod as AppModuleKey);
+    for (const rawMod of options.allowedModules) {
+      const mod = String(rawMod || '').trim().toLowerCase();
+      if (mod === '*' || mod === 'all' || mod === 'semua') {
+        ALL_MODULES.filter((m) => m !== 'pwa-tools').forEach((m) => customEditable.add(m));
+        continue;
+      }
+      const mapped = ALL_MODULE_SET.has(mod)
+        ? (mod as AppModuleKey)
+        : PORTAL_MODULE_TOKEN_MAP[normalizeToken(mod)];
+      if (mapped && mapped !== 'pwa-tools') {
+        customEditable.add(mapped);
       }
     }
     const canViewBisyaroh = customEditable.has('bisyaroh');
+    const canManageSettings = customEditable.has('pengaturan');
     const canViewSensitiveSantri =
       isPimpinanInti || isSekretaris || isOperatorEmis || customEditable.has('santri');
     const canManageAccounts = isPimpinanInti || isSekretaris || customEditable.has('pengurus');
@@ -347,7 +362,7 @@ export function derivePermissionsFromJabatan(
       canViewBisyaroh,
       canViewSensitiveSantri,
       canManageAccounts,
-      canManageSettings: false,
+      canManageSettings,
     };
   }
 
@@ -443,10 +458,16 @@ const PORTAL_MODULE_TOKEN_MAP: Record<string, AppModuleKey> = {
   koperasi: 'koperasi',
   koprasi: 'koperasi',
   laundry: 'laundry',
+  sie_laundry: 'laundry',
   kegiatan: 'kegiatan',
   kalender: 'kalender',
   laporan: 'laporan',
   pusat_laporan: 'laporan',
+  pengaturan: 'pengaturan',
+  setting: 'pengaturan',
+  settings: 'pengaturan',
+  konfigurasi: 'pengaturan',
+  config: 'pengaturan',
 };
 
 const PORTAL_ACCESS_FIELDS = [
@@ -456,13 +477,27 @@ const PORTAL_ACCESS_FIELDS = [
   'allowed_apps',
   'app_access',
   'kode_aplikasi',
+  'akses',
   'akses_siap',
   'siap',
   'siap_kesantrian',
   'kesantrian',
+  'kesantrian_modul',
+  'kesantrian_akses',
+  'akses_kesantrian',
+  'modul_kesantrian',
+  'fitur_kesantrian',
+  'modul_siap',
+  'sub_modul',
+  'submodul',
+  'sub_modules',
+  'submodules',
+  'akses_submodul',
   'modul',
   'modul_akses',
   'akses_modul',
+  'akses_menu',
+  'menu_akses',
   'fitur',
   'akses_fitur',
   'allowed_modules',
@@ -470,6 +505,27 @@ const PORTAL_ACCESS_FIELDS = [
   'permissions',
   'unit_akses',
 ];
+
+const UNRELATED_APP_KEYS = new Set([
+  'akademik',
+  'madrasah',
+  'tpq',
+  'tahfidz',
+  'paud',
+  'tk',
+  'ra',
+  'mi',
+  'mts',
+  'ma',
+  'smk',
+  'sma',
+  'yayasan',
+]);
+
+function isWildcardToken(raw: string): boolean {
+  const clean = raw.trim().toLowerCase();
+  return clean === '*' || clean === 'all' || clean === 'semua';
+}
 
 function normalizeToken(raw: unknown): string {
   return String(raw ?? '')
@@ -532,7 +588,7 @@ function isTruthyAccessValue(val: unknown): boolean {
 
 function collectPortalAccess(
   val: unknown,
-  found: { hasAppAccess: boolean; modules: Set<AppModuleKey> },
+  found: { hasAppAccess: boolean; hasWildcard: boolean; modules: Set<AppModuleKey> },
   contextIsSiap: boolean,
   depth = 0
 ): void {
@@ -562,6 +618,12 @@ function collectPortalAccess(
       for (const part of trimmed.split(/[,;]+/)) {
         collectPortalAccess(part, found, contextIsSiap, depth + 1);
       }
+      return;
+    }
+
+    if (isWildcardToken(trimmed)) {
+      found.hasAppAccess = true;
+      found.hasWildcard = true;
       return;
     }
 
@@ -613,6 +675,11 @@ function collectPortalAccess(
       }
 
       const keyTok = normalizeToken(k);
+      // Do not bleed unrelated app sections (e.g. akademik/madrasah) into SIAP Kesantrian modules
+      if (!contextIsSiap && UNRELATED_APP_KEYS.has(keyTok)) {
+        continue;
+      }
+
       const nextContextIsSiap = contextIsSiap || isSiapAppToken(keyTok);
       const mappedKeyMod = PORTAL_MODULE_TOKEN_MAP[keyTok];
 
@@ -624,6 +691,11 @@ function collectPortalAccess(
         (v as Record<string, unknown>).enabled !== false &&
         Object.keys(v as Record<string, unknown>).length > 0;
       const hasNonEmptyArr = Array.isArray(v) && v.length > 0;
+
+      if (isWildcardToken(k) && (isTruthyAccessValue(v) || hasNonEmptyArr || hasNonEmptyObj)) {
+        found.hasAppAccess = true;
+        found.hasWildcard = true;
+      }
 
       if (mappedKeyMod) {
         if (isTruthyAccessValue(v) || hasNonEmptyArr || hasNonEmptyObj) {
@@ -649,6 +721,7 @@ interface EvaluatedPortalRow {
   role: string;
   unitKode: string | null;
   allowed: boolean;
+  hasWildcard: boolean;
   modules: AppModuleKey[];
 }
 
@@ -658,25 +731,30 @@ function evaluatePortalRow(row: Record<string, unknown>): EvaluatedPortalRow {
   const unitKode = readPortalUnitKode(row);
 
   if (!aktif) {
-    return { row, aktif, role, unitKode, allowed: false, modules: [] };
+    return { row, aktif, role, unitKode, allowed: false, hasWildcard: false, modules: [] };
   }
 
   if (role === 'super_admin') {
-    return { row, aktif, role, unitKode, allowed: true, modules: [] };
+    return { row, aktif, role, unitKode, allowed: true, hasWildcard: true, modules: [] };
   }
 
-  const found = { hasAppAccess: false, modules: new Set<AppModuleKey>() };
+  const found = { hasAppAccess: false, hasWildcard: false, modules: new Set<AppModuleKey>() };
   for (const field of PORTAL_ACCESS_FIELDS) {
     if (!(field in row)) continue;
     const keyTok = normalizeToken(field);
     collectPortalAccess(row[field], found, isSiapAppToken(keyTok), 0);
   }
 
-  // Also check any unexpected columns containing "siap" or "kesantrian"
+  // Also check any unexpected columns containing "siap", "kesantrian", or "submodul"/"sub_modul"
   for (const [k, v] of Object.entries(row)) {
     if (PORTAL_ACCESS_FIELDS.includes(k)) continue;
     const keyTok = normalizeToken(k);
-    if (keyTok.includes('siap') || keyTok.includes('kesantrian')) {
+    if (
+      keyTok.includes('siap') ||
+      keyTok.includes('kesantrian') ||
+      keyTok.includes('submodul') ||
+      keyTok.includes('sub_modul')
+    ) {
       collectPortalAccess(v, found, true, 0);
     }
   }
@@ -687,6 +765,7 @@ function evaluatePortalRow(row: Record<string, unknown>): EvaluatedPortalRow {
     role,
     unitKode,
     allowed: found.hasAppAccess,
+    hasWildcard: found.hasWildcard,
     modules: Array.from(found.modules),
   };
 }
@@ -786,6 +865,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       let portalEval: EvaluatedPortalRow | null = null;
       let portalRole: string | null = null;
+      let portalHasWildcard = false;
       let portalMergedModules: AppModuleKey[] = [];
       let portalUnitKode: string | null = null;
 
@@ -855,6 +935,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         portalEval = allowedRows[0];
         portalRole = portalEval.role || 'pengurus';
         portalUnitKode = portalEval.unitKode;
+        portalHasWildcard = allowedRows.some((ev) => ev.hasWildcard);
 
         const modSet = new Set<AppModuleKey>();
         for (const ev of allowedRows) {
@@ -915,17 +996,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const isPortalSuper = portalRole === 'super_admin';
         const isPortalAdminUnit = portalRole === 'admin_unit';
 
+        const defaultOperationalModules = ALL_MODULES.filter((m) => m !== 'pwa-tools');
         const defaultAdminUnitModules = ALL_MODULES.filter(
           (m) => m !== 'pengaturan' && m !== 'pwa-tools'
         );
 
         const resolvedAllowedModules: string[] | null = isPortalSuper
           ? null
-          : portalMergedModules.length > 0
-            ? portalMergedModules
-            : isPortalAdminUnit
-              ? defaultAdminUnitModules
-              : normalizeAllowedModulesList(pRow.allowed_modules ?? pRow.modul_akses);
+          : portalHasWildcard
+            ? defaultOperationalModules
+            : portalMergedModules.length > 0
+              ? portalMergedModules
+              : isPortalAdminUnit
+                ? defaultAdminUnitModules
+                : normalizeAllowedModulesList(pRow.allowed_modules ?? pRow.modul_akses);
 
         const roleLabel =
           portalRole === 'admin_unit'
@@ -1025,19 +1109,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         ? 'super_admin'
         : portalRole || String(person.role || 'pengurus');
 
+      // For SSO accounts, portal_akses is the single authoritative source of truth for modules
+      // whenever sub-modules or wildcard '*' are present — never fall back to legacy allowed_modules or jabatan.
       const mergedAllowedModules: string[] | null = isPortalSuper
         ? null
-        : portalEval && portalMergedModules.length > 0
-          ? Array.from(
-              new Set([
-                ...(normalizeAllowedModulesList(person.allowed_modules) || []),
-                ...portalMergedModules,
-              ])
-            )
-          : portalEval && isPortalAdminUnit
-            ? normalizeAllowedModulesList(person.allowed_modules) ??
-              ALL_MODULES.filter((m) => m !== 'pengaturan' && m !== 'pwa-tools')
-            : normalizeAllowedModulesList(person.allowed_modules);
+        : portalEval && portalHasWildcard
+          ? ALL_MODULES.filter((m) => m !== 'pwa-tools')
+          : portalEval && portalMergedModules.length > 0
+            ? portalMergedModules
+            : portalEval && isPortalAdminUnit
+              ? ALL_MODULES.filter((m) => m !== 'pengaturan' && m !== 'pwa-tools')
+              : normalizeAllowedModulesList(person.allowed_modules);
 
       const profileObj: PengurusAuthProfile = {
         id: String(person.id),

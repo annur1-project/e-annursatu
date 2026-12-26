@@ -1163,22 +1163,24 @@ export default function PengaturanPage() {
     pengurus,
     isSuperAdmin,
     isBendahara,
+    canManageSettings,
     canEditModule,
     jabatanLabels,
     editableModules,
   } = useAuth();
   const { modulAktif } = useUnitConfig();
-  const canEdit = isSuperAdmin;
-  const canManageFinance = isSuperAdmin;
-  const canManageDompetPos = isSuperAdmin || isBendahara || canEditModule('keuangan');
+  const canAccessSettings = isSuperAdmin || canManageSettings || canEditModule('pengaturan');
+  const canEdit = canAccessSettings;
+  const canManageFinance = canAccessSettings;
+  const canManageDompetPos = canAccessSettings || isBendahara || canEditModule('keuangan');
   const visibleTabs = useMemo(
     () =>
-      isSuperAdmin
+      canAccessSettings
         ? TAB_ITEMS
         : canManageDompetPos
         ? TAB_ITEMS.filter((t) => t.allowKeuangan)
         : [],
-    [isSuperAdmin, canManageDompetPos]
+    [canAccessSettings, canManageDompetPos]
   );
 
   const [activeTab, setActiveTab] = useState<PengaturanTabKey>('tema');
@@ -1262,7 +1264,7 @@ export default function PengaturanPage() {
     if (!mergedAturan.pendaftaran.tahun_ajaran_psb) {
       mergedAturan.pendaftaran.tahun_ajaran_psb = dynPsb.tahunAjaranPsb;
     }
-    if (!isSuperAdmin && localPersonalTema) {
+    if (!canAccessSettings && localPersonalTema) {
       mergedAturan.tema = {
         ...mergedAturan.tema,
         preset: localPersonalTema.preset,
@@ -1444,7 +1446,7 @@ export default function PengaturanPage() {
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      if (isSuperAdmin) {
+      if (canAccessSettings) {
         setActiveTab((prev) => (prev === 'tema' ? 'identitas' : prev));
       } else if (canManageDompetPos) {
         setActiveTab((prev) => (prev === 'keuangan' || prev === 'tema' ? prev : 'keuangan'));
@@ -1453,14 +1455,14 @@ export default function PengaturanPage() {
       }
     }, 0);
     return () => clearTimeout(timer);
-  }, [isSuperAdmin, canManageDompetPos]);
+  }, [canAccessSettings, canManageDompetPos]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
       void loadAllData(false);
     }, 0);
     return () => clearTimeout(timer);
-  }, [isSuperAdmin]);
+  }, [canAccessSettings]);
 
   const handleUpdateField = <K extends keyof PengaturanFormState>(
     field: K,
@@ -1842,10 +1844,10 @@ export default function PengaturanPage() {
         <div className="min-w-0">
           <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
             <Settings className="w-5 h-5 text-emerald-700 shrink-0" />
-            {isSuperAdmin ? 'Pengaturan Aplikasi Pondok' : 'Pengaturan Pribadi & Tampilan'}
+            {canAccessSettings ? 'Pengaturan Aplikasi Pondok' : 'Pengaturan Pribadi & Tampilan'}
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            {isSuperAdmin
+            {canAccessSettings
               ? 'Pusat identitas resmi, kop surat JPG, legalitas TTD, tarif & tema'
               : 'Atur preferensi tema tampilan di perangkat Anda dan tinjau hak akses akun'}
             {' '}&middot; Jabatan:{' '}
@@ -1856,7 +1858,7 @@ export default function PengaturanPage() {
         </div>
 
         <div className="w-full sm:w-auto flex flex-wrap items-center gap-2 shrink-0">
-          {isSuperAdmin && (
+          {canAccessSettings && (
             <>
               <Link
                 href="/tools/pwa-icon"
@@ -1879,7 +1881,7 @@ export default function PengaturanPage() {
         </div>
       </div>
 
-      {!isSuperAdmin && pengurus && (
+      {!canAccessSettings && pengurus && (
         <section className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -1991,11 +1993,11 @@ export default function PengaturanPage() {
               )}
 
               {/* KONTEN TAB AKTIF */}
-      {isSuperAdmin && activeTab === 'identitas' && (
+      {canAccessSettings && activeTab === 'identitas' && (
         <IdentitasRekeningTab formData={formData} onUpdateField={handleUpdateField} />
       )}
 
-      {isSuperAdmin && activeTab === 'legalitas' && (
+      {canAccessSettings && activeTab === 'legalitas' && (
         <LogoLegalitasTab
           formData={formData}
           onUpdateField={handleUpdateField}
@@ -2827,7 +2829,7 @@ export default function PengaturanPage() {
         );
       })()}
 
-      {isSuperAdmin && activeTab === 'operasional' && (
+      {canAccessSettings && activeTab === 'operasional' && (
         <AturanDivisiTab
           formData={formData}
           onUpdateAturan={(updater) => {
@@ -2839,19 +2841,19 @@ export default function PengaturanPage() {
         />
       )}
 
-      {isSuperAdmin && activeTab === 'modul' && (
-        <ModulAktifUnitTab isSuperAdmin={isSuperAdmin} onToast={showToast} />
+      {canAccessSettings && activeTab === 'modul' && (
+        <ModulAktifUnitTab isSuperAdmin={canAccessSettings} onToast={showToast} />
       )}
 
-      {isSuperAdmin && activeTab === 'divisi' && (
-        <LocalSusunanDivisiTab isSuperAdmin={isSuperAdmin} onToast={showToast} />
+      {canAccessSettings && activeTab === 'divisi' && (
+        <LocalSusunanDivisiTab isSuperAdmin={canAccessSettings} onToast={showToast} />
       )}
 
-      {((!isSuperAdmin && !canManageDompetPos) || activeTab === 'tema') && (
+      {((!canAccessSettings && !canManageDompetPos) || activeTab === 'tema') && (
         <TemaAplikasiTab
           tema={formData.aturan_operasional.tema}
           logoUrl={formData.logo_url}
-          isSuperAdmin={isSuperAdmin}
+          isSuperAdmin={canAccessSettings}
           onSaveLocalTheme={() => {
             writeTemaLocal(formData.aturan_operasional.tema);
             applyThemeToDocument(formData.aturan_operasional.tema, { logoUrl: formData.logo_url });
@@ -2867,7 +2869,7 @@ export default function PengaturanPage() {
                 tema: nextTema,
               },
             }));
-            if (!isSuperAdmin) {
+            if (!canAccessSettings) {
               writeTemaLocal(nextTema);
             }
             applyThemeToDocument(nextTema, { logoUrl: formData.logo_url });
@@ -2880,7 +2882,7 @@ export default function PengaturanPage() {
       })()}
 
       {/* STICKY SAVE BAR SAAT ADA PERUBAHAN BELUM DISIMPAN */}
-      {isSuperAdmin && hasUnsavedChanges && (
+      {canAccessSettings && hasUnsavedChanges && (
         <div className="fixed bottom-16 md:bottom-5 inset-x-4 md:left-72 md:right-8 z-40 max-w-4xl mx-auto">
           <div className="bg-slate-900 text-white rounded-xl px-4 py-2.5 shadow-xl border border-slate-700 flex items-center justify-between gap-3">
             <span className="text-xs font-medium truncate">
