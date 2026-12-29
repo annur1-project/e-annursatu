@@ -7,7 +7,6 @@ import InstallPWAButton from '@/components/InstallPWAButton';
 import { useAuth } from '@/lib/auth';
 import {
   PORTAL_SSO_LOGIN_URL,
-  isSiapPortalHostname,
   isSupabaseConfigured,
 } from '@/lib/supabase';
 
@@ -38,11 +37,13 @@ function LoginFormContent() {
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isMockEnv, setIsMockEnv] = useState(false);
-  const [isSiapDomain, setIsSiapDomain] = useState(false);
+  const [portalRedirectHref, setPortalRedirectHref] = useState(PORTAL_SSO_LOGIN_URL);
 
   useEffect(() => {
-    setIsSiapDomain(isSiapPortalHostname());
-  }, []);
+    const safeNext = getSafeNextPath(searchParams.get('next'));
+    const targetUrl = `${window.location.origin}${safeNext}`;
+    setPortalRedirectHref(`${PORTAL_SSO_LOGIN_URL}?redirect=${encodeURIComponent(targetUrl)}`);
+  }, [searchParams]);
 
   useEffect(() => {
     if (isSupabaseConfigured()) return;
@@ -145,27 +146,10 @@ function LoginFormContent() {
           </div>
         ) : (
           <>
-            {isSiapDomain && (
-              <div className="mt-6 space-y-3">
-                <a
-                  href={PORTAL_SSO_LOGIN_URL}
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#065f46] hover:bg-emerald-900 text-white font-semibold text-sm py-3 px-4 transition min-h-[46px] shadow-sm"
-                >
-                  <ExternalLink className="w-4 h-4" />
-                  Masuk via Portal SIAP An-Nur 1
-                </a>
-                <div className="flex items-center gap-3 py-1">
-                  <div className="h-px flex-1 bg-slate-200" />
-                  <span className="text-[11px] font-medium text-slate-400">atau akun lokal</span>
-                  <div className="h-px flex-1 bg-slate-200" />
-                </div>
-              </div>
-            )}
-
-            <form onSubmit={handleSubmit} className={`${isSiapDomain ? 'mt-2' : 'mt-6'} space-y-4`}>
+            <form onSubmit={handleSubmit} className="mt-6 space-y-4">
               <div>
             <label htmlFor="login-username" className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Username Pengurus
+              Username atau Email Pengurus
             </label>
             <div className="relative">
               <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -176,7 +160,7 @@ function LoginFormContent() {
                 required
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="contoh: sayid.ali"
+                placeholder="contoh: sayid.ali atau email@annur1.web.id"
                 className="w-full pl-10 pr-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#065f46] focus:border-[#065f46] min-h-[44px]"
               />
             </div>
@@ -218,6 +202,21 @@ function LoginFormContent() {
             {submitting ? 'Memeriksa Akun...' : 'Masuk ke e-annursatu'}
           </button>
             </form>
+
+            <div className="mt-4 space-y-3">
+              <div className="flex items-center gap-3 py-0.5">
+                <div className="h-px flex-1 bg-slate-200" />
+                <span className="text-[11px] font-medium text-slate-400">atau</span>
+                <div className="h-px flex-1 bg-slate-200" />
+              </div>
+              <a
+                href={portalRedirectHref}
+                className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-[#065f46]/30 bg-emerald-50/70 hover:bg-emerald-50 text-[#065f46] font-semibold text-sm py-3 px-4 transition min-h-[46px]"
+              >
+                <ExternalLink className="w-4 h-4" />
+                Masuk via Portal SIAP An-Nur 1
+              </a>
+            </div>
 
             <div className="mt-4">
               <InstallPWAButton variant="login" />

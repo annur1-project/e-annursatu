@@ -3,7 +3,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import {
-  PORTAL_SSO_LOGIN_URL,
   normalizeUsername,
   supabase,
   usernameToAuthEmail,
@@ -1055,6 +1054,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         setAuthNotice(null);
         setUserEmail(email);
+        pengurusRef.current = ssoProfile;
         setPengurus(ssoProfile);
         writeAuthCache({ userEmail: email, pengurus: ssoProfile });
         return;
@@ -1063,6 +1063,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!person) {
         if (isSilent && pengurusRef.current) return;
         setUserEmail(null);
+        pengurusRef.current = null;
         setPengurus(null);
         writeAuthCache(null);
         setAuthNotice(
@@ -1076,6 +1077,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const statusStr = String(person.status || 'aktif').toLowerCase();
       if (!portalEval && statusStr !== 'aktif') {
         setUserEmail(null);
+        pengurusRef.current = null;
         setPengurus(null);
         writeAuthCache(null);
         setAuthNotice(
@@ -1139,6 +1141,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       setAuthNotice(null);
       setUserEmail(email);
+      pengurusRef.current = profileObj;
       setPengurus(profileObj);
       writeAuthCache({ userEmail: email, pengurus: profileObj });
     } catch (err) {
@@ -1147,6 +1150,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       const errMsg = err instanceof Error ? err.message : String(err || 'Kesalahan tidak diketahui.');
       setUserEmail(null);
+      pengurusRef.current = null;
       setPengurus(null);
       setAuthNotice(`Gagal memproses sesi login SSO: ${errMsg}`);
     } finally {
@@ -1193,11 +1197,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       void loadCurrentProfile({ silent: true });
     };
 
+    const backgroundRefreshTimer = window.setInterval(() => {
+      if (!pengurusRef.current) return;
+      void supabase.auth.getSession().catch(() => {
+        // Biarkan Supabase mencoba ulang saat koneksi kembali aktif
+      });
+    }, 25 * 60 * 1000);
+
     window.addEventListener('visibilitychange', handleResumeRefresh);
     window.addEventListener('focus', handleResumeRefresh);
 
     return () => {
       clearTimeout(timer);
+      window.clearInterval(backgroundRefreshTimer);
       data?.subscription?.unsubscribe();
       window.removeEventListener('visibilitychange', handleResumeRefresh);
       window.removeEventListener('focus', handleResumeRefresh);
@@ -1246,9 +1258,40 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signInWithUsername = useCallback(
     async (username: string, password: string) => {
       setAuthNotice(null);
-      const cleanUser = normalizeUsername(username);
-      if (!cleanUser || !password) {
-        return { ok: false, error: 'Masukkan username dan kata sandi.' };
+      const rawInput = (username || '').trim();
+      const isEmailInput = rawInput.includes('@');
+      if (!rawInput || !password) {
+        return { ok: false, error: 'Masukkan username/email dan kata sandi.' };
+      }
+
+      if (isEmailInput) {
+        const cleanEmail = rawInput.toLowerCase();
+        const { data, error } = await supabase.auth.signInWithPassword({
+          email: cleanEmail,
+          password,
+        });
+        if (error || !data?.user) {
+          return {
+            ok: false,
+            error: error?.message || 'Email atau kata sandi tidak valid.',
+          };
+        }
+        await loadCurrentProfile();
+        if (!pengurusRef.current) {
+          return {
+            ok: false,
+            error: 'Akun berhasil masuk, namun akses aplikasi belum aktif. Hubungi Admin.',
+          };
+        }
+        return {
+          ok: true,
+          mustChangePassword: Boolean(pengurusRef.current.must_change_password),
+        };
+      }
+
+      const cleanUser = normalizeUsername(rawInput);
+      if (!cleanUser) {
+        return { ok: false, error: 'Masukkan username atau email yang valid.' };
       }
       const email = usernameToAuthEmail(cleanUser);
       const { data, error } = await supabase.auth.signInWithPassword({
@@ -1305,11 +1348,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     writeAuthCache(null);
     await supabase.auth.signOut();
     setUserEmail(null);
+    pengurusRef.current = null;
     setPengurus(null);
-    if (typeof window !== 'undefined') {
-      window.location.href = PORTAL_SSO_LOGIN_URL;
-      return;
-    }
     router.replace('/login');
   }, [router]);
 

@@ -93,11 +93,41 @@ export function usernameToAuthEmail(username: string): string {
 }
 
 export const PORTAL_SSO_LOGIN_URL = 'https://portal.annur1.web.id/login';
+export const SESSION_COOKIE_MAX_AGE = 60 * 60 * 24 * 30; // 30 hari (detik)
+
+export function isAnnurHostname(hostname?: string | null): boolean {
+  const host = (hostname || '').trim().toLowerCase().split(':')[0];
+  return host === 'annur1.web.id' || host.endsWith('.annur1.web.id');
+}
 
 export function isAnnurDomain(): boolean {
   if (typeof window === 'undefined') return false;
-  const host = window.location.hostname.toLowerCase();
-  return host === 'annur1.web.id' || host.endsWith('.annur1.web.id');
+  return isAnnurHostname(window.location.hostname);
+}
+
+export function buildSupabaseCookieOptions(hostname?: string | null) {
+  const targetHost =
+    hostname !== undefined
+      ? hostname
+      : typeof window !== 'undefined'
+        ? window.location.hostname
+        : '';
+
+  if (isAnnurHostname(targetHost)) {
+    return {
+      domain: '.annur1.web.id',
+      path: '/',
+      sameSite: 'lax' as const,
+      secure: true,
+      maxAge: SESSION_COOKIE_MAX_AGE,
+    };
+  }
+
+  return {
+    path: '/',
+    sameSite: 'lax' as const,
+    maxAge: SESSION_COOKIE_MAX_AGE,
+  };
 }
 
 export function isSiapPortalHostname(): boolean {
@@ -1050,18 +1080,15 @@ let runtimeEnvPromise: Promise<void> | null = null;
 
 function createConfiguredSupabaseClient(url: string, anonKey: string): SupabaseClient {
   if (typeof window !== 'undefined') {
-    const cookieOptions = isAnnurDomain()
-      ? {
-          domain: '.annur1.web.id',
-          path: '/',
-          sameSite: 'lax' as const,
-          secure: true,
-        }
-      : {
-          path: '/',
-          sameSite: 'lax' as const,
-        };
-    return createBrowserClient(url, anonKey, { cookieOptions });
+    const cookieOptions = buildSupabaseCookieOptions(window.location.hostname);
+    return createBrowserClient(url, anonKey, {
+      cookieOptions,
+      auth: {
+        autoRefreshToken: true,
+        persistSession: true,
+        detectSessionInUrl: true,
+      },
+    });
   }
   return createClient(url, anonKey);
 }
