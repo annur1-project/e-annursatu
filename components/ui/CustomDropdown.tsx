@@ -22,6 +22,8 @@ interface CustomDropdownProps {
   disabled?: boolean;
   className?: string;
   buttonClassName?: string;
+  size?: 'sm' | 'md';
+  align?: 'left' | 'right';
   id?: string;
   emptyText?: string;
 }
@@ -37,6 +39,8 @@ export default function CustomDropdown({
   disabled = false,
   className = '',
   buttonClassName = '',
+  size = 'md',
+  align = 'left',
   id,
   emptyText = 'Tidak ada pilihan yang cocok.',
 }: CustomDropdownProps) {
@@ -110,16 +114,18 @@ export default function CustomDropdown({
           if (disabled) return;
           setOpen((prev) => !prev);
         }}
-        className={`w-full min-h-[42px] px-3.5 py-2 rounded-xl border bg-white dark:bg-slate-900 text-left flex items-center justify-between gap-2 transition-colors duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+        className={`w-full rounded-xl border bg-white dark:bg-slate-900 text-left flex items-center justify-between gap-2 transition-colors duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+          size === 'sm' ? 'min-h-[36px] px-2.5 py-1.5' : 'min-h-[42px] px-3.5 py-2'
+        } ${
           open
             ? 'border-emerald-500 ring-2 ring-emerald-500/20'
             : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
         } ${buttonClassName}`}
       >
-        <span className="flex items-center gap-2 min-w-0">
+        <span className="flex items-center gap-1.5 min-w-0">
           {selectedOption?.icon && <span className="shrink-0">{selectedOption.icon}</span>}
           <span
-            className={`text-sm truncate ${
+            className={`truncate ${size === 'sm' ? 'text-xs' : 'text-sm'} ${
               selectedOption
                 ? 'text-slate-900 dark:text-slate-100 font-medium'
                 : 'text-slate-400 dark:text-slate-500'
@@ -129,7 +135,7 @@ export default function CustomDropdown({
           </span>
         </span>
         <ChevronDown
-          className={`w-4 h-4 text-slate-400 shrink-0 transition-transform duration-150 ${
+          className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform duration-150 ${
             open ? 'rotate-180 text-emerald-600' : ''
           }`}
         />
@@ -138,7 +144,7 @@ export default function CustomDropdown({
       {open && (
         <div
           role="listbox"
-          className="absolute z-50 left-0 right-0 mt-1.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-lg overflow-hidden"
+          className={`absolute z-50 ${align === 'right' ? 'right-0' : 'left-0'} min-w-full w-max max-w-[min(90vw,320px)] mt-1.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-lg overflow-hidden`}
         >
           {searchable && (
             <div className="p-2 border-b border-slate-100 dark:border-slate-800">

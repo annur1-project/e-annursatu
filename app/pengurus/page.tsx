@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   supabase,
   isSupabaseConfigured,
@@ -20,6 +20,7 @@ import {
   getDynamicTahunSekarang,
 } from "@/lib/pengaturan";
 import { useUnitConfig } from "@/components/UnitConfigProvider";
+import { ConfirmModal, CustomDropdown, ToastNotification } from "@/components/ui";
 import {
   Users,
   Plus,
@@ -27,9 +28,6 @@ import {
   Edit3,
   Trash2,
   Printer,
-  Award,
-  Layers,
-  Wallet,
   Eye,
   EyeOff,
   Phone,
@@ -44,8 +42,7 @@ import {
   GraduationCap,
   DoorOpen,
   RotateCcw,
-  KeyRound,
-  UserCog,
+  RefreshCw,
 } from "lucide-react";
 
 // ============================================================
@@ -475,6 +472,23 @@ export default function DataPengurusPage() {
   const [masaKhidmatOptions, setMasaKhidmatOptions] = useState<string[]>([]);
   const [masaKhidmat, setMasaKhidmat] = useState("");
   const [showBisyaroh, setShowBisyaroh] = useState(false);
+  const [toast, setToast] = useState<{ open: boolean; variant: "success" | "error"; message: string }>({
+    open: false,
+    variant: "success",
+    message: "",
+  });
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; nama: string } | null>(null);
+  const [deletingPengurus, setDeletingPengurus] = useState(false);
+
+  // Refs & scale state untuk Bagan Struktur fit-to-width di mobile
+  const baganOuterRef = useRef<HTMLDivElement>(null);
+  const baganInnerRef = useRef<HTMLDivElement>(null);
+  const [baganScale, setBaganScale] = useState(1);
+  const [baganInnerHeight, setBaganInnerHeight] = useState<number | undefined>(undefined);
+
+  const showToast = useCallback((variant: "success" | "error", message: string) => {
+    setToast({ open: true, variant, message });
+  }, []);
 
   // State Modal Tambah / Edit
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -695,6 +709,32 @@ export default function DataPengurusPage() {
     }, 0);
     return () => clearTimeout(timer);
   }, [fetchAllData]);
+
+  // Fit-to-width ResizeObserver untuk Bagan Struktur Kepengurusan (mobile)
+  useEffect(() => {
+    if (activeTab !== "bagan") return;
+    const outer = baganOuterRef.current;
+    const inner = baganInnerRef.current;
+    if (!outer || !inner) return;
+
+    const recalc = () => {
+      const outerW = outer.clientWidth;
+      const baseW = 920;
+      const nextScale = outerW > 0 && outerW < baseW ? Math.max(0.32, outerW / baseW) : 1;
+      setBaganScale(nextScale);
+      setBaganInnerHeight(inner.scrollHeight || undefined);
+    };
+
+    recalc();
+    const ro = new ResizeObserver(recalc);
+    ro.observe(outer);
+    ro.observe(inner);
+    window.addEventListener("resize", recalc);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", recalc);
+    };
+  }, [activeTab, pengurusList, masaKhidmat, loading]);
 
   // ============================================================
   // KALKULASI STATISTIK & DATA TERFILTER (URUT SESUAI HIRARKI)
@@ -1175,7 +1215,7 @@ export default function DataPengurusPage() {
       }
     } catch (err) {
       console.error("Gagal upload file:", err);
-      alert("Gagal mengunggah file. Pastikan bucket 'foto-pengurus' aktif di Supabase.");
+      showToast("error", "Gagal mengunggah file. Pastikan bucket 'foto-pengurus' aktif di Supabase.");
     } finally {
       if (type === "foto") setUploadingFoto(false);
       else setUploadingTtd(false);
@@ -1188,13 +1228,13 @@ export default function DataPengurusPage() {
   const handleSavePengurus = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!namaLengkap.trim()) {
-      alert("Nama lengkap pengurus wajib diisi.");
+      showToast("error", "Nama lengkap pengurus wajib diisi.");
       return;
     }
 
     const validJabatan = jabatanFormList.filter((j) => j.nama_jabatan.trim() !== "");
     if (validJabatan.length === 0) {
-      alert("Minimal 1 jabatan / amanah harus diisi.");
+      showToast("error", "Minimal 1 jabatan / amanah harus diisi.");
       return;
     }
 
@@ -1292,28 +1332,38 @@ export default function DataPengurusPage() {
 
       setIsModalOpen(false);
       await fetchAllData();
+      showToast("success", editingId ? "Data pengurus berhasil diperbarui." : "Pengurus baru berhasil ditambahkan.");
       if (currentPengurus && editingId === currentPengurus.id) {
         await refreshAuth();
       }
     } catch (err: unknown) {
       console.error("Gagal menyimpan pengurus:", err);
       const message = err instanceof Error ? err.message : "Unknown error";
-      alert("Terjadi kesalahan saat menyimpan data: " + message);
+      showToast("error", "Terjadi kesalahan saat menyimpan data: " + message);
     } finally {
       setSaving(false);
     }
   };
 
-  const handleDeletePengurus = async (id: string, nama: string) => {
+  const handleDeletePengurus = (id: string, nama: string) => {
     if (!canEditPengurus) return;
-    if (!confirm(`Hapus data pengurus "${nama}" beserta seluruh jabatannya?`)) return;
+    setDeleteTarget({ id, nama });
+  };
+
+  const confirmDeletePengurus = async () => {
+    if (!deleteTarget || !canEditPengurus) return;
+    setDeletingPengurus(true);
     try {
-      const { error } = await supabase.from("pengurus").delete().eq("id", id);
+      const { error } = await supabase.from("pengurus").delete().eq("id", deleteTarget.id);
       if (error) throw error;
+      showToast("success", `Data pengurus "${deleteTarget.nama}" berhasil dihapus.`);
+      setDeleteTarget(null);
       await fetchAllData();
     } catch (err) {
       console.error("Gagal menghapus pengurus:", err);
-      alert("Gagal menghapus data pengurus.");
+      showToast("error", "Gagal menghapus data pengurus.");
+    } finally {
+      setDeletingPengurus(false);
     }
   };
 
@@ -1682,228 +1732,188 @@ export default function DataPengurusPage() {
         />
       </div>
 
-      {/* HEADER HALAMAN */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 no-print">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2.5">
-            <Users className="w-7 h-7 text-emerald-700" />
-            Data Pengurus &amp; Struktur Divisi
+      <ToastNotification
+        open={toast.open}
+        variant={toast.variant}
+        message={toast.message}
+        onClose={() => setToast((prev) => ({ ...prev, open: false }))}
+      />
+
+      <ConfirmModal
+        open={Boolean(deleteTarget)}
+        variant="danger"
+        title="Hapus Data Pengurus?"
+        description={`Hapus data pengurus "${deleteTarget?.nama || ""}" beserta seluruh jabatannya?`}
+        confirmLabel="Hapus Pengurus"
+        loading={deletingPengurus}
+        onConfirm={confirmDeletePengurus}
+        onCancel={() => setDeleteTarget(null)}
+      />
+
+      {/* HEADER HALAMAN (1 BARIS RINGKAS) */}
+      <div className="flex items-center justify-between gap-2.5 no-print">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-9 h-9 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+            <Users className="w-4.5 h-4.5" />
+          </div>
+          <h1 className="text-base sm:text-lg font-bold text-slate-900 truncate">
+            Data Pengurus
           </h1>
-          <p className="text-sm text-slate-500 mt-0.5">
-            Manajemen personel pengurus pondok, multi-jabatan, dan akun pribadi terpusat.
-          </p>
         </div>
 
-        <div className={`grid ${canEditPengurus ? "grid-cols-2" : "grid-cols-1"} gap-2 w-full md:w-auto`}>
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => {
               setActiveTab("bagan");
               setTimeout(() => window.print(), 250);
             }}
-            className="w-full min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs sm:text-sm font-medium hover:bg-slate-50 shadow-sm transition whitespace-nowrap"
+            className="min-h-[36px] inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 transition whitespace-nowrap cursor-pointer"
           >
-            <Printer className="w-4 h-4 text-slate-600 shrink-0" />
-            <span className="truncate">Cetak Bagan (A4)</span>
+            <Printer className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+            <span className="hidden sm:inline">Cetak Bagan</span>
+            <span className="sm:hidden">Cetak</span>
           </button>
 
           {canEditPengurus && (
             <button
               type="button"
               onClick={openAddModal}
-              className="w-full min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl bg-emerald-700 text-white text-xs sm:text-sm font-semibold hover:bg-emerald-800 shadow-sm transition whitespace-nowrap"
+              className="min-h-[36px] inline-flex items-center justify-center gap-1 px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition whitespace-nowrap cursor-pointer"
             >
-              <Plus className="w-4 h-4 shrink-0" />
-              <span className="truncate">Tambah Pengurus</span>
+              <Plus className="w-3.5 h-3.5 shrink-0" />
+              <span>Tambah</span>
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={() => void fetchAllData()}
+            title="Muat ulang data"
+            aria-label="Muat ulang data"
+            className="w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-600 shrink-0 transition cursor-pointer"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+          </button>
         </div>
       </div>
 
-      {/* KARTU RINGKASAN STATISTIK (Kompak 2x2 di HP, 4 kolom di Desktop) */}
-      <div
-        className={`grid grid-cols-2 ${
-          canViewBisyaroh ? "lg:grid-cols-4" : "lg:grid-cols-3"
-        } gap-3 sm:gap-4 no-print`}
-      >
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 sm:p-4 shadow-sm flex items-center gap-3">
-          <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
-            <Users className="w-5 h-5 sm:w-6 sm:h-6" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-[11px] sm:text-xs font-medium text-slate-500 truncate">Pengurus Aktif</p>
-            <div className="flex items-baseline gap-1 mt-0.5">
-              <span className="text-xl sm:text-2xl font-bold text-slate-800 tabular-nums">{stats.totalPersonel}</span>
-              <span className="text-[11px] text-slate-400">Orang</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 sm:p-4 shadow-sm flex items-center gap-3">
-          <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-sky-50 text-sky-700 flex items-center justify-center shrink-0">
-            <Award className="w-5 h-5 sm:w-6 sm:h-6" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-[11px] sm:text-xs font-medium text-slate-500 truncate">Posisi Terisi</p>
-            <div className="flex items-baseline gap-1 mt-0.5">
-              <span className="text-xl sm:text-2xl font-bold text-slate-800 tabular-nums">{stats.totalPosisi}</span>
-              <span className="text-[11px] text-slate-400">Jabatan</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 sm:p-4 shadow-sm flex items-center gap-3">
-          <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
-            <Layers className="w-5 h-5 sm:w-6 sm:h-6" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-[11px] sm:text-xs font-medium text-slate-500 truncate">Rangkap Jabatan</p>
-            <div className="flex items-baseline gap-1 mt-0.5">
-              <span className="text-xl sm:text-2xl font-bold text-slate-800 tabular-nums">{stats.rangkapJabatan}</span>
-              <span className="text-[11px] text-slate-400">Personel</span>
-            </div>
-          </div>
+      {/* STRIP RINGKASAN HORIZONTAL (RINGKAS, TANPA TERPOTONG) */}
+      <div className="bg-white rounded-2xl border border-slate-200 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 no-print">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600 tabular-nums">
+          <span>
+            <strong className="text-slate-900">{stats.totalPersonel}</strong> Aktif
+          </span>
+          <span className="text-slate-300" aria-hidden="true">·</span>
+          <span>
+            <strong className="text-slate-900">{stats.totalPosisi}</strong> Jabatan
+          </span>
+          <span className="text-slate-300" aria-hidden="true">·</span>
+          <span>
+            <strong className="text-slate-900">{stats.rangkapJabatan}</strong> Rangkap
+          </span>
         </div>
 
         {canViewBisyaroh && (
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 sm:p-4 shadow-sm flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
-              <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center shrink-0">
-                <Wallet className="w-5 h-5 sm:w-6 sm:h-6" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-[11px] sm:text-xs font-medium text-slate-500 truncate">Bisyaroh / Bln</p>
-                <p className="text-sm sm:text-lg font-bold text-slate-800 truncate mt-0.5 tabular-nums">
-                  {showBisyaroh ? formatRupiah(stats.totalBisyaroh) : "Rp ••••••"}
-                </p>
-              </div>
-            </div>
+          <div className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50/70 border border-emerald-200/70 px-2.5 py-1 text-xs tabular-nums shrink-0">
+            <span className="text-emerald-800/80 font-medium">Bisyaroh:</span>
+            <strong className="text-emerald-900 whitespace-nowrap">
+              {showBisyaroh ? formatRupiah(stats.totalBisyaroh) : "••••••"}
+            </strong>
             <button
               type="button"
               onClick={() => setShowBisyaroh(!showBisyaroh)}
-              className="p-1.5 sm:p-2 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition shrink-0"
-              title={showBisyaroh ? "Sembunyikan Nominal" : "Tampilkan Nominal"}
+              className="p-0.5 rounded-md text-emerald-700 hover:bg-emerald-100 transition cursor-pointer"
+              title={showBisyaroh ? "Sembunyikan Bisyaroh" : "Tampilkan Bisyaroh"}
+              aria-label={showBisyaroh ? "Sembunyikan Bisyaroh" : "Tampilkan Bisyaroh"}
             >
-              {showBisyaroh ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              {showBisyaroh ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
             </button>
           </div>
         )}
       </div>
 
-      {/* BAR NAVIGASI TAB & FILTER MASA KHIDMAT */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3 no-print">
-        <div className="flex items-center gap-2 overflow-x-auto pb-0.5 lg:pb-0">
-          <button
-            type="button"
-            onClick={() => setActiveTab("daftar")}
-            className={`min-h-[40px] px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap shrink-0 ${
-              activeTab === "daftar"
-                ? "bg-emerald-700 text-white shadow-sm"
-                : "bg-slate-100 text-slate-600 hover:bg-slate-200/70"
-            }`}
-          >
-            1. Daftar Pengurus ({stats.totalPersonel})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("bagan")}
-            className={`min-h-[40px] px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap shrink-0 ${
-              activeTab === "bagan"
-                ? "bg-emerald-700 text-white shadow-sm"
-                : "bg-slate-100 text-slate-600 hover:bg-slate-200/70"
-            }`}
-          >
-            2. Bagan Struktur Kepengurusan
-          </button>
-        </div>
-
-        <div className="flex items-center justify-between sm:justify-start gap-2.5 shrink-0">
-          <span className="text-xs font-medium text-slate-500 whitespace-nowrap">Masa Khidmat:</span>
-          <select
-            value={masaKhidmat}
-            onChange={(e) => setMasaKhidmat(e.target.value)}
-            className="min-h-[38px] rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs sm:text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-600"
-          >
-            {masaKhidmatOptions.map((mk) => (
-              <option key={mk} value={mk}>
-                {mk}
-              </option>
-            ))}
-          </select>
-        </div>
+      {/* TAB 2 KOLOM PENUH */}
+      <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-2xl border border-slate-200 no-print">
+        <button
+          type="button"
+          onClick={() => setActiveTab("daftar")}
+          className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap tabular-nums cursor-pointer ${
+            activeTab === "daftar"
+              ? "bg-white text-emerald-700 shadow-xs"
+              : "text-slate-600 hover:text-slate-900"
+          }`}
+        >
+          Daftar ({stats.totalPersonel})
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("bagan")}
+          className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap cursor-pointer ${
+            activeTab === "bagan"
+              ? "bg-white text-emerald-700 shadow-xs"
+              : "text-slate-600 hover:text-slate-900"
+          }`}
+        >
+          Bagan Struktur
+        </button>
       </div>
 
       {/* ============================================================
           TAB 1: DAFTAR PENGURUS (WARNA LATAR TIPIS TIAP TINGKATAN BARIS)
       ============================================================ */}
       {activeTab === "daftar" && (
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
-          {/* Filter Bar */}
-          <div className="p-3.5 sm:p-4 border-b border-slate-100 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5">
-            <div className="relative sm:col-span-2 lg:col-span-6 min-w-0">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+          {/* Filter Bar Ringkas */}
+          <div className="p-3 border-b border-slate-100 space-y-2 lg:space-y-0 lg:grid lg:grid-cols-12 lg:gap-2">
+            <div className="relative lg:col-span-5 min-w-0">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
-                placeholder="Cari nama pengurus, jabatan, atau divisi..."
+                placeholder="Cari nama, jabatan, divisi..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full min-h-[40px] pl-10 pr-4 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs sm:text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                className="w-full min-h-[36px] pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs focus:bg-white focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
               />
             </div>
 
-            <select
-              value={filterDivisi}
-              onChange={(e) => setFilterDivisi(e.target.value)}
-              className="lg:col-span-3 min-h-[40px] rounded-xl border border-slate-200 px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
-            >
-              <option value="semua">Semua Divisi</option>
-              {DIVISI_OPTIONS.map((div) => (
-                <option key={div} value={div}>
-                  {div}
-                </option>
-              ))}
-            </select>
+            <div className="grid grid-cols-3 gap-1.5 lg:contents">
+              <div className="lg:col-span-3 min-w-0">
+                <CustomDropdown
+                  size="sm"
+                  searchable={DIVISI_OPTIONS.length > 6}
+                  value={filterDivisi}
+                  onChange={setFilterDivisi}
+                  options={[
+                    { value: "semua", label: "Divisi: Semua" },
+                    ...DIVISI_OPTIONS.map((div) => ({ value: div, label: div })),
+                  ]}
+                />
+              </div>
 
-            <select
-              value={filterStatus}
-              onChange={(e) => setFilterStatus(e.target.value)}
-              className="lg:col-span-3 min-h-[40px] rounded-xl border border-slate-200 px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
-            >
-              <option value="aktif">Status: Aktif</option>
-              <option value="nonaktif">Status: Nonaktif</option>
-              <option value="boyong">Status: Boyong</option>
-              <option value="semua">Semua Status</option>
-            </select>
-          </div>
+              <div className="lg:col-span-2 min-w-0">
+                <CustomDropdown
+                  size="sm"
+                  value={filterStatus}
+                  onChange={setFilterStatus}
+                  options={[
+                    { value: "aktif", label: "Aktif" },
+                    { value: "nonaktif", label: "Nonaktif" },
+                    { value: "boyong", label: "Boyong" },
+                    { value: "semua", label: "Semua" },
+                  ]}
+                />
+              </div>
 
-          {/* Legenda Warna Tingkatan */}
-          <div className="px-4 py-2.5 bg-slate-50/60 border-b border-slate-100 space-y-1.5 text-[11px] text-slate-500">
-            <span className="font-semibold text-slate-600 block">Keterangan Warna Baris:</span>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              <span className="inline-flex items-center gap-1.5 min-w-0">
-                <span className="w-2.5 h-2.5 rounded-xs bg-amber-300 border border-amber-500 shrink-0" />
-                <span className="truncate">Pengasuh</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5 min-w-0">
-                <span className="w-2.5 h-2.5 rounded-xs bg-indigo-300 border border-indigo-500 shrink-0" />
-                <span className="truncate">Dewan Pengasuh</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5 min-w-0">
-                <span className="w-2.5 h-2.5 rounded-xs bg-sky-300 border border-sky-500 shrink-0" />
-                <span className="truncate">Direktur Pendidikan</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5 min-w-0">
-                <span className="w-2.5 h-2.5 rounded-xs bg-emerald-300 border border-emerald-600 shrink-0" />
-                <span className="truncate">Dewan Harian</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5 min-w-0">
-                <span className="w-2.5 h-2.5 rounded-xs bg-teal-300 border border-teal-500 shrink-0" />
-                <span className="truncate">10 Divisi / Sie</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5 min-w-0">
-                <span className="w-2.5 h-2.5 rounded-xs bg-slate-300 border border-slate-400 shrink-0" />
-                <span className="truncate">Musyrif Kamar</span>
-              </span>
+              <div className="lg:col-span-2 min-w-0">
+                <CustomDropdown
+                  size="sm"
+                  align="right"
+                  value={masaKhidmat}
+                  onChange={setMasaKhidmat}
+                  options={masaKhidmatOptions.map((mk) => ({ value: mk, label: mk }))}
+                />
+              </div>
             </div>
           </div>
 
@@ -2010,39 +2020,25 @@ export default function DataPengurusPage() {
                       )}
                     </div>
 
-                    {(canEditPengurus || canManagePengurusAccounts) && (
+                    {canEditPengurus && (
                       <div className="flex items-center gap-2 pt-1.5 border-t border-slate-200/60">
-                        {canManagePengurusAccounts && (
-                          <button
-                            type="button"
-                            onClick={() => openAccountModal(item)}
-                            className="flex-1 min-w-0 min-h-[38px] px-2.5 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
-                          >
-                            <KeyRound className="w-3.5 h-3.5 shrink-0" />
-                            <span className="truncate">{item.username ? `@${item.username}` : "Akun"}</span>
-                          </button>
-                        )}
-                        {canEditPengurus && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => openEditModal(item)}
-                              className="flex-1 min-w-0 min-h-[38px] px-3 py-1.5 rounded-xl bg-white text-slate-700 hover:text-emerald-700 border border-slate-200 font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
-                            >
-                              <Edit3 className="w-3.5 h-3.5 shrink-0" />
-                              <span>Edit</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeletePengurus(item.id, item.nama_lengkap)}
-                              title="Hapus Pengurus"
-                              aria-label={`Hapus ${item.nama_lengkap}`}
-                              className="min-h-[38px] min-w-[38px] px-2.5 rounded-xl bg-white text-slate-500 hover:text-rose-600 border border-slate-200 inline-flex items-center justify-center shrink-0"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(item)}
+                          className="flex-1 min-w-0 min-h-[36px] px-3 py-1.5 rounded-xl bg-white text-slate-700 hover:text-emerald-700 border border-slate-200 font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                        >
+                          <Edit3 className="w-3.5 h-3.5 shrink-0" />
+                          <span>Edit Profil</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeletePengurus(item.id, item.nama_lengkap)}
+                          title="Hapus Pengurus"
+                          aria-label={`Hapus ${item.nama_lengkap}`}
+                          className="min-h-[36px] min-w-[36px] px-2.5 rounded-xl bg-white text-slate-500 hover:text-rose-600 border border-slate-200 inline-flex items-center justify-center shrink-0 cursor-pointer"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
                       </div>
                     )}
                   </div>
@@ -2169,7 +2165,7 @@ export default function DataPengurusPage() {
                           </td>
                         )}
 
-                        {/* Status & Username Akun */}
+                        {/* Status */}
                         <td className="py-3 px-3.5 whitespace-nowrap">
                           <span
                             className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold capitalize whitespace-nowrap ${
@@ -2182,38 +2178,18 @@ export default function DataPengurusPage() {
                           >
                             {item.status}
                           </span>
-                          {item.username && (
-                            <p className="text-[11px] font-mono text-slate-500 mt-0.5">
-                              @{item.username}
-                            </p>
-                          )}
                         </td>
 
                         {/* Aksi */}
                         {(canEditPengurus || canManagePengurusAccounts) && (
                           <td className="py-3 px-3.5 text-right whitespace-nowrap">
                             <div className="inline-flex flex-nowrap items-center justify-end gap-1.5">
-                              {canManagePengurusAccounts && (
-                                <button
-                                  type="button"
-                                  onClick={() => openAccountModal(item)}
-                                  className={`p-2 rounded-lg border transition shrink-0 ${
-                                    item.username
-                                      ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
-                                      : "bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100"
-                                  }`}
-                                  title={item.username ? `Kelola Akun (@${item.username})` : "Buat Akun Login"}
-                                  aria-label={`Akun ${item.nama_lengkap}`}
-                                >
-                                  <KeyRound className="w-4 h-4" />
-                                </button>
-                              )}
                               {canEditPengurus && (
                                 <>
                                   <button
                                     type="button"
                                     onClick={() => openEditModal(item)}
-                                    className="p-2 rounded-lg bg-white/80 text-slate-600 hover:text-emerald-700 hover:bg-white border border-slate-200/70 transition shrink-0"
+                                    className="p-2 rounded-lg bg-white/80 text-slate-600 hover:text-emerald-700 hover:bg-white border border-slate-200/70 transition shrink-0 cursor-pointer"
                                     title="Edit Profil & Jabatan"
                                     aria-label={`Edit ${item.nama_lengkap}`}
                                   >
@@ -2222,7 +2198,7 @@ export default function DataPengurusPage() {
                                   <button
                                     type="button"
                                     onClick={() => handleDeletePengurus(item.id, item.nama_lengkap)}
-                                    className="p-2 rounded-lg bg-white/80 text-slate-500 hover:text-rose-600 hover:bg-white border border-slate-200/70 transition shrink-0"
+                                    className="p-2 rounded-lg bg-white/80 text-slate-500 hover:text-rose-600 hover:bg-white border border-slate-200/70 transition shrink-0 cursor-pointer"
                                     title="Hapus Pengurus"
                                     aria-label={`Hapus ${item.nama_lengkap}`}
                                   >
@@ -2250,329 +2226,360 @@ export default function DataPengurusPage() {
           - MENGALIR MENYATU DARI PENGASUH HINGGA MUSYRIF KAMAR TANPA HALAMAN KOSONG
       ============================================================ */}
       {activeTab === "bagan" && (
-        <div
-          id="printable-bagan-area"
-          className="bg-white rounded-2xl border border-slate-200/80 p-6 md:p-8 shadow-sm space-y-5 print:space-y-1.5"
-        >
-          {/* 1. KOP LEMBAGA RESMI */}
-          <div className="border-b-2 border-slate-800 pb-3.5 print:pb-1.5">
-            <div className="flex items-center justify-center gap-4">
-              {pengaturan.logo_url && (
-                <img
-                  src={pengaturan.logo_url}
-                  alt="Logo Pondok"
-                  className="w-14 h-14 print:w-9 print:h-9 object-contain shrink-0"
-                />
-              )}
-              <div className="text-center">
-                <h2 className="text-lg md:text-xl print:text-sm font-extrabold text-slate-900 tracking-wide uppercase">
-                  {pengaturan.nama_pesantren}
-                </h2>
-                <p className="text-xs print:text-[9px] text-slate-600 mt-0.5">
-                  {pengaturan.alamat_lengkap}
-                </p>
-              </div>
+        <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 print:p-0 print:border-0 space-y-2.5">
+          <div className="flex items-center justify-between gap-2 no-print">
+            <p className="text-[11px] text-slate-500">
+              Tampilan bagan otomatis menyesuaikan lebar layar.
+            </p>
+            <div className="w-36 shrink-0">
+              <CustomDropdown
+                size="sm"
+                align="right"
+                value={masaKhidmat}
+                onChange={setMasaKhidmat}
+                options={masaKhidmatOptions.map((mk) => ({ value: mk, label: mk }))}
+              />
             </div>
           </div>
 
-          {/* 2. JUDUL STRUKTUR KEPENGURUSAN (DI BAWAH KOP, DI ATAS PENGASUH PONDOK) */}
-          <div className="text-center pt-1 print:pt-0">
-            <h3 className="text-base md:text-lg print:text-xs font-extrabold text-slate-800 uppercase tracking-wider">
-              STRUKTUR KEPENGURUSAN
-            </h3>
-            <div className="mt-1 print:mt-0.5 inline-flex items-center px-3 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs print:text-[8.5px] font-bold">
-              Masa Khidmat {masaKhidmat}
-            </div>
-          </div>
-
-          {/* TINGKAT 1, 2, 3: HIERARKI PIMPINAN TERTINGGI (VERTIKAL TERHUBUNG) */}
-          <div className="flex flex-col items-center print-avoid-break">
-            {/* TINGKAT 1: PENGASUH PONDOK (TANPA IKON PENSIL) */}
-            {strukturBagan.pengasuhList.length > 0 ? (
-              <div className="flex flex-wrap justify-center gap-3 w-full max-w-4xl">
-                {strukturBagan.pengasuhList.map((item, idx) => (
-                  <div
-                    key={`${item.pengurus.id}-pengasuh-${idx}`}
-                    className="w-full max-w-md print:max-w-xs rounded-2xl print:rounded-xl bg-amber-900 text-white p-3.5 print:py-1.5 print:px-3 shadow-md border-2 border-amber-500 flex items-center justify-center gap-3"
-                  >
-                    {item.pengurus.foto_url && (
-                      <img
-                        src={item.pengurus.foto_url}
-                        alt={item.pengurus.nama_lengkap}
-                        className="w-11 h-11 print:w-6 print:h-6 rounded-full object-cover border-2 border-amber-300 shrink-0"
-                      />
-                    )}
-                    <div className="text-center">
-                      <div className="inline-flex items-center gap-1.5 text-[10px] print:text-[7.5px] font-bold uppercase tracking-widest text-amber-200">
-                        <Crown className="w-3.5 h-3.5 print:w-2.5 print:h-2.5" />
-                        Pengasuh Pondok
-                      </div>
-                      <p className="text-base md:text-lg print:text-xs font-extrabold mt-0.5">
-                        {item.pengurus.nama_lengkap}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="w-full max-w-md print:max-w-xs rounded-2xl print:rounded-xl bg-amber-900 text-white p-3.5 print:py-1.5 print:px-3 text-center shadow-md border-2 border-amber-500">
-                <div className="inline-flex items-center gap-1.5 text-[10px] print:text-[7.5px] font-bold uppercase tracking-widest text-amber-200">
-                  <Crown className="w-3.5 h-3.5 print:w-2.5 print:h-2.5" />
-                  Pengasuh Pondok
-                </div>
-                <p className="text-base md:text-lg print:text-xs font-extrabold mt-0.5">
-                  {pengaturan.nama_pengasuh || "Dr. KH. A. Fahrur Rozi"}
-                </p>
-              </div>
-            )}
-
-            {/* Garis Penghubung 1 -> 2 */}
-            <div className="w-0.5 h-5 print-connector bg-slate-400" />
-
-            {/* TINGKAT 2: DEWAN PENGASUH (DZURRIYAH) */}
-            {strukturBagan.dewanPengasuhList.length > 0 ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 print-grid-2 gap-3 w-full max-w-3xl">
-                {strukturBagan.dewanPengasuhList.map((item, idx) => (
-                  <div
-                    key={`${item.pengurus.id}-dzurriyah-${idx}`}
-                    className="rounded-2xl print:rounded-xl bg-indigo-900 text-white p-3 print:py-1.5 print:px-3 shadow-sm border border-indigo-400 flex items-center justify-center gap-2.5"
-                  >
-                    {item.pengurus.foto_url && (
-                      <img
-                        src={item.pengurus.foto_url}
-                        alt={item.pengurus.nama_lengkap}
-                        className="w-10 h-10 print:w-6 print:h-6 rounded-full object-cover border border-indigo-300 shrink-0"
-                      />
-                    )}
-                    <div className="text-center min-w-0">
-                      <div className="inline-flex items-center gap-1 text-[10px] print:text-[7.5px] font-bold uppercase tracking-widest text-indigo-200">
-                        <ShieldCheck className="w-3.5 h-3.5 print:w-2.5 print:h-2.5" />
-                        Dewan Pengasuh (Dzurriyah)
-                      </div>
-                      <p className="text-sm md:text-base print:text-[10.5px] font-bold mt-0.5 truncate">
-                        {item.pengurus.nama_lengkap}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="w-full max-w-md print:max-w-xs rounded-2xl print:rounded-xl bg-indigo-900 text-white p-3 print:py-1.5 print:px-3 text-center shadow-sm border border-indigo-400">
-                <div className="inline-flex items-center gap-1.5 text-[10px] print:text-[7.5px] font-bold uppercase tracking-widest text-indigo-200">
-                  <ShieldCheck className="w-3.5 h-3.5 print:w-2.5 print:h-2.5" />
-                  Dewan Pengasuh (Dzurriyah)
-                </div>
-                <p className="text-sm md:text-base print:text-[10.5px] font-bold mt-0.5">
-                  Agus Hasan Al-Wafa
-                </p>
-              </div>
-            )}
-
-            {/* Garis Penghubung 2 -> 3 */}
-            <div className="w-0.5 h-5 print-connector bg-slate-400" />
-
-            {/* TINGKAT 3: DIREKTUR PENDIDIKAN */}
-            {strukturBagan.direkturList.length > 0 ? (
-              <div className="flex flex-wrap justify-center gap-3 w-full max-w-3xl">
-                {strukturBagan.direkturList.map((item, idx) => (
-                  <div
-                    key={`${item.pengurus.id}-direktur-${idx}`}
-                    className="w-full max-w-md print:max-w-xs rounded-2xl print:rounded-xl bg-sky-900 text-white p-3 print:py-1.5 print:px-3 shadow-sm border border-sky-400 flex items-center justify-center gap-2.5"
-                  >
-                    {item.pengurus.foto_url && (
-                      <img
-                        src={item.pengurus.foto_url}
-                        alt={item.pengurus.nama_lengkap}
-                        className="w-10 h-10 print:w-6 print:h-6 rounded-full object-cover border border-sky-300 shrink-0"
-                      />
-                    )}
-                    <div className="text-center min-w-0">
-                      <div className="inline-flex items-center gap-1.5 text-[10px] print:text-[7.5px] font-bold uppercase tracking-widest text-sky-200">
-                        <GraduationCap className="w-3.5 h-3.5 print:w-2.5 print:h-2.5" />
-                        Direktur Pendidikan
-                      </div>
-                      <p className="text-sm md:text-base print:text-[10.5px] font-bold mt-0.5">
-                        {item.pengurus.nama_lengkap}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="w-full max-w-md print:max-w-xs rounded-2xl print:rounded-xl bg-sky-900 text-white p-3 print:py-1.5 print:px-3 text-center shadow-sm border border-sky-400">
-                <div className="inline-flex items-center gap-1.5 text-[10px] print:text-[7.5px] font-bold uppercase tracking-widest text-sky-200">
-                  <GraduationCap className="w-3.5 h-3.5 print:w-2.5 print:h-2.5" />
-                  Direktur Pendidikan
-                </div>
-                <p className="text-sm md:text-base print:text-[10.5px] font-bold mt-0.5">
-                  Ust. Muhammad Nasta&apos;inul Khoiri
-                </p>
-              </div>
-            )}
-
-            {/* Garis Penghubung 3 -> 4 */}
-            <div className="w-0.5 h-5 print-connector bg-slate-400" />
-          </div>
-
-          {/* TINGKAT 4: DEWAN HARIAN (SUSUNAN KOLOM 1-2, 3-4, 5-6) */}
-          <div className="rounded-2xl print:rounded-xl border-2 border-emerald-700/40 bg-emerald-50/40 overflow-hidden print-avoid-break">
-            <div className="bg-emerald-800 text-white px-4 py-2 print-header-pad flex items-center justify-between">
-              <div className="flex items-center gap-2 text-xs print:text-[9px] font-bold uppercase tracking-wider">
-                <Building2 className="w-4 h-4 print:w-3 print:h-3 text-emerald-200" />
-                Dewan Harian Pondok Pesantren
-              </div>
-              <span className="text-[11px] print:text-[8px] bg-emerald-700 px-2.5 py-0.5 rounded-full font-semibold">
-                6 Posisi Inti
-              </span>
-            </div>
-
-            <div className="p-3.5 print:p-1.5 grid grid-cols-1 md:grid-cols-3 print-grid-3 gap-3.5">
-              {strukturBagan.dewanHarianPairs.map((pair, colIdx) => (
-                <div key={colIdx} className="flex flex-col">
-                  {/* Posisi Atas (1, 3, 5) */}
-                  {renderDewanHarianCard(pair.topSlot)}
-
-                  {/* Garis Penghubung Vertikal Pimpinan -> Wakil */}
-                  <div className="flex justify-center">
-                    <div className="w-0.5 h-2.5 print:h-1 bg-emerald-500/70" />
-                  </div>
-
-                  {/* Posisi Bawah (2, 4, 6) */}
-                  {renderDewanHarianCard(pair.bottomSlot)}
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Garis Penghubung 4 -> 5 */}
-          <div className="flex flex-col items-center">
-            <div className="w-0.5 h-4 print-connector bg-slate-400" />
-            <div className="w-full h-0.5 bg-slate-300 rounded-full" />
-          </div>
-
-          {/* TINGKAT 5A: JAJARAN 10 DIVISI / SIE */}
-          <div className="space-y-2.5 print:space-y-1">
-            <div className="flex items-center gap-2 text-xs print:text-[9px] font-bold uppercase tracking-wider text-teal-900">
-              <UserCheck className="w-4 h-4 print:w-3 print:h-3 text-teal-700" />
-              Jajaran Divisi & Seksi Pelaksana (10 Divisi)
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 print-grid-3 gap-3.5 items-stretch">
-              {strukturBagan.divisiCards.map((divCard) => (
-                <div
-                  key={divCard.namaDivisi}
-                  className="rounded-xl border border-teal-200 bg-white overflow-hidden shadow-2xs flex flex-col h-full print-avoid-break"
-                >
-                  <div className="bg-teal-800 text-white px-3.5 py-2 print-header-pad flex items-center justify-between">
-                    <h3 className="text-xs print:text-[9px] font-bold tracking-wide">
-                      {divCard.namaDivisi}
-                    </h3>
-                    <span className="text-[11px] print:text-[7.5px] font-bold bg-teal-700 px-2 py-0.5 rounded-full">
-                      {divCard.members.length}
-                    </span>
-                  </div>
-
-                  <div className="p-3 print:p-1 flex-1 flex flex-col justify-start space-y-2 print:space-y-0.5">
-                    {divCard.members.length === 0 ? (
-                      <div className="flex-1 flex items-center justify-center py-3 print:py-1 text-xs print:text-[8px] italic text-slate-400">
-                        Belum ada personel ditugaskan
-                      </div>
-                    ) : (
-                      divCard.members.map((m, idx) => {
-                        const isKoord = m.urutan_struktur === 1;
-                        return (
-                          <div
-                            key={`${m.pengurus.id}-${idx}`}
-                            className={`flex items-center gap-2 p-2 print:py-0.5 print:px-1.5 rounded-lg border ${
-                              isKoord
-                                ? "bg-teal-50/80 border-teal-200"
-                                : "bg-slate-50/70 border-slate-100"
-                            }`}
-                          >
-                            {m.pengurus.foto_url ? (
-                              <img
-                                src={m.pengurus.foto_url}
-                                alt={m.pengurus.nama_lengkap}
-                                className="w-8 h-8 print:w-5 print:h-5 rounded-full object-cover border border-slate-200 shrink-0"
-                              />
-                            ) : (
-                              <div className="w-8 h-8 print:w-5 print:h-5 rounded-full bg-teal-100 text-teal-800 font-bold text-[10px] print:text-[7px] flex items-center justify-center shrink-0">
-                                {getInitials(m.pengurus.nama_lengkap)}
-                              </div>
-                            )}
-
-                            <div className="min-w-0 flex-1">
-                              <span
-                                className={`inline-block text-[9.5px] print:text-[7px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded leading-none ${
-                                  isKoord
-                                    ? "bg-teal-700 text-white"
-                                    : "bg-slate-200/90 text-slate-700"
-                                }`}
-                              >
-                                {m.cleanRole}
-                              </span>
-                              <p className="text-xs print:text-[9px] font-bold text-slate-800 truncate mt-0.5 leading-tight">
-                                {m.pengurus.nama_lengkap}
-                              </p>
-                            </div>
-                          </div>
-                        );
-                      })
-                    )}
+          <div
+            ref={baganOuterRef}
+            className="w-full overflow-hidden print:overflow-visible"
+            style={{
+              height:
+                baganScale < 1 && baganInnerHeight
+                  ? `${Math.ceil(baganInnerHeight * baganScale)}px`
+                  : undefined,
+            }}
+          >
+            <div
+              ref={baganInnerRef}
+              id="printable-bagan-area"
+              className="origin-top-left print:!transform-none print:!w-full print:!h-auto bg-white p-5 print:p-0 space-y-4 print:space-y-1.5"
+              style={{
+                width: baganScale < 1 ? "920px" : "100%",
+                transform: baganScale < 1 ? `scale(${baganScale})` : undefined,
+              }}
+            >
+              {/* 1. KOP LEMBAGA RESMI */}
+              <div className="border-b-2 border-slate-800 pb-3 print:pb-1.5">
+                <div className="flex items-center justify-center gap-4">
+                  {pengaturan.logo_url && (
+                    <img
+                      src={pengaturan.logo_url}
+                      alt="Logo Pondok"
+                      className="w-12 h-12 print:w-9 print:h-9 object-contain shrink-0"
+                    />
+                  )}
+                  <div className="text-center">
+                    <h2 className="text-lg print:text-sm font-extrabold text-slate-900 tracking-wide uppercase">
+                      {pengaturan.nama_pesantren}
+                    </h2>
+                    <p className="text-xs print:text-[9px] text-slate-600 mt-0.5">
+                      {pengaturan.alamat_lengkap}
+                    </p>
                   </div>
                 </div>
-              ))}
-            </div>
-          </div>
-
-          {/* TINGKAT 5B: JAJARAN MUSYRIF KAMAR (MENGALIR LANGSUNG TANPA PEMISAH HALAMAN PAKSA) */}
-          <div className="space-y-2.5 print:space-y-1 print:pt-1">
-            <div className="rounded-xl border border-slate-300 bg-white overflow-hidden shadow-2xs">
-              <div className="bg-slate-800 text-white px-4 py-2 print-header-pad flex items-center justify-between">
-                <div className="flex items-center gap-2 text-xs print:text-[9px] font-bold uppercase tracking-wider">
-                  <DoorOpen className="w-4 h-4 print:w-3 print:h-3 text-slate-300" />
-                  Jajaran Musyrif Kamar (Sesuai Data Kamar Santri)
-                </div>
-                <span className="text-[11px] print:text-[8px] font-bold bg-slate-700 px-2.5 py-0.5 rounded-full">
-                  {strukturBagan.musyrifAssignments.length} Musyrif
-                </span>
               </div>
 
-              <div className="p-3.5 print:p-1.5">
-                {strukturBagan.musyrifAssignments.length === 0 ? (
-                  <p className="text-center py-3 text-xs print:text-[9px] italic text-slate-400">
-                    Belum ada Musyrif Kamar yang ditugaskan.
-                  </p>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 print-grid-4 gap-2.5">
-                    {strukturBagan.musyrifAssignments.map((m, idx) => (
+              {/* 2. JUDUL STRUKTUR KEPENGURUSAN */}
+              <div className="text-center pt-0.5 print:pt-0">
+                <h3 className="text-base print:text-xs font-extrabold text-slate-800 uppercase tracking-wider">
+                  STRUKTUR KEPENGURUSAN
+                </h3>
+                <div className="mt-1 print:mt-0.5 inline-flex items-center px-3 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs print:text-[8.5px] font-bold">
+                  Masa Khidmat {masaKhidmat}
+                </div>
+              </div>
+
+              {/* TINGKAT 1, 2, 3: HIERARKI PIMPINAN TERTINGGI (BERDAMPINGAN) */}
+              <div className="flex flex-col items-center print-avoid-break">
+                {/* TINGKAT 1: PENGASUH PONDOK */}
+                {strukturBagan.pengasuhList.length > 0 ? (
+                  <div className="flex flex-wrap justify-center gap-3 w-full max-w-4xl">
+                    {strukturBagan.pengasuhList.map((item, idx) => (
                       <div
-                        key={`${m.pengurus.id}-musyrif-${idx}`}
-                        className="flex items-center gap-2.5 p-2.5 print:py-1 print:px-1.5 rounded-lg border border-slate-200 bg-slate-50/70 print-avoid-break"
+                        key={`${item.pengurus.id}-pengasuh-${idx}`}
+                        className="min-w-[260px] max-w-md print:max-w-xs rounded-2xl print:rounded-xl bg-amber-900 text-white px-5 py-3 print:py-1.5 print:px-3 shadow-sm border-2 border-amber-500 flex items-center justify-center gap-3"
                       >
-                        {m.pengurus.foto_url ? (
+                        {item.pengurus.foto_url && (
                           <img
-                            src={m.pengurus.foto_url}
-                            alt={m.pengurus.nama_lengkap}
-                            className="w-8 h-8 print:w-5 print:h-5 rounded-full object-cover border border-slate-200 shrink-0"
+                            src={item.pengurus.foto_url}
+                            alt={item.pengurus.nama_lengkap}
+                            className="w-10 h-10 print:w-6 print:h-6 rounded-full object-cover border-2 border-amber-300 shrink-0"
                           />
-                        ) : (
-                          <div className="w-8 h-8 print:w-5 print:h-5 rounded-full bg-slate-200 text-slate-800 font-bold text-[10px] print:text-[7px] flex items-center justify-center shrink-0">
-                            {getInitials(m.pengurus.nama_lengkap)}
-                          </div>
                         )}
-                        <div className="min-w-0 flex-1">
-                          <span className="inline-block text-[9.5px] print:text-[7px] font-bold text-slate-700 bg-slate-200/80 px-1.5 py-0.5 rounded leading-none">
-                            {m.nama_jabatan}
-                          </span>
-                          <p className="text-xs print:text-[9px] font-bold text-slate-800 truncate mt-0.5 leading-tight">
-                            {m.pengurus.nama_lengkap}
+                        <div className="text-center">
+                          <div className="inline-flex items-center gap-1.5 text-[10px] print:text-[7.5px] font-bold uppercase tracking-widest text-amber-200">
+                            <Crown className="w-3.5 h-3.5 print:w-2.5 print:h-2.5" />
+                            Pengasuh Pondok
+                          </div>
+                          <p className="text-base print:text-xs font-extrabold mt-0.5">
+                            {item.pengurus.nama_lengkap}
                           </p>
                         </div>
                       </div>
                     ))}
                   </div>
+                ) : (
+                  <div className="w-full max-w-md print:max-w-xs rounded-2xl print:rounded-xl bg-amber-900 text-white p-3 print:py-1.5 print:px-3 text-center shadow-sm border-2 border-amber-500">
+                    <div className="inline-flex items-center gap-1.5 text-[10px] print:text-[7.5px] font-bold uppercase tracking-widest text-amber-200">
+                      <Crown className="w-3.5 h-3.5 print:w-2.5 print:h-2.5" />
+                      Pengasuh Pondok
+                    </div>
+                    <p className="text-base print:text-xs font-extrabold mt-0.5">
+                      {pengaturan.nama_pengasuh || "Dr. KH. A. Fahrur Rozi"}
+                    </p>
+                  </div>
                 )}
+
+                {/* Garis Penghubung 1 -> 2 */}
+                <div className="w-0.5 h-4 print-connector bg-slate-400" />
+                {strukturBagan.dewanPengasuhList.length > 1 && (
+                  <div className="w-[50%] h-0.5 bg-slate-400 -mb-0.5" />
+                )}
+
+                {/* TINGKAT 2: DEWAN PENGASUH (DZURRIYAH) BERDAMPINGAN */}
+                {strukturBagan.dewanPengasuhList.length > 0 ? (
+                  <div className="grid grid-cols-2 print-grid-2 gap-3 w-full max-w-3xl pt-2">
+                    {strukturBagan.dewanPengasuhList.map((item, idx) => (
+                      <div
+                        key={`${item.pengurus.id}-dzurriyah-${idx}`}
+                        className="rounded-2xl print:rounded-xl bg-indigo-900 text-white p-2.5 print:py-1.5 print:px-3 shadow-sm border border-indigo-400 flex items-center justify-center gap-2.5"
+                      >
+                        {item.pengurus.foto_url && (
+                          <img
+                            src={item.pengurus.foto_url}
+                            alt={item.pengurus.nama_lengkap}
+                            className="w-9 h-9 print:w-6 print:h-6 rounded-full object-cover border border-indigo-300 shrink-0"
+                          />
+                        )}
+                        <div className="text-center min-w-0">
+                          <div className="inline-flex items-center gap-1 text-[10px] print:text-[7.5px] font-bold uppercase tracking-widest text-indigo-200">
+                            <ShieldCheck className="w-3 h-3 print:w-2.5 print:h-2.5" />
+                            Dewan Pengasuh (Dzurriyah)
+                          </div>
+                          <p className="text-sm print:text-[10.5px] font-bold mt-0.5 truncate">
+                            {item.pengurus.nama_lengkap}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="w-full max-w-md print:max-w-xs rounded-2xl print:rounded-xl bg-indigo-900 text-white p-2.5 print:py-1.5 print:px-3 text-center shadow-sm border border-indigo-400">
+                    <div className="inline-flex items-center gap-1.5 text-[10px] print:text-[7.5px] font-bold uppercase tracking-widest text-indigo-200">
+                      <ShieldCheck className="w-3.5 h-3.5 print:w-2.5 print:h-2.5" />
+                      Dewan Pengasuh (Dzurriyah)
+                    </div>
+                    <p className="text-sm print:text-[10.5px] font-bold mt-0.5">
+                      Agus Hasan Al-Wafa
+                    </p>
+                  </div>
+                )}
+
+                {/* Garis Penghubung 2 -> 3 */}
+                <div className="w-0.5 h-4 print-connector bg-slate-400" />
+
+                {/* TINGKAT 3: DIREKTUR PENDIDIKAN */}
+                {strukturBagan.direkturList.length > 0 ? (
+                  <div className="flex flex-wrap justify-center gap-3 w-full max-w-3xl">
+                    {strukturBagan.direkturList.map((item, idx) => (
+                      <div
+                        key={`${item.pengurus.id}-direktur-${idx}`}
+                        className="min-w-[260px] max-w-md print:max-w-xs rounded-2xl print:rounded-xl bg-sky-900 text-white px-4 py-2.5 print:py-1.5 print:px-3 shadow-sm border border-sky-400 flex items-center justify-center gap-2.5"
+                      >
+                        {item.pengurus.foto_url && (
+                          <img
+                            src={item.pengurus.foto_url}
+                            alt={item.pengurus.nama_lengkap}
+                            className="w-9 h-9 print:w-6 print:h-6 rounded-full object-cover border border-sky-300 shrink-0"
+                          />
+                        )}
+                        <div className="text-center min-w-0">
+                          <div className="inline-flex items-center gap-1.5 text-[10px] print:text-[7.5px] font-bold uppercase tracking-widest text-sky-200">
+                            <GraduationCap className="w-3.5 h-3.5 print:w-2.5 print:h-2.5" />
+                            Direktur Pendidikan
+                          </div>
+                          <p className="text-sm print:text-[10.5px] font-bold mt-0.5">
+                            {item.pengurus.nama_lengkap}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="w-full max-w-md print:max-w-xs rounded-2xl print:rounded-xl bg-sky-900 text-white p-2.5 print:py-1.5 print:px-3 text-center shadow-sm border border-sky-400">
+                    <div className="inline-flex items-center gap-1.5 text-[10px] print:text-[7.5px] font-bold uppercase tracking-widest text-sky-200">
+                      <GraduationCap className="w-3.5 h-3.5 print:w-2.5 print:h-2.5" />
+                      Direktur Pendidikan
+                    </div>
+                    <p className="text-sm print:text-[10.5px] font-bold mt-0.5">
+                      Ust. Muhammad Nasta&apos;inul Khoiri
+                    </p>
+                  </div>
+                )}
+
+                {/* Garis Penghubung 3 -> 4 */}
+                <div className="w-0.5 h-4 print-connector bg-slate-400" />
+              </div>
+
+              {/* TINGKAT 4: DEWAN HARIAN (3 KOLOM BERDAMPINGAN: 1-2, 3-4, 5-6) */}
+              <div className="rounded-2xl print:rounded-xl border-2 border-emerald-700/40 bg-emerald-50/40 overflow-hidden print-avoid-break">
+                <div className="bg-emerald-800 text-white px-4 py-2 print-header-pad flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-xs print:text-[9px] font-bold uppercase tracking-wider">
+                    <Building2 className="w-4 h-4 print:w-3 print:h-3 text-emerald-200" />
+                    Dewan Harian Pondok Pesantren
+                  </div>
+                  <span className="text-[11px] print:text-[8px] bg-emerald-700 px-2.5 py-0.5 rounded-full font-semibold">
+                    6 Posisi Inti
+                  </span>
+                </div>
+
+                <div className="p-3 print:p-1.5 grid grid-cols-3 print-grid-3 gap-3">
+                  {strukturBagan.dewanHarianPairs.map((pair, colIdx) => (
+                    <div key={colIdx} className="flex flex-col">
+                      {renderDewanHarianCard(pair.topSlot)}
+                      <div className="flex justify-center">
+                        <div className="w-0.5 h-2.5 print:h-1 bg-emerald-500/70" />
+                      </div>
+                      {renderDewanHarianCard(pair.bottomSlot)}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Garis Penghubung 4 -> 5 */}
+              <div className="flex flex-col items-center">
+                <div className="w-0.5 h-3.5 print-connector bg-slate-400" />
+                <div className="w-full h-0.5 bg-slate-300 rounded-full" />
+              </div>
+
+              {/* TINGKAT 5A: JAJARAN 10 DIVISI / SIE (3 KOLOM BERDAMPINGAN) */}
+              <div className="space-y-2 print:space-y-1">
+                <div className="flex items-center gap-2 text-xs print:text-[9px] font-bold uppercase tracking-wider text-teal-900">
+                  <UserCheck className="w-4 h-4 print:w-3 print:h-3 text-teal-700" />
+                  Jajaran Divisi &amp; Seksi Pelaksana (10 Divisi)
+                </div>
+
+                <div className="grid grid-cols-3 print-grid-3 gap-3 items-stretch">
+                  {strukturBagan.divisiCards.map((divCard) => (
+                    <div
+                      key={divCard.namaDivisi}
+                      className="rounded-xl border border-teal-200 bg-white overflow-hidden shadow-2xs flex flex-col h-full print-avoid-break"
+                    >
+                      <div className="bg-teal-800 text-white px-3 py-1.5 print-header-pad flex items-center justify-between">
+                        <h3 className="text-xs print:text-[9px] font-bold tracking-wide truncate">
+                          {divCard.namaDivisi}
+                        </h3>
+                        <span className="text-[10px] print:text-[7.5px] font-bold bg-teal-700 px-2 py-0.5 rounded-full tabular-nums">
+                          {divCard.members.length}
+                        </span>
+                      </div>
+
+                      <div className="p-2.5 print:p-1 flex-1 flex flex-col justify-start space-y-1.5 print:space-y-0.5">
+                        {divCard.members.length === 0 ? (
+                          <div className="flex-1 flex items-center justify-center py-2.5 print:py-1 text-[11px] print:text-[8px] italic text-slate-400">
+                            Belum ada personel
+                          </div>
+                        ) : (
+                          divCard.members.map((m, idx) => {
+                            const isKoord = m.urutan_struktur === 1;
+                            return (
+                              <div
+                                key={`${m.pengurus.id}-${idx}`}
+                                className={`flex items-center gap-2 p-1.5 print:py-0.5 print:px-1.5 rounded-lg border ${
+                                  isKoord
+                                    ? "bg-teal-50/80 border-teal-200"
+                                    : "bg-slate-50/70 border-slate-100"
+                                }`}
+                              >
+                                {m.pengurus.foto_url ? (
+                                  <img
+                                    src={m.pengurus.foto_url}
+                                    alt={m.pengurus.nama_lengkap}
+                                    className="w-7 h-7 print:w-5 print:h-5 rounded-full object-cover border border-slate-200 shrink-0"
+                                  />
+                                ) : (
+                                  <div className="w-7 h-7 print:w-5 print:h-5 rounded-full bg-teal-100 text-teal-800 font-bold text-[10px] print:text-[7px] flex items-center justify-center shrink-0">
+                                    {getInitials(m.pengurus.nama_lengkap)}
+                                  </div>
+                                )}
+
+                                <div className="min-w-0 flex-1">
+                                  <span
+                                    className={`inline-block text-[9px] print:text-[7px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded leading-none ${
+                                      isKoord
+                                        ? "bg-teal-700 text-white"
+                                        : "bg-slate-200/90 text-slate-700"
+                                    }`}
+                                  >
+                                    {m.cleanRole}
+                                  </span>
+                                  <p className="text-[11px] print:text-[9px] font-bold text-slate-800 truncate mt-0.5 leading-tight">
+                                    {m.pengurus.nama_lengkap}
+                                  </p>
+                                </div>
+                              </div>
+                            );
+                          })
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* TINGKAT 5B: JAJARAN MUSYRIF KAMAR (4 KOLOM BERDAMPINGAN) */}
+              <div className="space-y-2 print:space-y-1 print:pt-1">
+                <div className="rounded-xl border border-slate-300 bg-white overflow-hidden shadow-2xs">
+                  <div className="bg-slate-800 text-white px-4 py-1.5 print-header-pad flex items-center justify-between">
+                    <div className="flex items-center gap-2 text-xs print:text-[9px] font-bold uppercase tracking-wider">
+                      <DoorOpen className="w-4 h-4 print:w-3 print:h-3 text-slate-300" />
+                      Jajaran Musyrif Kamar
+                    </div>
+                    <span className="text-[11px] print:text-[8px] font-bold bg-slate-700 px-2.5 py-0.5 rounded-full tabular-nums">
+                      {strukturBagan.musyrifAssignments.length} Musyrif
+                    </span>
+                  </div>
+
+                  <div className="p-3 print:p-1.5">
+                    {strukturBagan.musyrifAssignments.length === 0 ? (
+                      <p className="text-center py-3 text-xs print:text-[9px] italic text-slate-400">
+                        Belum ada Musyrif Kamar yang ditugaskan.
+                      </p>
+                    ) : (
+                      <div className="grid grid-cols-4 print-grid-4 gap-2">
+                        {strukturBagan.musyrifAssignments.map((m, idx) => (
+                          <div
+                            key={`${m.pengurus.id}-musyrif-${idx}`}
+                            className="flex items-center gap-2 p-2 print:py-1 print:px-1.5 rounded-lg border border-slate-200 bg-slate-50/70 print-avoid-break"
+                          >
+                            {m.pengurus.foto_url ? (
+                              <img
+                                src={m.pengurus.foto_url}
+                                alt={m.pengurus.nama_lengkap}
+                                className="w-7 h-7 print:w-5 print:h-5 rounded-full object-cover border border-slate-200 shrink-0"
+                              />
+                            ) : (
+                              <div className="w-7 h-7 print:w-5 print:h-5 rounded-full bg-slate-200 text-slate-800 font-bold text-[10px] print:text-[7px] flex items-center justify-center shrink-0">
+                                {getInitials(m.pengurus.nama_lengkap)}
+                              </div>
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <span className="inline-block text-[9px] print:text-[7px] font-bold text-slate-700 bg-slate-200/80 px-1.5 py-0.5 rounded leading-none">
+                                {m.nama_jabatan}
+                              </span>
+                              <p className="text-[11px] print:text-[9px] font-bold text-slate-800 truncate mt-0.5 leading-tight">
+                                {m.pengurus.nama_lengkap}
+                              </p>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -2585,20 +2592,15 @@ export default function DataPengurusPage() {
       {isModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 no-print">
           <div className="bg-white rounded-2xl w-full max-w-2xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
-            {/* Header Modal */}
-            <div className="bg-emerald-800 text-white px-6 py-4 flex items-center justify-between shrink-0">
-              <div>
-                <h3 className="text-base font-bold">
-                  {editingId ? "Edit Profil & Jabatan Pengurus" : "Tambah Pengurus Baru"}
-                </h3>
-                <p className="text-xs text-emerald-200 mt-0.5">
-                  1 pengurus cukup diinput satu kali meski merangkap beberapa jabatan.
-                </p>
-              </div>
+            {/* Header Modal (Bersih & Ringkas) */}
+            <div className="bg-white border-b border-slate-100 px-5 py-3.5 flex items-center justify-between shrink-0">
+              <h3 className="text-base font-bold text-slate-900">
+                {editingId ? "Edit Profil & Jabatan" : "Tambah Pengurus Baru"}
+              </h3>
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
-                className="p-1.5 rounded-lg text-emerald-200 hover:text-white hover:bg-emerald-700 transition"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -2672,41 +2674,33 @@ export default function DataPengurusPage() {
                         step={5000}
                         value={nominalBisyaroh}
                         onChange={(e) => setNominalBisyaroh(e.target.value)}
-                        className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                        className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-600"
                       />
                     </div>
                   )}
 
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Status Kepengurusan
-                    </label>
-                    <select
+                    <CustomDropdown
+                      label="Status Kepengurusan"
+                      size="sm"
                       value={statusPengurus}
-                      onChange={(e) => setStatusPengurus(e.target.value as "aktif" | "nonaktif" | "boyong")}
-                      className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                    >
-                      <option value="aktif">Aktif</option>
-                      <option value="nonaktif">Nonaktif</option>
-                      <option value="boyong">Boyong</option>
-                    </select>
+                      onChange={(val) => setStatusPengurus(val as "aktif" | "nonaktif" | "boyong")}
+                      options={[
+                        { value: "aktif", label: "Aktif" },
+                        { value: "nonaktif", label: "Nonaktif" },
+                        { value: "boyong", label: "Boyong" },
+                      ]}
+                    />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Masa Khidmat
-                    </label>
-                    <select
+                    <CustomDropdown
+                      label="Masa Khidmat"
+                      size="sm"
                       value={formMasaKhidmat}
-                      onChange={(e) => setFormMasaKhidmat(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                    >
-                      {masaKhidmatOptions.map((mk) => (
-                        <option key={mk} value={mk}>
-                          {mk}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setFormMasaKhidmat}
+                      options={masaKhidmatOptions.map((mk) => ({ value: mk, label: mk }))}
+                    />
                   </div>
                 </div>
               </div>
@@ -2718,9 +2712,6 @@ export default function DataPengurusPage() {
                     <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700">
                       Daftar Amanah / Jabatan
                     </h4>
-                    <p className="text-[11px] text-slate-500">
-                      Pilih jabatan utama, lalu klik tambah jika merangkap amanah lain.
-                    </p>
                   </div>
                   <button
                     type="button"
@@ -2751,134 +2742,117 @@ export default function DataPengurusPage() {
                         key={index}
                         className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-3"
                       >
-                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5">
                           {/* Divisi / Bagian */}
                           <div className="sm:col-span-5">
-                            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                              Divisi / Bagian
-                            </label>
-                            <select
+                            <CustomDropdown
+                              label="Divisi / Bagian"
+                              size="sm"
+                              searchable={DIVISI_OPTIONS.length > 6}
                               value={jab.divisi}
-                              onChange={(e) => handleDivisiChange(index, e.target.value)}
-                              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                            >
-                              {DIVISI_OPTIONS.map((div) => (
-                                <option key={div} value={div}>
-                                  {div}
-                                </option>
-                              ))}
-                            </select>
+                              onChange={(val) => handleDivisiChange(index, val)}
+                              options={DIVISI_OPTIONS.map((div) => ({ value: div, label: div }))}
+                            />
                           </div>
 
                           {/* Nama Jabatan (Dinamis sesuai Divisi) */}
                           <div className="sm:col-span-5">
-                            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                              {isMusyrif
-                                ? "Pilih Kamar Santri"
-                                : isDivisiSie
-                                ? "Posisi dalam Seksi"
-                                : "Nama Jabatan"}
-                            </label>
-
                             {isMusyrif ? (
-                              <select
+                              <CustomDropdown
+                                label="Pilih Kamar Santri"
+                                size="sm"
+                                searchable={kamarOptions.length > 6}
                                 value={selectedKamar}
-                                onChange={(e) => handleJabatanChange(index, e.target.value)}
-                                className="w-full rounded-xl border border-emerald-300 bg-white px-3 py-2 text-xs font-semibold text-emerald-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                              >
-                                {kamarOptions.map((km) => (
-                                  <option key={km} value={km}>
-                                    Kamar {km}
-                                  </option>
-                                ))}
-                              </select>
-                            ) : isDewanHarian ? (
-                              <select
-                                value={jab.nama_jabatan}
-                                onChange={(e) => handleJabatanChange(index, e.target.value)}
-                                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                              >
-                                {DEWAN_HARIAN_POSITIONS.map((pos) => (
-                                  <option key={pos} value={pos}>
-                                    {pos}
-                                  </option>
-                                ))}
-                              </select>
-                            ) : isFixedTopRole ? (
-                              <input
-                                type="text"
-                                readOnly
-                                value={jab.divisi}
-                                className="w-full rounded-xl border border-slate-200 bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-600"
+                                onChange={(val) => handleJabatanChange(index, val)}
+                                options={kamarOptions.map((km) => ({ value: km, label: `Kamar ${km}` }))}
                               />
-                            ) : isDivisiSie && !jab.isCustomRole ? (
-                              <select
+                            ) : isDewanHarian ? (
+                              <CustomDropdown
+                                label="Nama Jabatan"
+                                size="sm"
                                 value={jab.nama_jabatan}
-                                onChange={(e) => handleJabatanChange(index, e.target.value)}
-                                className="w-full rounded-xl border border-emerald-300 bg-white px-3 py-2 text-xs font-semibold text-emerald-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                              >
-                                {DIVISI_ROLE_PRESETS.map((role) => (
-                                  <option key={role} value={role}>
-                                    {role}
-                                  </option>
-                                ))}
-                                <option value="__CUSTOM__">
-                                  + Lainnya (Tulis Manual)...
-                                </option>
-                              </select>
-                            ) : (
-                              <div className="flex items-center gap-1.5">
+                                onChange={(val) => handleJabatanChange(index, val)}
+                                options={DEWAN_HARIAN_POSITIONS.map((pos) => ({ value: pos, label: pos }))}
+                              />
+                            ) : isFixedTopRole ? (
+                              <>
+                                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                                  Nama Jabatan
+                                </label>
                                 <input
                                   type="text"
-                                  required
-                                  placeholder="Contoh: PJ Administrasi"
-                                  value={jab.nama_jabatan}
-                                  onChange={(e) => handleJabatanChange(index, e.target.value)}
-                                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                                  readOnly
+                                  value={jab.divisi}
+                                  className="w-full min-h-[36px] rounded-xl border border-slate-200 bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-600"
                                 />
-                                {isDivisiSie && (
-                                  <button
-                                    type="button"
-                                    onClick={() => resetCustomRoleToPreset(index)}
-                                    className="p-2 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-emerald-700"
-                                    title="Kembali ke pilihan standar"
-                                  >
-                                    <RotateCcw className="w-3.5 h-3.5" />
-                                  </button>
-                                )}
-                              </div>
+                              </>
+                            ) : isDivisiSie && !jab.isCustomRole ? (
+                              <CustomDropdown
+                                label="Posisi dalam Seksi"
+                                size="sm"
+                                value={jab.nama_jabatan}
+                                onChange={(val) => handleJabatanChange(index, val)}
+                                options={[
+                                  ...DIVISI_ROLE_PRESETS.map((role) => ({ value: role, label: role })),
+                                  { value: "__CUSTOM__", label: "+ Lainnya (Tulis Manual)..." },
+                                ]}
+                              />
+                            ) : (
+                              <>
+                                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                                  {isDivisiSie ? "Posisi dalam Seksi" : "Nama Jabatan"}
+                                </label>
+                                <div className="flex items-center gap-1.5">
+                                  <input
+                                    type="text"
+                                    required
+                                    placeholder="Contoh: PJ Administrasi"
+                                    value={jab.nama_jabatan}
+                                    onChange={(e) => handleJabatanChange(index, e.target.value)}
+                                    className="w-full min-h-[36px] rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
+                                  />
+                                  {isDivisiSie && (
+                                    <button
+                                      type="button"
+                                      onClick={() => resetCustomRoleToPreset(index)}
+                                      className="p-2 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-emerald-700 cursor-pointer"
+                                      title="Kembali ke pilihan standar"
+                                    >
+                                      <RotateCcw className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
+                                </div>
+                              </>
                             )}
                           </div>
 
                           {/* Urutan Bagan */}
                           <div className="sm:col-span-2">
-                            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                              Urutan
-                            </label>
-                            <select
-                              value={jab.urutan_struktur}
-                              onChange={(e) =>
+                            <CustomDropdown
+                              label="Urutan"
+                              size="sm"
+                              align="right"
+                              value={String(jab.urutan_struktur)}
+                              onChange={(val) =>
                                 setJabatanFormList((prev) =>
                                   prev.map((r, i) =>
-                                    i === index
-                                      ? { ...r, urutan_struktur: Number(e.target.value) }
-                                      : r
+                                    i === index ? { ...r, urutan_struktur: Number(val) } : r
                                   )
                                 )
                               }
-                              className="w-full rounded-xl border border-slate-200 bg-white px-2 py-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                            >
-                              <option value={1}>1 (Utama/Koord)</option>
-                              <option value={2}>2 (Wakil/Ke-2)</option>
-                              <option value={3}>3</option>
-                              <option value={4}>4</option>
-                              <option value={5}>5</option>
-                              <option value={6}>6</option>
-                              <option value={7}>7</option>
-                              <option value={8}>8</option>
-                              <option value={9}>9</option>
-                              <option value={10}>10 (Anggota)</option>
-                            </select>
+                              options={[
+                                { value: "1", label: "1 (Utama)" },
+                                { value: "2", label: "2 (Wakil)" },
+                                { value: "3", label: "3" },
+                                { value: "4", label: "4" },
+                                { value: "5", label: "5" },
+                                { value: "6", label: "6" },
+                                { value: "7", label: "7" },
+                                { value: "8", label: "8" },
+                                { value: "9", label: "9" },
+                                { value: "10", label: "10 (Anggota)" },
+                              ]}
+                            />
                           </div>
                         </div>
 
@@ -2986,196 +2960,7 @@ export default function DataPengurusPage() {
         </div>
       )}
 
-      {/* ============================================================
-          MODAL MANAJEMEN AKUN LOGIN TERPUSAT (TANPA LOGOUT ADMIN)
-      ============================================================ */}
-      {accountTarget && canManagePengurusAccounts && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 no-print">
-          <div className="bg-white rounded-2xl w-full max-w-lg max-h-[92vh] flex flex-col shadow-2xl overflow-hidden border border-slate-200">
-            <div className="bg-emerald-800 text-white px-5 py-4 flex items-center justify-between shrink-0">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <UserCog className="w-5 h-5 text-emerald-200 shrink-0" />
-                <div className="min-w-0">
-                  <h3 className="text-sm font-bold">Kelola Akun Login Pengurus</h3>
-                  <p className="text-[11px] text-emerald-200 truncate">
-                    {accountTarget.nama_lengkap}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setAccountTarget(null)}
-                className="p-1.5 rounded-lg text-emerald-200 hover:text-white hover:bg-emerald-700 shrink-0"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="p-5 space-y-4 text-xs overflow-y-auto flex-1">
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-500">Status Akun:</span>
-                  <strong className={accountTarget.auth_user_id ? "text-emerald-700" : "text-amber-700"}>
-                    {accountTarget.auth_user_id ? "Aktif / Terhubung" : "Belum Memiliki Akun"}
-                  </strong>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-500">Status Pengurus:</span>
-                  <strong className="uppercase text-slate-800">{accountTarget.status}</strong>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Username Login
-                  </label>
-                  <input
-                    type="text"
-                    value={accountUsername}
-                    onChange={(e) => setAccountUsername(normalizeUsername(e.target.value))}
-                    placeholder="misal: ahmad.zaini"
-                    className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-200 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Password Sementara (min 6)
-                  </label>
-                  <input
-                    type="text"
-                    value={accountTempPassword}
-                    onChange={(e) => setAccountTempPassword(e.target.value)}
-                    placeholder={`Contoh: ${dynamicYearHint}`}
-                    className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-200 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                  />
-                </div>
-              </div>
-              <p className="text-[11px] text-slate-500 -mt-2">
-                Saat login pertama kali, pengurus wajib mengganti password sementara di menu Profil Saya.
-              </p>
-
-              {/* HANYA ADMIN UTAMA (SUPER ADMIN): Pengaturan Hak Akses Modul (Full Access) */}
-              {isSuperAdmin && (
-                <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3.5 space-y-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <h4 className="font-bold text-slate-900 flex items-center gap-1.5">
-                        <ShieldCheck className="w-4 h-4 text-emerald-700" />
-                        Pengaturan Hak Akses Modul (Full Access)
-                      </h4>
-                      <p className="text-[11px] text-slate-500">
-                        Modul tercentang terbuka penuh; sisanya otomatis View Only.
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const allKeys = new Set<string>();
-                          activePermissionGroups.forEach((g) => g.modules.forEach((m) => allKeys.add(m)));
-                          setAccountModules(allKeys);
-                        }}
-                        className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-[10px] font-semibold text-slate-700 hover:bg-slate-50"
-                      >
-                        Pilih Semua
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setAccountModules(new Set())}
-                        className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-[10px] font-semibold text-slate-700 hover:bg-slate-50"
-                      >
-                        Kosongkan
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-60 overflow-y-auto pr-1">
-                    {activePermissionGroups.map((grp) => {
-                      const checked = grp.modules.every((m) => accountModules.has(m));
-                      return (
-                        <label
-                          key={grp.key}
-                          className={`flex items-center gap-2 rounded-lg border px-2.5 py-2 cursor-pointer transition text-[11px] ${
-                            checked
-                              ? "bg-white border-emerald-400 text-slate-900 font-semibold shadow-2xs"
-                              : "bg-white/60 border-slate-200 text-slate-600"
-                          }`}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() => togglePermissionGroup(grp.modules)}
-                            className="w-4 h-4 accent-emerald-700 rounded shrink-0"
-                          />
-                          <span className="leading-tight">{grp.label}</span>
-                        </label>
-                      );
-                    })}
-                  </div>
-
-                  <div className="flex justify-end pt-1">
-                    <button
-                      type="button"
-                      disabled={accountSaving}
-                      onClick={() => void handleSaveModulePermissions()}
-                      className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs disabled:opacity-60 inline-flex items-center gap-1.5"
-                    >
-                      <ShieldCheck className="w-3.5 h-3.5" />
-                      {accountSaving ? "Menyimpan..." : "Simpan Hak Akses Modul"}
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {accountFeedback && (
-                <div
-                  className={`p-3 rounded-xl border text-xs ${
-                    accountFeedback.type === "ok"
-                      ? "bg-emerald-50 border-emerald-200 text-emerald-900"
-                      : "bg-rose-50 border-rose-200 text-rose-900"
-                  }`}
-                >
-                  {accountFeedback.msg}
-                </div>
-              )}
-
-              <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setAccountTarget(null)}
-                  className="min-h-[40px] px-4 py-2 rounded-xl border border-slate-200 font-semibold text-slate-600 hover:bg-slate-50"
-                >
-                  Tutup
-                </button>
-                {accountTarget.auth_user_id && (
-                  <button
-                    type="button"
-                    disabled={accountSaving}
-                    onClick={() => handleAccountAction("reset_password")}
-                    className="min-h-[40px] px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold disabled:opacity-60"
-                  >
-                    {accountSaving ? "Memproses..." : "Reset Password"}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  disabled={accountSaving}
-                  onClick={() => handleAccountAction("create_account")}
-                  className="min-h-[40px] px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold disabled:opacity-60"
-                >
-                  {accountSaving
-                    ? "Menyimpan..."
-                    : accountTarget.auth_user_id
-                    ? "Simpan / Perbarui Akun"
-                    : "Buat Akun Login"}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Modal akun login lokal dihapus karena seluruh pengurus login melalui Portal SSO terpusat. */}
     </div>
   );
 }

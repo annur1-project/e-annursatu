@@ -26,6 +26,7 @@ import {
   ClipboardList,
   ShieldCheck,
 } from 'lucide-react';
+import { CustomDatePicker, CustomDropdown } from '@/components/ui';
 
 type WaktuSholat = 'subuh' | 'dzuhur' | 'ashar' | 'maghrib' | 'isya';
 type StatusAbsen = 'hadir' | 'alpha' | 'izin' | 'sakit';
@@ -1457,38 +1458,49 @@ export default function AbsenJamaahPage() {
       </div>
 
       {/* HEADER MODUL */}
-      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4 print:hidden">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-              <CheckSquare className="w-6 h-6 siap-text-accent shrink-0" />
-              Absen Sholat Jamaah 5 Waktu
-            </h1>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 mt-1">
-              <span>Subuh &middot; Dzuhur &middot; Ashar &middot; Maghrib &middot; Isya</span>
-              <span aria-hidden="true">&middot;</span>
-              <span>Klik berulang siklus H &rarr; A &rarr; I &rarr; S</span>
-              <span aria-hidden="true">&middot;</span>
-              <span className="tabular-nums font-medium text-slate-700">
-                {santriList.length} Santri Aktif
-              </span>
+      <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4 print:hidden">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
+          <div className="flex items-start justify-between gap-3 min-w-0">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                <CheckSquare className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <h1 className="text-lg sm:text-xl font-bold text-slate-900 truncate">
+                  Absen Sholat Jamaah
+                </h1>
+                <p className="text-xs text-slate-500 mt-0.5 truncate tabular-nums">
+                  5 Waktu &middot; {santriList.length} Santri Aktif
+                </p>
+              </div>
             </div>
-          </div>
-
-          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full lg:w-auto">
             <button
               type="button"
               onClick={handleReload}
               disabled={loading}
-              className="min-h-[40px] px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+              title="Muat Ulang"
+              aria-label="Muat Ulang"
+              className="lg:hidden w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 flex items-center justify-center shrink-0 transition-colors disabled:opacity-50"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-              Muat Ulang
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2 w-full lg:w-auto">
+            <button
+              type="button"
+              onClick={handleReload}
+              disabled={loading}
+              title="Muat Ulang"
+              aria-label="Muat Ulang"
+              className="hidden lg:flex w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 items-center justify-center shrink-0 transition-colors disabled:opacity-50"
+            >
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
             <button
               type="button"
               onClick={handleExportExcel}
-              className="min-h-[40px] px-3.5 py-2 siap-soft-box border hover:bg-[var(--siap-primary-soft-hover)] text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+              className="flex-1 lg:flex-none min-h-[38px] px-3.5 py-2 siap-soft-box border hover:bg-[var(--siap-primary-soft-hover)] text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
             >
               <FileSpreadsheet className="w-4 h-4" />
               Ekspor Excel
@@ -1496,10 +1508,10 @@ export default function AbsenJamaahPage() {
             <button
               type="button"
               onClick={handlePrintRekap}
-              className="col-span-2 sm:col-span-1 min-h-[40px] px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+              className="flex-1 lg:flex-none min-h-[38px] px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
             >
               <Printer className="w-4 h-4" />
-              Cetak Rekap A4
+              Cetak A4
             </button>
           </div>
         </div>
@@ -1643,31 +1655,30 @@ export default function AbsenJamaahPage() {
             />
           </div>
 
-          <div className="lg:col-span-3 flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 min-h-[40px] min-w-0 overflow-hidden">
-            <Calendar className="w-4 h-4 siap-text-accent shrink-0" />
-            <input
-              type="date"
+          <div className="lg:col-span-3 min-w-0">
+            <CustomDatePicker
+              size="sm"
               value={selectedDate}
-              onChange={(e) => {
-                setSelectedDate(e.target.value);
+              onChange={(val) => {
+                setSelectedDate(val);
                 setSaveFeedback(null);
               }}
-              className="w-full min-w-0 bg-transparent text-xs font-bold text-slate-800 focus:outline-none"
             />
           </div>
 
-          <select
-            value={selectedKamar}
-            onChange={(e) => setSelectedKamar(e.target.value)}
-            className="lg:col-span-4 min-h-[40px] bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 px-3 py-2 rounded-xl siap-ring-focus"
-          >
-            <option value="SEMUA">Semua Kamar ({santriList.length})</option>
-            {kamarOptions.map((km) => (
-              <option key={km} value={km}>
-                Kamar {km}
-              </option>
-            ))}
-          </select>
+          <div className="lg:col-span-4 min-w-0">
+            <CustomDropdown
+              size="sm"
+              align="right"
+              searchable={kamarOptions.length > 8}
+              value={selectedKamar}
+              onChange={setSelectedKamar}
+              options={[
+                { value: 'SEMUA', label: `Semua Kamar (${santriList.length})` },
+                ...kamarOptions.map((km) => ({ value: km, label: `Kamar ${km}` })),
+              ]}
+            />
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 pt-0.5">
@@ -2598,31 +2609,37 @@ export default function AbsenJamaahPage() {
         <div className="space-y-4 print:hidden">
           <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-3 text-xs">
-              <div className="flex items-center gap-2">
-                <span className="font-semibold text-slate-600">Periode Evaluasi:</span>
-                <select
-                  value={alphaWindowDays}
-                  onChange={(e) => setAlphaWindowDays(Number(e.target.value))}
-                  className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800"
-                >
-                  <option value={7}>7 Hari Terakhir</option>
-                  <option value={14}>14 Hari Terakhir</option>
-                  <option value={30}>30 Hari Terakhir</option>
-                </select>
+              <div className="flex items-center gap-2 min-w-[165px]">
+                <span className="font-semibold text-slate-600 whitespace-nowrap">Periode:</span>
+                <div className="flex-1 min-w-[130px]">
+                  <CustomDropdown
+                    size="sm"
+                    value={String(alphaWindowDays)}
+                    onChange={(val) => setAlphaWindowDays(Number(val))}
+                    options={[
+                      { value: '7', label: '7 Hari Terakhir' },
+                      { value: '14', label: '14 Hari Terakhir' },
+                      { value: '30', label: '30 Hari Terakhir' },
+                    ]}
+                  />
+                </div>
               </div>
 
-              <div className="flex items-center gap-2">
-                <span className="font-semibold text-slate-600">Ambang Peringatan:</span>
-                <select
-                  value={alphaThreshold}
-                  onChange={(e) => setAlphaThreshold(Number(e.target.value))}
-                  className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-rose-700"
-                >
-                  <option value={1}>Alpha &ge; 1x</option>
-                  <option value={2}>Alpha &ge; 2x</option>
-                  <option value={3}>Alpha &ge; 3x</option>
-                  <option value={5}>Alpha &ge; 5x</option>
-                </select>
+              <div className="flex items-center gap-2 min-w-[165px]">
+                <span className="font-semibold text-slate-600 whitespace-nowrap">Ambang:</span>
+                <div className="flex-1 min-w-[125px]">
+                  <CustomDropdown
+                    size="sm"
+                    value={String(alphaThreshold)}
+                    onChange={(val) => setAlphaThreshold(Number(val))}
+                    options={[
+                      { value: '1', label: 'Alpha ≥ 1x' },
+                      { value: '2', label: 'Alpha ≥ 2x' },
+                      { value: '3', label: 'Alpha ≥ 3x' },
+                      { value: '5', label: 'Alpha ≥ 5x' },
+                    ]}
+                  />
+                </div>
               </div>
             </div>
 

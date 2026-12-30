@@ -10,6 +10,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { CustomDropdown } from '@/components/ui';
 import {
   type KategoriKegiatan,
   type KegiatanFormatTemplate,
@@ -184,17 +185,15 @@ export default function KegiatanFormatModal({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Kategori Default
-              </label>
-              <select
+              <CustomDropdown
+                label="Kategori Default"
                 value={kategoriDefault}
-                onChange={(e) => setKategoriDefault(e.target.value as KategoriKegiatan)}
-                className="w-full min-h-[40px] px-3 py-2 text-xs sm:text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
-              >
-                <option value="rutin">Rutin Mingguan</option>
-                <option value="event_besar">Event Besar</option>
-              </select>
+                onChange={(val) => setKategoriDefault(val as KategoriKegiatan)}
+                options={[
+                  { value: 'rutin', label: 'Rutin Mingguan' },
+                  { value: 'event_besar', label: 'Event Besar' },
+                ]}
+              />
             </div>
           </div>
 

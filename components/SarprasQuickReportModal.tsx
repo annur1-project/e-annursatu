@@ -26,6 +26,7 @@ import {
   getLocalTodayStr,
 } from '@/lib/sarpras';
 import { useAuth } from '@/lib/auth';
+import { CustomDropdown } from '@/components/ui';
 
 export interface SarprasQuickReportModalProps {
   isOpen: boolean;
@@ -246,20 +247,15 @@ function SarprasQuickReportForm({
               </button>
             </div>
             {ruanganMode === 'preset' ? (
-              <select
+              <CustomDropdown
+                searchable={roomOptions.length > 8}
                 value={ruanganPreset}
-                onChange={(e) => {
-                  setRuanganPreset(e.target.value);
+                onChange={(val) => {
+                  setRuanganPreset(val);
                   setInventarisId('');
                 }}
-                className="w-full px-3 py-2.5 border border-slate-300 rounded-xl bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-              >
-                {roomOptions.map((room) => (
-                  <option key={room} value={room}>
-                    {room}
-                  </option>
-                ))}
-              </select>
+                options={roomOptions.map((room) => ({ value: room, label: room }))}
+              />
             ) : (
               <input
                 type="text"
@@ -280,24 +276,25 @@ function SarprasQuickReportForm({
               <label className="block font-semibold text-slate-700">
                 Tautkan ke Aset Inventaris di {activeRuangan} (Opsional)
               </label>
-              <select
+              <CustomDropdown
+                size="sm"
+                searchable={matchingAssets.length > 8}
                 value={inventarisId}
-                onChange={(e) => setInventarisId(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-              >
-                <option value="">-- Tidak ditautkan ke aset tertentu --</option>
-                {matchingAssets.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.kode_aset} · {a.nama_barang} ({a.jumlah} {a.satuan} ·{' '}
-                    {a.kondisi === 'baik'
-                      ? 'Baik'
-                      : a.kondisi === 'rusak_ringan'
-                      ? 'Rusak Ringan'
-                      : 'Rusak Berat'}
-                    )
-                  </option>
-                ))}
-              </select>
+                onChange={setInventarisId}
+                options={[
+                  { value: '', label: 'Tidak ditautkan ke aset tertentu' },
+                  ...matchingAssets.map((a) => ({
+                    value: a.id,
+                    label: `${a.kode_aset} · ${a.nama_barang} (${a.jumlah} ${a.satuan} · ${
+                      a.kondisi === 'baik'
+                        ? 'Baik'
+                        : a.kondisi === 'rusak_ringan'
+                        ? 'Rusak Ringan'
+                        : 'Rusak Berat'
+                    })`,
+                  })),
+                ]}
+              />
               {inventarisId && (
                 <label className="flex items-center gap-2 text-[11px] text-slate-600 cursor-pointer">
                   <input

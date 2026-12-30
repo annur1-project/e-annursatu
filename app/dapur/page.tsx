@@ -37,6 +37,7 @@ import {
   ArrowRightLeft,
   Moon,
 } from 'lucide-react';
+import { CustomDatePicker, CustomDropdown } from '@/components/ui';
 import { useAuth, TransparencyBanner } from '@/lib/auth';
 import {
   type DapurShift,
@@ -2313,28 +2314,27 @@ export default function DapurPage() {
         </div>
 
         <div className="w-full lg:w-auto flex flex-col gap-2">
-          {/* Baris 1: Navigasi Tanggal Aktif melebar penuh */}
-          <div className="w-full flex items-center justify-between bg-slate-50 border border-slate-200 rounded-xl p-1 gap-1">
+          <div className="w-full flex items-center justify-between gap-1.5">
             <button
               type="button"
               onClick={() => selectedDate && setSelectedDate(addDaysIso(selectedDate, -1))}
               aria-label="Hari sebelumnya"
-              className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg hover:bg-white text-slate-600 shrink-0"
+              className="h-9 w-9 flex items-center justify-center rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 shrink-0"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
-            <input
-              type="date"
-              max={todayStr || undefined}
-              value={selectedDate}
-              onChange={(e) => {
-                const raw = e.target.value;
-                const clamped = todayStr && raw > todayStr ? todayStr : raw;
-                setSelectedDate(clamped);
-                if (clamped) setSelectedMonth(clamped.slice(0, 7));
-              }}
-              className="flex-1 min-w-0 bg-transparent text-xs font-bold text-slate-800 px-1.5 text-center focus:outline-none tabular-nums"
-            />
+            <div className="flex-1 min-w-[140px]">
+              <CustomDatePicker
+                size="sm"
+                max={todayStr || undefined}
+                value={selectedDate}
+                onChange={(raw) => {
+                  const clamped = todayStr && raw > todayStr ? todayStr : raw;
+                  setSelectedDate(clamped);
+                  if (clamped) setSelectedMonth(clamped.slice(0, 7));
+                }}
+              />
+            </div>
             <button
               type="button"
               disabled={Boolean(todayStr && selectedDate >= todayStr)}
@@ -2346,7 +2346,7 @@ export default function DapurPage() {
                 setSelectedMonth(next.slice(0, 7));
               }}
               aria-label="Hari berikutnya"
-              className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg hover:bg-white disabled:opacity-40 text-slate-600 shrink-0"
+              className="h-9 w-9 flex items-center justify-center rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-600 shrink-0"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -2357,31 +2357,32 @@ export default function DapurPage() {
                   setSelectedDate(todayStr);
                   setSelectedMonth(todayStr.slice(0, 7));
                 }}
-                className="px-2.5 py-1.5 text-[11px] font-bold bg-emerald-600 text-white rounded-lg whitespace-nowrap shrink-0"
+                className="px-2.5 h-9 text-[11px] font-semibold bg-emerald-600 text-white rounded-xl whitespace-nowrap shrink-0"
               >
                 Hari Ini
               </button>
             )}
           </div>
 
-          {/* Baris 2: Dropdown Bulan & Muat Ulang berdampingan */}
-          <div className="grid grid-cols-2 gap-2 w-full">
+          {/* Baris 2: Input Bulan & Ikon Refresh */}
+          <div className="flex items-center gap-2 w-full">
             <input
               type="month"
               value={selectedMonth}
               onChange={(e) => setSelectedMonth(e.target.value)}
               aria-label="Periode bulan analitik"
-              className="w-full min-w-0 min-h-[40px] px-2.5 sm:px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 tabular-nums"
+              className="flex-1 min-w-0 h-9 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 tabular-nums"
             />
 
             <button
               type="button"
               onClick={loadAllData}
               disabled={loading}
-              className="w-full min-h-[40px] px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
+              title="Muat Ulang"
+              aria-label="Muat Ulang"
+              className="w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 flex items-center justify-center shrink-0 transition-colors disabled:opacity-50"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-              Muat Ulang
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
           </div>
         </div>
@@ -2718,29 +2719,32 @@ export default function DapurPage() {
               <h3 className="font-bold text-sm text-slate-900">
                 Riwayat Waktu Memasak ({formatMonthLabel(selectedMonth)})
               </h3>
-              <div className="flex flex-wrap items-center gap-2">
-                <select
+              <div className="grid grid-cols-2 gap-2 w-full sm:w-[290px]">
+                <CustomDropdown
+                  size="sm"
                   value={riwayatFilterShift}
-                  onChange={(e) => setRiwayatFilterShift(e.target.value as 'semua' | DapurShift)}
-                  className="min-h-[36px] px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700"
-                >
-                  <option value="semua">Semua Shift</option>
-                  <option value="pagi">Shift Pagi</option>
-                  <option value="sore">Shift Sore</option>
-                </select>
-                <select
+                  onChange={(val) => setRiwayatFilterShift(val as 'semua' | DapurShift)}
+                  options={[
+                    { value: 'semua', label: 'Semua Shift' },
+                    { value: 'pagi', label: 'Shift Pagi' },
+                    { value: 'sore', label: 'Shift Sore' },
+                  ]}
+                />
+                <CustomDropdown
+                  size="sm"
+                  align="right"
                   value={riwayatFilterStatus}
-                  onChange={(e) =>
+                  onChange={(val) =>
                     setRiwayatFilterStatus(
-                      e.target.value as 'semua' | 'tepat_waktu' | 'terlambat'
+                      val as 'semua' | 'tepat_waktu' | 'terlambat'
                     )
                   }
-                  className="min-h-[36px] px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700"
-                >
-                  <option value="semua">Semua Status</option>
-                  <option value="tepat_waktu">Tepat Waktu</option>
-                  <option value="terlambat">Terlambat</option>
-                </select>
+                  options={[
+                    { value: 'semua', label: 'Semua Status' },
+                    { value: 'tepat_waktu', label: 'Tepat Waktu' },
+                    { value: 'terlambat', label: 'Terlambat' },
+                  ]}
+                />
               </div>
             </div>
 
@@ -4154,23 +4158,26 @@ export default function DapurPage() {
                     />
                   </div>
                   <div className="grid grid-cols-2 gap-2 w-full">
-                    <select
+                    <CustomDropdown
+                      size="sm"
                       value={kasFilterPeriode}
-                      onChange={(e) => setKasFilterPeriode(e.target.value as 'bulan_ini' | 'semua')}
-                      className="w-full min-w-0 min-h-[38px] px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700"
-                    >
-                      <option value="bulan_ini">Bulan {formatMonthLabel(selectedMonth)}</option>
-                      <option value="semua">Semua Riwayat</option>
-                    </select>
-                    <select
+                      onChange={(val) => setKasFilterPeriode(val as 'bulan_ini' | 'semua')}
+                      options={[
+                        { value: 'bulan_ini', label: `Bulan ${formatMonthLabel(selectedMonth)}` },
+                        { value: 'semua', label: 'Semua Riwayat' },
+                      ]}
+                    />
+                    <CustomDropdown
+                      size="sm"
+                      align="right"
                       value={kasFilterJenis}
-                      onChange={(e) => setKasFilterJenis(e.target.value as 'semua' | JenisKasDapur)}
-                      className="w-full min-w-0 min-h-[38px] px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700"
-                    >
-                      <option value="semua">Semua Jenis</option>
-                      <option value="masuk">Uang Masuk</option>
-                      <option value="keluar">Pengeluaran</option>
-                    </select>
+                      onChange={(val) => setKasFilterJenis(val as 'semua' | JenisKasDapur)}
+                      options={[
+                        { value: 'semua', label: 'Semua Jenis' },
+                        { value: 'masuk', label: 'Uang Masuk' },
+                        { value: 'keluar', label: 'Pengeluaran' },
+                      ]}
+                    />
                   </div>
                   <button
                     type="button"
@@ -4378,26 +4385,26 @@ export default function DapurPage() {
 
             <div className="grid grid-cols-2 gap-3 text-xs">
               <div>
-                <label className="font-semibold text-slate-700 block mb-1">Tanggal</label>
-                <input
-                  type="date"
+                <CustomDatePicker
+                  size="sm"
+                  label="Tanggal"
                   min={!isSuperAdmin && todayStr ? todayStr : undefined}
                   value={menuFormTanggal}
-                  onChange={(e) => setMenuFormTanggal(e.target.value)}
-                  required
-                  className="w-full min-h-[40px] px-3 py-2 border border-slate-200 rounded-xl"
+                  onChange={setMenuFormTanggal}
                 />
               </div>
               <div>
-                <label className="font-semibold text-slate-700 block mb-1">Shift</label>
-                <select
+                <CustomDropdown
+                  size="sm"
+                  align="right"
+                  label="Shift"
                   value={menuFormShift}
-                  onChange={(e) => setMenuFormShift(e.target.value as DapurShift)}
-                  className="w-full min-h-[40px] px-3 py-2 border border-slate-200 rounded-xl"
-                >
-                  <option value="pagi">Pagi (Maks 05:45)</option>
-                  <option value="sore">Sore (Maks 16:45)</option>
-                </select>
+                  onChange={(val) => setMenuFormShift(val as DapurShift)}
+                  options={[
+                    { value: 'pagi', label: 'Pagi (Maks 05:45)' },
+                    { value: 'sore', label: 'Sore (Maks 16:45)' },
+                  ]}
+                />
               </div>
             </div>
 
@@ -4550,54 +4557,49 @@ export default function DapurPage() {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="font-semibold text-slate-700 block mb-1">Jenis Transaksi</label>
-                <select
+                <CustomDropdown
+                  size="sm"
+                  label="Jenis Transaksi"
                   value={kasFormJenis}
-                  onChange={(e) => {
-                    const j = e.target.value as JenisKasDapur;
+                  onChange={(val) => {
+                    const j = val as JenisKasDapur;
                     setKasFormJenis(j);
                     setKasFormKategori(
                       j === 'masuk' ? KATEGORI_KAS_MASUK[0] : KATEGORI_KAS_KELUAR[0]
                     );
                   }}
-                  className="w-full min-h-[40px] px-3 py-2 border border-slate-200 rounded-xl font-semibold"
-                >
-                  <option value="masuk">Uang Masuk (+)</option>
-                  <option value="keluar">Pengeluaran Belanja (-)</option>
-                </select>
+                  options={[
+                    { value: 'masuk', label: 'Uang Masuk (+)' },
+                    { value: 'keluar', label: 'Pengeluaran Belanja (-)' },
+                  ]}
+                />
               </div>
               <div>
-                <label className="font-semibold text-slate-700 block mb-1">Tanggal</label>
-                <input
-                  type="date"
-                  required
+                <CustomDatePicker
+                  size="sm"
+                  align="right"
+                  label="Tanggal"
                   max={todayStr || undefined}
                   min={!isSuperAdmin && todayStr ? todayStr : undefined}
-                  readOnly={!isSuperAdmin}
+                  disabled={!isSuperAdmin}
                   value={kasFormTanggal}
-                  onChange={(e) => {
-                    if (isSuperAdmin) setKasFormTanggal(e.target.value);
+                  onChange={(val) => {
+                    if (isSuperAdmin) setKasFormTanggal(val);
                   }}
-                  className="w-full min-h-[40px] px-3 py-2 border border-slate-200 rounded-xl read-only:bg-slate-50"
                 />
               </div>
             </div>
 
             <div>
-              <label className="font-semibold text-slate-700 block mb-1">Kategori</label>
-              <select
+              <CustomDropdown
+                size="sm"
+                label="Kategori"
                 value={kasFormKategori}
-                onChange={(e) => setKasFormKategori(e.target.value)}
-                className="w-full min-h-[40px] px-3 py-2 border border-slate-200 rounded-xl"
-              >
-                {(kasFormJenis === 'masuk' ? KATEGORI_KAS_MASUK : KATEGORI_KAS_KELUAR).map(
-                  (kat) => (
-                    <option key={kat} value={kat}>
-                      {kat}
-                    </option>
-                  )
+                onChange={setKasFormKategori}
+                options={(kasFormJenis === 'masuk' ? KATEGORI_KAS_MASUK : KATEGORI_KAS_KELUAR).map(
+                  (kat) => ({ value: kat, label: kat })
                 )}
-              </select>
+              />
             </div>
 
             <div>
@@ -4713,18 +4715,16 @@ export default function DapurPage() {
             )}
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="font-semibold text-slate-700 block mb-1">Tanggal</label>
-                <input
-                  type="date"
-                  required
+                <CustomDatePicker
+                  size="sm"
+                  label="Tanggal"
                   max={todayStr || undefined}
                   min={!isSuperAdmin && todayStr ? todayStr : undefined}
-                  readOnly={!isSuperAdmin}
+                  disabled={!isSuperAdmin}
                   value={buku1Tanggal}
-                  onChange={(e) => {
-                    if (isSuperAdmin) setBuku1Tanggal(e.target.value);
+                  onChange={(val) => {
+                    if (isSuperAdmin) setBuku1Tanggal(val);
                   }}
-                  className="w-full min-h-[40px] px-3 py-2 border border-slate-200 rounded-xl read-only:bg-slate-50"
                 />
               </div>
               <div>
@@ -4735,7 +4735,7 @@ export default function DapurPage() {
                   min={1}
                   value={buku1Nominal}
                   onChange={(e) => setBuku1Nominal(e.target.value)}
-                  className="w-full min-h-[40px] px-3 py-2 border border-slate-200 rounded-xl font-mono tabular-nums"
+                  className="w-full min-h-[40px] px-3 py-2 border border-slate-200 rounded-xl tabular-nums"
                 />
               </div>
             </div>
@@ -4816,18 +4816,16 @@ export default function DapurPage() {
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="font-semibold text-slate-700 block mb-1">Tanggal</label>
-                <input
-                  type="date"
-                  required
+                <CustomDatePicker
+                  size="sm"
+                  label="Tanggal"
                   max={todayStr || undefined}
                   min={!isSuperAdmin && todayStr ? todayStr : undefined}
-                  readOnly={!isSuperAdmin}
+                  disabled={!isSuperAdmin}
                   value={buku2Tanggal}
-                  onChange={(e) => {
-                    if (isSuperAdmin) setBuku2Tanggal(e.target.value);
+                  onChange={(val) => {
+                    if (isSuperAdmin) setBuku2Tanggal(val);
                   }}
-                  className="w-full min-h-[40px] px-3 py-2 border border-slate-200 rounded-xl read-only:bg-slate-50"
                 />
               </div>
               <div>

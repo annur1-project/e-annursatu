@@ -22,6 +22,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { CustomDatePicker, CustomDropdown } from '@/components/ui';
 import { useAuth, TransparencyBanner } from '@/lib/auth';
 import { addDaysIso } from '@/lib/dapur';
 import { mergeAturanOperasional, readExtendedLocal } from '@/lib/pengaturan';
@@ -692,41 +693,56 @@ export default function LaundryPage() {
         )}
 
         {/* HEADER */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 flex items-center gap-2.5">
-              <Shirt className="w-6 h-6 siap-text-accent shrink-0" />
-              Sie Laundry Pondok
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-500 mt-1">
-              Pencatatan jumlah potong (Pcs) per kamar setiap hari {operationalRangeLabel} (Hari {hariLiburLabel} Libur Laundry).
-            </p>
-          </div>
-
-          <div className="w-full md:w-auto flex flex-col sm:flex-row sm:items-center gap-2 shrink-0">
-            <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
-              <button
-                type="button"
-                onClick={handleRefresh}
-                disabled={loading}
-                className="min-h-[40px] w-full sm:w-auto px-3 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-                Muat Ulang
-              </button>
-              <button
-                type="button"
-                onClick={handleExportExcel}
-                className="min-h-[40px] w-full sm:w-auto px-3 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
-              >
-                <FileSpreadsheet className="w-3.5 h-3.5 siap-text-accent" />
-                Export Excel
-              </button>
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-3.5">
+          <div className="flex items-start justify-between gap-3 min-w-0">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                <Shirt className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <h1 className="text-lg sm:text-xl font-bold text-slate-900 truncate">
+                  Sie Laundry Pondok
+                </h1>
+                <p className="text-xs text-slate-500 mt-0.5 truncate">
+                  {operationalRangeLabel} &middot; Libur {hariLiburLabel}
+                </p>
+              </div>
             </div>
             <button
               type="button"
+              onClick={handleRefresh}
+              disabled={loading}
+              title="Muat Ulang"
+              aria-label="Muat Ulang"
+              className="md:hidden w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 flex items-center justify-center shrink-0 transition-colors disabled:opacity-50"
+            >
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            </button>
+          </div>
+
+          <div className="w-full md:w-auto flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleRefresh}
+              disabled={loading}
+              title="Muat Ulang"
+              aria-label="Muat Ulang"
+              className="hidden md:flex w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 items-center justify-center shrink-0 transition-colors disabled:opacity-50"
+            >
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            </button>
+            <button
+              type="button"
+              onClick={handleExportExcel}
+              className="flex-1 md:flex-none min-h-[38px] px-3 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5 siap-text-accent" />
+              Export Excel
+            </button>
+            <button
+              type="button"
               onClick={() => window.print()}
-              className="min-h-[40px] w-full sm:w-auto px-4 py-2 siap-btn-primary text-xs font-bold rounded-xl shadow-sm inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
+              className="flex-1 md:flex-none min-h-[38px] px-4 py-2 siap-btn-primary text-xs font-semibold rounded-xl shadow-xs inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <Printer className="w-4 h-4" />
               Cetak Rekap
@@ -839,15 +855,16 @@ export default function LaundryPage() {
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
-                <input
-                  type="date"
-                  value={selectedDate}
-                  onChange={(e) => {
-                    setSelectedDate(e.target.value);
-                    setOverrideLiburInput(false);
-                  }}
-                  className="flex-1 min-w-[140px] sm:flex-none min-h-[40px] px-3 py-1.5 text-xs sm:text-sm font-mono tabular-nums border border-slate-200 rounded-xl bg-white focus:outline-none siap-ring-focus"
-                />
+                <div className="flex-1 min-w-[155px] sm:flex-none">
+                  <CustomDatePicker
+                    size="sm"
+                    value={selectedDate}
+                    onChange={(val) => {
+                      setSelectedDate(val);
+                      setOverrideLiburInput(false);
+                    }}
+                  />
+                </div>
                 <button
                   type="button"
                   onClick={() => {
@@ -1188,28 +1205,20 @@ export default function LaundryPage() {
                       onSubmit={handleAddSusulan}
                       className="p-4 bg-slate-50/70 border-b border-slate-200 flex flex-col sm:flex-row sm:items-end gap-2.5"
                     >
-                      <div className="sm:w-52">
-                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                          Pilih Kamar
-                        </label>
-                        <select
+                      <div className="sm:w-56">
+                        <CustomDropdown
+                          size="sm"
+                          label="Pilih Kamar"
+                          searchable={kamarOptions.length > 8}
                           value={susulanKamar}
-                          onChange={(e) => setSusulanKamar(e.target.value)}
-                          className="w-full min-h-[40px] px-3 py-1.5 text-xs border border-slate-200 rounded-xl bg-white font-medium"
-                        >
-                          {susulanKamarChoices.map((k) => (
-                            <option key={k} value={k}>
-                              Kamar {k}
-                            </option>
-                          ))}
-                          {kamarOptions
-                            .filter((k) => !susulanKamarChoices.includes(k))
-                            .map((k) => (
-                              <option key={k} value={k}>
-                                Kamar {k} (Giliran hari ini)
-                              </option>
-                            ))}
-                        </select>
+                          onChange={setSusulanKamar}
+                          options={[
+                            ...susulanKamarChoices.map((k) => ({ value: k, label: `Kamar ${k}` })),
+                            ...kamarOptions
+                              .filter((k) => !susulanKamarChoices.includes(k))
+                              .map((k) => ({ value: k, label: `Kamar ${k} (Giliran hari ini)` })),
+                          ]}
+                        />
                       </div>
 
                       <div className="sm:w-32">
@@ -1477,34 +1486,30 @@ export default function LaundryPage() {
 
               {/* Baris 2: Dropdown Semua Hari & Semua Kamar */}
               <div className="grid grid-cols-2 gap-2 w-full">
-                <select
+                <CustomDropdown
+                  size="sm"
                   value={reportHariFilter}
-                  onChange={(e) =>
-                    setReportHariFilter(e.target.value as 'semua' | HariLaundryKey)
+                  onChange={(val) =>
+                    setReportHariFilter(val as 'semua' | HariLaundryKey)
                   }
-                  className="w-full min-w-0 min-h-[40px] px-3 py-1.5 text-xs border border-slate-200 rounded-xl bg-white font-medium text-slate-700"
-                >
-                  <option value="semua">Semua Hari</option>
-                  {operationalDaysList.map((h) => (
-                    <option key={h.key} value={h.key}>
-                      Hari {h.label}
-                    </option>
-                  ))}
-                  <option value={hariLiburKey}>Hari {hariLiburLabel} (Susulan)</option>
-                </select>
+                  options={[
+                    { value: 'semua', label: 'Semua Hari' },
+                    ...operationalDaysList.map((h) => ({ value: h.key, label: `Hari ${h.label}` })),
+                    { value: hariLiburKey, label: `Hari ${hariLiburLabel} (Susulan)` },
+                  ]}
+                />
 
-                <select
+                <CustomDropdown
+                  size="sm"
+                  align="right"
+                  searchable={kamarOptions.length > 8}
                   value={reportKamarFilter}
-                  onChange={(e) => setReportKamarFilter(e.target.value)}
-                  className="w-full min-w-0 min-h-[40px] px-3 py-1.5 text-xs border border-slate-200 rounded-xl bg-white font-medium text-slate-700"
-                >
-                  <option value="semua">Semua Kamar</option>
-                  {kamarOptions.map((k) => (
-                    <option key={k} value={k}>
-                      Kamar {k}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setReportKamarFilter}
+                  options={[
+                    { value: 'semua', label: 'Semua Kamar' },
+                    ...kamarOptions.map((k) => ({ value: k, label: `Kamar ${k}` })),
+                  ]}
+                />
               </div>
 
               {/* Baris 3: Tombol Salin Rekap WA */}

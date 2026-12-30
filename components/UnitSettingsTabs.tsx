@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { CustomDatePicker, CustomDropdown } from '@/components/ui';
 import { useUnitConfig } from '@/components/UnitConfigProvider';
 import {
   ACTIVE_UNIT_KODE,
@@ -688,23 +689,18 @@ export function SusunanDivisiTab({ isSuperAdmin, onToast }: SusunanDivisiTabProp
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="divisi_kelompok" className="font-bold text-slate-700 block mb-1">
-                    Kelompok *
-                  </label>
-                  <select
-                    id="divisi_kelompok"
+                  <CustomDropdown
+                    size="sm"
+                    label="Kelompok *"
                     value={form.kelompok}
-                    onChange={(e) =>
-                      setForm({ ...form, kelompok: e.target.value as KelompokDivisi })
+                    onChange={(val) =>
+                      setForm({ ...form, kelompok: val as KelompokDivisi })
                     }
-                    className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl"
-                  >
-                    {KELOMPOK_DIVISI_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
+                    options={KELOMPOK_DIVISI_OPTIONS.map((opt) => ({
+                      value: opt.value,
+                      label: opt.label,
+                    }))}
+                  />
                 </div>
 
                 <div>
@@ -720,27 +716,22 @@ export function SusunanDivisiTab({ isSuperAdmin, onToast }: SusunanDivisiTabProp
                     onChange={(e) =>
                       setForm({ ...form, urutan_tampil: Number(e.target.value || 1) })
                     }
-                    className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl font-mono tabular-nums"
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl tabular-nums"
                   />
                 </div>
               </div>
 
               <div>
-                <label htmlFor="divisi_modul" className="font-bold text-slate-700 block mb-1">
-                  Hubungkan ke Modul Akses
-                </label>
-                <select
-                  id="divisi_modul"
+                <CustomDropdown
+                  size="sm"
+                  label="Hubungkan ke Modul Akses"
                   value={form.kode_modul_akses}
-                  onChange={(e) => setForm({ ...form, kode_modul_akses: e.target.value })}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl"
-                >
-                  {KODE_MODUL_AKSES_OPTIONS.map((opt) => (
-                    <option key={opt.value || 'none'} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(val) => setForm({ ...form, kode_modul_akses: val })}
+                  options={KODE_MODUL_AKSES_OPTIONS.map((opt) => ({
+                    value: opt.value,
+                    label: opt.label,
+                  }))}
+                />
               </div>
 
               <div className="space-y-2 pt-1">
@@ -1584,20 +1575,18 @@ export function DompetPosPembayaranTab({
               </div>
 
               <div>
-                <label htmlFor="dompet_jenis" className="font-bold text-slate-700 block mb-1">
-                  Jenis Dompet *
-                </label>
-                <select
-                  id="dompet_jenis"
+                <CustomDropdown
+                  size="sm"
+                  label="Jenis Dompet *"
                   value={dompetForm.jenis}
-                  onChange={(e) =>
-                    setDompetForm({ ...dompetForm, jenis: e.target.value as JenisDompet })
+                  onChange={(val) =>
+                    setDompetForm({ ...dompetForm, jenis: val as JenisDompet })
                   }
-                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl"
-                >
-                  <option value="tunai">Tunai (Kas)</option>
-                  <option value="bank">Bank (Rekening Transfer)</option>
-                </select>
+                  options={[
+                    { value: 'tunai', label: 'Tunai (Kas)' },
+                    { value: 'bank', label: 'Bank (Rekening Transfer)' },
+                  ]}
+                />
               </div>
 
               {dompetForm.jenis === 'bank' && (
@@ -1711,48 +1700,41 @@ export function DompetPosPembayaranTab({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="pos_jenis" className="font-bold text-slate-700 block mb-1">
-                    Jenis Tagihan *
-                  </label>
-                  <select
-                    id="pos_jenis"
+                  <CustomDropdown
+                    size="sm"
+                    label="Jenis Tagihan *"
                     value={posForm.jenis_tagihan}
-                    onChange={(e) =>
+                    onChange={(val) =>
                       setPosForm({
                         ...posForm,
-                        jenis_tagihan: e.target.value as JenisTagihanPos,
+                        jenis_tagihan: val as JenisTagihanPos,
                       })
                     }
-                    className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl"
-                  >
-                    {JENIS_TAGIHAN_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
+                    options={JENIS_TAGIHAN_OPTIONS.map((opt) => ({
+                      value: opt.value,
+                      label: opt.label,
+                    }))}
+                  />
                 </div>
 
                 <div>
-                  <label htmlFor="pos_dompet" className="font-bold text-slate-700 block mb-1">
-                    Dompet Tujuan *
-                  </label>
-                  <select
-                    id="pos_dompet"
-                    required
+                  <CustomDropdown
+                    size="sm"
+                    align="right"
+                    label="Dompet Tujuan *"
+                    placeholder="— Pilih Dompet —"
                     value={posForm.dompet_id}
-                    onChange={(e) => setPosForm({ ...posForm, dompet_id: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl"
-                  >
-                    <option value="">— Pilih Dompet —</option>
-                    {dompetList
-                      .filter((d) => d.aktif)
-                      .map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {d.nama_dompet} ({d.jenis === 'bank' ? 'Bank' : 'Tunai'})
-                        </option>
-                      ))}
-                  </select>
+                    onChange={(val) => setPosForm({ ...posForm, dompet_id: val })}
+                    options={[
+                      { value: '', label: '— Pilih Dompet —' },
+                      ...dompetList
+                        .filter((d) => d.aktif)
+                        .map((d) => ({
+                          value: d.id,
+                          label: `${d.nama_dompet} (${d.jenis === 'bank' ? 'Bank' : 'Tunai'})`,
+                        })),
+                    ]}
+                  />
                 </div>
               </div>
 
@@ -1770,63 +1752,52 @@ export function DompetPosPembayaranTab({
                     onChange={(e) =>
                       setPosForm({ ...posForm, nominal_default: Number(e.target.value || 0) })
                     }
-                    className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl font-mono tabular-nums"
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl tabular-nums"
                   />
                 </div>
 
                 <div>
-                  <label htmlFor="pos_berlaku" className="font-bold text-slate-700 block mb-1">
-                    Berlaku Mulai *
-                  </label>
-                  <input
-                    id="pos_berlaku"
-                    type="date"
-                    required
+                  <CustomDatePicker
+                    size="sm"
+                    align="right"
+                    label="Berlaku Mulai *"
                     value={posForm.berlaku_mulai}
-                    onChange={(e) => setPosForm({ ...posForm, berlaku_mulai: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl"
+                    onChange={(val) => setPosForm({ ...posForm, berlaku_mulai: val })}
                   />
                 </div>
               </div>
 
               <div>
-                <label htmlFor="pos_ndalem" className="font-bold text-slate-700 block mb-1">
-                  Status Wajib untuk Santri Ndalem
-                </label>
-                <select
-                  id="pos_ndalem"
+                <CustomDropdown
+                  size="sm"
+                  label="Status Wajib untuk Santri Ndalem"
                   value={posForm.wajib_ndalem ? 'ya' : 'tidak'}
-                  onChange={(e) =>
-                    setPosForm({ ...posForm, wajib_ndalem: e.target.value === 'ya' })
+                  onChange={(val) =>
+                    setPosForm({ ...posForm, wajib_ndalem: val === 'ya' })
                   }
-                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl"
-                >
-                  <option value="tidak">Tidak (Opsional bagi Santri Ndalem)</option>
-                  <option value="ya">Ya (Wajib bagi Santri Ndalem)</option>
-                </select>
+                  options={[
+                    { value: 'tidak', label: 'Tidak (Opsional bagi Santri Ndalem)' },
+                    { value: 'ya', label: 'Ya (Wajib bagi Santri Ndalem)' },
+                  ]}
+                />
               </div>
 
               <div>
-                <label htmlFor="pos_sinkron" className="font-bold text-slate-700 block mb-1">
-                  Sinkron Akademik (Opsional)
-                </label>
-                <select
-                  id="pos_sinkron"
+                <CustomDropdown
+                  size="sm"
+                  label="Sinkron Akademik (Opsional)"
                   value={posForm.kode_sinkron_akademik}
-                  onChange={(e) =>
+                  onChange={(val) =>
                     setPosForm({
                       ...posForm,
-                      kode_sinkron_akademik: e.target.value as KodeSinkronAkademik,
+                      kode_sinkron_akademik: val as KodeSinkronAkademik,
                     })
                   }
-                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl"
-                >
-                  {SINKRON_AKADEMIK_OPTIONS.map((opt) => (
-                    <option key={opt.value || 'empty'} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
+                  options={SINKRON_AKADEMIK_OPTIONS.map((opt) => ({
+                    value: opt.value,
+                    label: opt.label,
+                  }))}
+                />
               </div>
 
               <div className="flex justify-end gap-2 pt-2">
@@ -1887,74 +1858,62 @@ export function DompetPosPembayaranTab({
                     min={0}
                     value={editPosNominal}
                     onChange={(e) => setEditPosNominal(Number(e.target.value || 0))}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl font-mono font-bold tabular-nums"
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold tabular-nums"
                   />
                 </div>
                 <div>
-                  <label htmlFor="edit_pos_berlaku" className="font-bold text-slate-700 block mb-1">
-                    Berlaku Mulai *
-                  </label>
-                  <input
-                    id="edit_pos_berlaku"
-                    type="date"
-                    required
+                  <CustomDatePicker
+                    size="sm"
+                    align="right"
+                    label="Berlaku Mulai *"
                     value={editPosBerlakuMulai}
-                    onChange={(e) => setEditPosBerlakuMulai(e.target.value)}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl"
+                    onChange={setEditPosBerlakuMulai}
                   />
                 </div>
               </div>
 
               <div>
-                <label htmlFor="edit_pos_dompet" className="font-bold text-slate-700 block mb-1">
-                  Dompet Tujuan
-                </label>
-                <select
-                  id="edit_pos_dompet"
+                <CustomDropdown
+                  size="sm"
+                  label="Dompet Tujuan"
+                  placeholder="— Pilih Dompet —"
                   value={editPosDompetId}
-                  onChange={(e) => setEditPosDompetId(e.target.value)}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl"
-                >
-                  <option value="">— Pilih Dompet —</option>
-                  {dompetList.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.nama_dompet} ({d.jenis === 'bank' ? 'Bank' : 'Tunai'})
-                    </option>
-                  ))}
-                </select>
+                  onChange={setEditPosDompetId}
+                  options={[
+                    { value: '', label: '— Pilih Dompet —' },
+                    ...dompetList.map((d) => ({
+                      value: d.id,
+                      label: `${d.nama_dompet} (${d.jenis === 'bank' ? 'Bank' : 'Tunai'})`,
+                    })),
+                  ]}
+                />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="edit_pos_ndalem" className="font-bold text-slate-700 block mb-1">
-                    Wajib Santri Ndalem
-                  </label>
-                  <select
-                    id="edit_pos_ndalem"
+                  <CustomDropdown
+                    size="sm"
+                    label="Wajib Santri Ndalem"
                     value={editPosWajibNdalem ? 'ya' : 'tidak'}
-                    onChange={(e) => setEditPosWajibNdalem(e.target.value === 'ya')}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl"
-                  >
-                    <option value="tidak">Tidak</option>
-                    <option value="ya">Ya</option>
-                  </select>
+                    onChange={(val) => setEditPosWajibNdalem(val === 'ya')}
+                    options={[
+                      { value: 'tidak', label: 'Tidak' },
+                      { value: 'ya', label: 'Ya' },
+                    ]}
+                  />
                 </div>
                 <div>
-                  <label htmlFor="edit_pos_sinkron" className="font-bold text-slate-700 block mb-1">
-                    Sinkron Akademik
-                  </label>
-                  <select
-                    id="edit_pos_sinkron"
+                  <CustomDropdown
+                    size="sm"
+                    align="right"
+                    label="Sinkron Akademik"
                     value={editPosSinkron}
-                    onChange={(e) => setEditPosSinkron(e.target.value as KodeSinkronAkademik)}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl"
-                  >
-                    {SINKRON_AKADEMIK_OPTIONS.map((opt) => (
-                      <option key={opt.value || 'empty'} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(val) => setEditPosSinkron(val as KodeSinkronAkademik)}
+                    options={SINKRON_AKADEMIK_OPTIONS.map((opt) => ({
+                      value: opt.value,
+                      label: opt.label,
+                    }))}
+                  />
                 </div>
               </div>
 

@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Calendar, Check, ChevronDown, Layers, Search, Users, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { CustomDatePicker, CustomDropdown } from '@/components/ui';
 import {
   type KategoriKegiatan,
   type KegiatanAgendaItem,
@@ -304,21 +305,18 @@ export default function KegiatanAgendaModal({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Format Pengisi Acara
-              </label>
-              <select
+              <CustomDropdown
+                label="Format Pengisi Acara"
                 value={selectedFormatId}
-                onChange={(e) => handleFormatChange(e.target.value)}
-                className="w-full min-h-[40px] px-3 py-2 text-xs sm:text-sm border border-slate-200 rounded-xl bg-white focus:outline-none siap-ring-focus"
-              >
-                {formats.map((fmt) => (
-                  <option key={fmt.id} value={fmt.id}>
-                    {fmt.nama_format} ({fmt.slots.length} slot)
-                  </option>
-                ))}
-                <option value="">Kosong / Tanpa Template Awal</option>
-              </select>
+                onChange={handleFormatChange}
+                options={[
+                  ...formats.map((fmt) => ({
+                    value: fmt.id,
+                    label: `${fmt.nama_format} (${fmt.slots.length} slot)`,
+                  })),
+                  { value: '', label: 'Kosong / Tanpa Template Awal' },
+                ]}
+              />
             </div>
 
             <div>
@@ -407,14 +405,10 @@ export default function KegiatanAgendaModal({
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Tanggal Pelaksanaan
-              </label>
-              <input
-                type="date"
+              <CustomDatePicker
+                label="Tanggal Pelaksanaan"
                 value={tanggal}
-                onChange={(e) => setTanggal(e.target.value)}
-                className="w-full min-h-[40px] px-3 py-2 text-xs sm:text-sm font-mono tabular-nums border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                onChange={setTanggal}
               />
             </div>
 
@@ -426,7 +420,7 @@ export default function KegiatanAgendaModal({
                 type="time"
                 value={jamMulai}
                 onChange={(e) => setJamMulai(e.target.value)}
-                className="w-full min-h-[40px] px-3 py-2 text-xs sm:text-sm font-mono tabular-nums border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="w-full min-h-[40px] px-3 py-2 text-xs sm:text-sm tabular-nums border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
             </div>
 
@@ -552,19 +546,17 @@ export default function KegiatanAgendaModal({
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Status Kegiatan
-              </label>
-              <select
+              <CustomDropdown
+                label="Status Kegiatan"
                 value={status}
-                onChange={(e) => setStatus(e.target.value as StatusKegiatan)}
-                className="w-full min-h-[40px] px-3 py-2 text-xs sm:text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
-              >
-                <option value="terjadwal">Terjadwal</option>
-                <option value="berlangsung">Sedang Berlangsung</option>
-                <option value="selesai">Selesai</option>
-                <option value="ditunda">Ditunda</option>
-              </select>
+                onChange={(val) => setStatus(val as StatusKegiatan)}
+                options={[
+                  { value: 'terjadwal', label: 'Terjadwal' },
+                  { value: 'berlangsung', label: 'Sedang Berlangsung' },
+                  { value: 'selesai', label: 'Selesai' },
+                  { value: 'ditunda', label: 'Ditunda' },
+                ]}
+              />
             </div>
 
             <div className="sm:col-span-2">

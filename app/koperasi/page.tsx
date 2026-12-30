@@ -30,6 +30,7 @@ import {
   type MetodeSetoranPondok,
   type SumberDanaKulaan,
 } from '@/lib/koperasi';
+import { CustomDatePicker, ToastNotification } from '@/components/ui';
 
 export default function KoperasiPage() {
   const { canEditModule, pengurus } = useAuth();
@@ -365,37 +366,38 @@ export default function KoperasiPage() {
     <div className="max-w-7xl mx-auto space-y-6">
       <TransparencyBanner moduleLabel="Koperasi Pondok" isReadOnly={isReadOnly} />
 
-      {toast && (
-        <div
-          className={`fixed bottom-20 md:bottom-6 right-4 z-50 rounded-xl px-4 py-3 text-sm font-semibold shadow-lg border ${
-            toast.type === 'success'
-              ? 'siap-btn-sidebar border'
-              : 'bg-rose-800 text-white border-rose-700'
-          }`}
-        >
-          {toast.text}
-        </div>
-      )}
+      <ToastNotification
+        open={Boolean(toast)}
+        message={toast?.text ?? ''}
+        variant={toast?.type === 'error' ? 'error' : 'success'}
+        onClose={() => setToast(null)}
+      />
 
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 flex items-center gap-2.5">
-            <Store className="w-6 h-6 siap-text-accent" />
-            Koperasi Pondok Pesantren
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Modal receh laci tetap, pencatatan kulaan stok, tutup kas malam otomatis 1x/hari, dan setoran terhubung ke Kas Pondok.
-          </p>
+      <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+            <Store className="w-5 h-5" />
+          </div>
+          <div className="min-w-0">
+            <h1 className="text-lg sm:text-xl font-bold text-slate-900 truncate">
+              Koperasi Pondok
+            </h1>
+            <p className="text-xs text-slate-500 mt-0.5 truncate">
+              Modal receh, kulaan stok, tutup kas malam &amp; setoran pondok
+            </p>
+          </div>
         </div>
 
         <button
           type="button"
           onClick={() => void fetchAll()}
-          className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-700 min-h-[42px]"
+          disabled={loading}
+          title="Muat Ulang"
+          aria-label="Muat Ulang"
+          className="w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 flex items-center justify-center shrink-0 transition-colors disabled:opacity-50"
         >
           <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-          Muat Ulang
         </button>
       </div>
 
@@ -406,7 +408,7 @@ export default function KoperasiPage() {
             <span className="text-xs font-medium text-white/85">Saldo Kas Utama Koperasi</span>
             <Landmark className="w-5 h-5 text-white/80" />
           </div>
-          <p className="text-2xl font-bold font-mono tabular-nums">
+          <p className="text-2xl font-bold tabular-nums">
             {formatRupiahKoperasi(computedSaldoKas)}
           </p>
           <p className="text-xs text-white/80">
@@ -426,7 +428,7 @@ export default function KoperasiPage() {
               disabled={isReadOnly}
               value={modalRecehInput}
               onChange={(e) => setModalRecehInput(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono font-bold tabular-nums text-slate-900 disabled:bg-slate-50"
+              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold tabular-nums text-slate-900 disabled:bg-slate-50"
             />
             {canEdit && (
               <button
@@ -452,7 +454,7 @@ export default function KoperasiPage() {
             </span>
             <ShoppingBag className="w-5 h-5 text-sky-700" />
           </div>
-          <p className="text-2xl font-bold font-mono tabular-nums text-slate-900">
+          <p className="text-2xl font-bold tabular-nums text-slate-900">
             {formatRupiahKoperasi(kulaanLaciOnTutupDate)}
           </p>
           <p className="text-xs text-slate-500">
@@ -472,14 +474,11 @@ export default function KoperasiPage() {
 
           <form onSubmit={handleAddKulaan} className="space-y-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Tanggal</label>
-              <input
-                type="date"
-                required
+              <CustomDatePicker
+                label="Tanggal"
                 disabled={isReadOnly}
                 value={kulaanTanggal}
-                onChange={(e) => setKulaanTanggal(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm min-h-[42px]"
+                onChange={setKulaanTanggal}
               />
             </div>
             <div>
@@ -520,7 +519,7 @@ export default function KoperasiPage() {
                 value={kulaanNominal}
                 onChange={(e) => setKulaanNominal(e.target.value)}
                 placeholder="150000"
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono tabular-nums min-h-[42px]"
+                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm tabular-nums min-h-[42px]"
               />
             </div>
             <div>
@@ -585,14 +584,11 @@ export default function KoperasiPage() {
 
           <form onSubmit={handleTutupKasMalam} className="space-y-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Tanggal Tutup Kas</label>
-              <input
-                type="date"
-                required
+              <CustomDatePicker
+                label="Tanggal Tutup Kas"
                 disabled={isReadOnly}
                 value={tutupTanggal}
-                onChange={(e) => setTutupTanggal(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm min-h-[42px]"
+                onChange={setTutupTanggal}
               />
             </div>
 
@@ -615,7 +611,7 @@ export default function KoperasiPage() {
                 value={tutupTunaiBersih}
                 onChange={(e) => setTutupTunaiBersih(e.target.value)}
                 placeholder="Contoh: 450000"
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono tabular-nums min-h-[42px]"
+                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm tabular-nums min-h-[42px]"
               />
             </div>
 
@@ -630,7 +626,7 @@ export default function KoperasiPage() {
                 value={tutupNonTunai}
                 onChange={(e) => setTutupNonTunai(e.target.value)}
                 placeholder="0"
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono tabular-nums min-h-[42px]"
+                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm tabular-nums min-h-[42px]"
               />
             </div>
 
@@ -649,19 +645,19 @@ export default function KoperasiPage() {
             <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-1.5 text-xs">
               <div className="flex justify-between text-slate-600">
                 <span>Kulaan Uang Laci Hari Ini</span>
-                <span className="font-mono font-semibold tabular-nums">
+                <span className="font-semibold tabular-nums">
                   {formatRupiahKoperasi(kulaanLaciOnTutupDate)}
                 </span>
               </div>
               <div className="flex justify-between text-slate-900 font-bold border-t border-slate-200 pt-1.5">
                 <span>Omzet Hari Ini (Otomatis)</span>
-                <span className="font-mono tabular-nums siap-text-accent">
+                <span className="tabular-nums siap-text-accent">
                   {formatRupiahKoperasi(tutupKasPreview.omzetHariIni)}
                 </span>
               </div>
               <div className="flex justify-between text-slate-900 font-bold">
                 <span>Surplus Masuk Kas Koperasi</span>
-                <span className="font-mono tabular-nums siap-text-accent">
+                <span className="tabular-nums siap-text-accent">
                   +{formatRupiahKoperasi(tutupKasPreview.surplusMasukKas)}
                 </span>
               </div>
@@ -692,14 +688,11 @@ export default function KoperasiPage() {
 
           <form onSubmit={handleSetorKeKasPondok} className="space-y-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Tanggal Setor</label>
-              <input
-                type="date"
-                required
+              <CustomDatePicker
+                label="Tanggal Setor"
                 disabled={isReadOnly}
                 value={setoranTanggal}
-                onChange={(e) => setSetoranTanggal(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm min-h-[42px]"
+                onChange={setSetoranTanggal}
               />
             </div>
 
@@ -714,7 +707,7 @@ export default function KoperasiPage() {
                 disabled={isReadOnly}
                 value={setoranNominal}
                 onChange={(e) => setSetoranNominal(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono font-bold tabular-nums min-h-[42px]"
+                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold tabular-nums min-h-[42px]"
               />
               <div className="flex flex-wrap gap-1.5 mt-2">
                 {[1500000, 2000000, 2500000, 3000000].map((preset) => (
@@ -723,7 +716,7 @@ export default function KoperasiPage() {
                     type="button"
                     disabled={isReadOnly}
                     onClick={() => setSetoranNominal(String(preset))}
-                    className="rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 px-2.5 py-1 text-xs font-mono font-semibold text-slate-700 disabled:opacity-50"
+                    className="rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 px-2.5 py-1 text-xs tabular-nums font-semibold text-slate-700 disabled:opacity-50"
                   >
                     {formatRupiahKoperasi(preset)}
                   </button>

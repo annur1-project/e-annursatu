@@ -29,6 +29,7 @@ import {
   Thermometer,
   Calendar,
 } from 'lucide-react';
+import { CustomDatePicker, CustomDropdown } from '@/components/ui';
 
 type StatusSakitDb = 'rawat_uks' | 'dirujuk' | 'sembuh';
 type LokasiPerawatan = 'Kamar' | 'Poskestren' | 'Klinik / Puskesmas' | 'Rumah Sakit';
@@ -1691,33 +1692,49 @@ export default function KesehatanPage() {
       )}
 
       {/* HEADER UTAMA */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs print:hidden">
-        <div>
-          <h1 className="text-lg sm:text-xl font-bold text-slate-900 flex items-center gap-2">
-            <HeartPulse className="w-5 h-5 text-emerald-700 shrink-0" />
-            Poskestren &amp; Kesehatan Santri
-          </h1>
-          <p className="text-xs text-slate-500 mt-1">
-            Pemantauan santri sakit, layanan Poskestren, stok obat, penyuluhan, laporan WA wali &amp;
-            pintasan izin pulang sakit.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 shrink-0">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs print:hidden">
+        <div className="flex items-start justify-between gap-3 min-w-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+              <HeartPulse className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-lg sm:text-xl font-bold text-slate-900 truncate">
+                Poskestren &amp; Kesehatan
+              </h1>
+              <p className="text-xs text-slate-500 mt-0.5 truncate">
+                Pantauan santri sakit, stok obat &amp; penyuluhan
+              </p>
+            </div>
+          </div>
           <button
             type="button"
             onClick={handleReload}
             disabled={loading}
-            className="px-3.5 py-2.5 sm:py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+            title="Muat Ulang"
+            aria-label="Muat Ulang"
+            className="lg:hidden w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 flex items-center justify-center shrink-0 transition-colors disabled:opacity-50"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Muat Ulang
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+          </button>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={handleReload}
+            disabled={loading}
+            title="Muat Ulang"
+            aria-label="Muat Ulang"
+            className="hidden lg:flex w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 items-center justify-center shrink-0 transition-colors disabled:opacity-50"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
 
           <button
             type="button"
             onClick={handleExportExcel}
-            className="px-3.5 py-2.5 sm:py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+            className="flex-1 lg:flex-none px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
           >
             <FileSpreadsheet className="w-3.5 h-3.5" />
             Ekspor Excel
@@ -1727,10 +1744,10 @@ export default function KesehatanPage() {
             <button
               type="button"
               onClick={openCreateSakitModal}
-              className="col-span-2 sm:col-span-1 px-4 py-2.5 sm:py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold rounded-xl shadow-xs flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+              className="flex-1 lg:flex-none px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-xs flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
             >
               <Plus className="w-4 h-4" />
-              Catat Santri Sakit
+              Catat Sakit
             </button>
           )}
         </div>
@@ -1946,18 +1963,19 @@ export default function KesehatanPage() {
               />
             </div>
 
-            <select
-              value={filterKamar}
-              onChange={(e) => setFilterKamar(e.target.value)}
-              className="md:col-span-4 lg:col-span-2 min-h-[40px] px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700"
-            >
-              <option value="SEMUA">Semua Kamar</option>
-              {kamarOptions.map((k) => (
-                <option key={k} value={k}>
-                  Kamar {k}
-                </option>
-              ))}
-            </select>
+            <div className="md:col-span-4 lg:col-span-2">
+              <CustomDropdown
+                size="sm"
+                align="right"
+                searchable={kamarOptions.length > 8}
+                value={filterKamar}
+                onChange={setFilterKamar}
+                options={[
+                  { value: 'SEMUA', label: 'Semua Kamar' },
+                  ...kamarOptions.map((k) => ({ value: k, label: `Kamar ${k}` })),
+                ]}
+              />
+            </div>
 
             <div className="md:col-span-12 lg:col-span-5 flex items-center lg:justify-end gap-1.5 overflow-x-auto pb-0.5 lg:pb-0">
               {(
@@ -2874,19 +2892,22 @@ export default function KesehatanPage() {
                 Periode Tanggal Sakit:
               </span>
               <div className="grid grid-cols-[1fr_auto_1fr] sm:flex items-center gap-2 w-full sm:w-auto min-w-0">
-                <input
-                  type="date"
-                  value={rekapStartDate}
-                  onChange={(e) => setRekapStartDate(e.target.value)}
-                  className="w-full min-w-0 sm:w-auto px-2.5 sm:px-3 py-2 sm:py-1.5 bg-slate-50 border border-slate-200 rounded-xl font-semibold text-slate-800"
-                />
+                <div className="min-w-[140px]">
+                  <CustomDatePicker
+                    size="sm"
+                    value={rekapStartDate}
+                    onChange={setRekapStartDate}
+                  />
+                </div>
                 <span className="text-slate-400 text-center">s/d</span>
-                <input
-                  type="date"
-                  value={rekapEndDate}
-                  onChange={(e) => setRekapEndDate(e.target.value)}
-                  className="w-full min-w-0 sm:w-auto px-2.5 sm:px-3 py-2 sm:py-1.5 bg-slate-50 border border-slate-200 rounded-xl font-semibold text-slate-800"
-                />
+                <div className="min-w-[140px]">
+                  <CustomDatePicker
+                    size="sm"
+                    align="right"
+                    value={rekapEndDate}
+                    onChange={setRekapEndDate}
+                  />
+                </div>
               </div>
             </div>
 
@@ -3184,28 +3205,27 @@ export default function KesehatanPage() {
                 {/* TANGGAL, LOKASI & PETUGAS */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">Tanggal Sakit</label>
-                    <input
-                      type="date"
-                      required
+                    <CustomDatePicker
+                      size="sm"
+                      label="Tanggal Sakit"
                       value={formTglSakit}
-                      onChange={(e) => setFormTglSakit(e.target.value)}
-                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-semibold"
+                      onChange={setFormTglSakit}
                     />
                   </div>
 
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">Lokasi Rawat</label>
-                    <select
+                    <CustomDropdown
+                      size="sm"
+                      label="Lokasi Rawat"
                       value={formLokasi}
-                      onChange={(e) => setFormLokasi(e.target.value as LokasiPerawatan)}
-                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-semibold text-slate-800"
-                    >
-                      <option value="Poskestren">Poskestren (UKS)</option>
-                      <option value="Kamar">Istirahat di Kamar</option>
-                      <option value="Klinik / Puskesmas">Klinik / Puskesmas</option>
-                      <option value="Rumah Sakit">Rumah Sakit</option>
-                    </select>
+                      onChange={(val) => setFormLokasi(val as LokasiPerawatan)}
+                      options={[
+                        { value: 'Poskestren', label: 'Poskestren (UKS)' },
+                        { value: 'Kamar', label: 'Istirahat di Kamar' },
+                        { value: 'Klinik / Puskesmas', label: 'Klinik / Puskesmas' },
+                        { value: 'Rumah Sakit', label: 'Rumah Sakit' },
+                      ]}
+                    />
                   </div>
 
                   <div className="relative">
@@ -3353,18 +3373,21 @@ export default function KesehatanPage() {
                   <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
                     <div className="sm:col-span-5">
                       {obatList.length > 0 ? (
-                        <select
+                        <CustomDropdown
+                          size="sm"
+                          searchable={obatList.length > 8}
+                          placeholder="Pilih dari Stok Poskestren"
                           value={selectedObatIdToAdd}
-                          onChange={(e) => setSelectedObatIdToAdd(e.target.value)}
-                          className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-medium"
-                        >
-                          <option value="">-- Pilih dari Stok Poskestren --</option>
-                          {obatList.map((o) => (
-                            <option key={o.id} value={o.id} disabled={o.stok <= 0}>
-                              {o.nama_obat} (Sisa {o.stok} {o.satuan})
-                            </option>
-                          ))}
-                        </select>
+                          onChange={setSelectedObatIdToAdd}
+                          options={[
+                            { value: '', label: 'Pilih dari Stok Poskestren' },
+                            ...obatList.map((o) => ({
+                              value: o.id,
+                              label: `${o.nama_obat} (Sisa ${o.stok} ${o.satuan})`,
+                              disabled: o.stok <= 0,
+                            })),
+                          ]}
+                        />
                       ) : (
                         <input
                           type="text"
@@ -3532,13 +3555,12 @@ export default function KesehatanPage() {
                 )}
 
                 {formStatus === 'sembuh' && (
-                  <div>
-                    <label className="font-bold text-slate-700 block mb-1">Tanggal Sembuh</label>
-                    <input
-                      type="date"
+                  <div className="sm:w-56">
+                    <CustomDatePicker
+                      size="sm"
+                      label="Tanggal Sembuh"
                       value={formTglSembuh}
-                      onChange={(e) => setFormTglSembuh(e.target.value)}
-                      className="w-full sm:w-56 px-3 py-2 bg-white border border-slate-300 rounded-xl font-semibold"
+                      onChange={setFormTglSembuh}
                     />
                   </div>
                 )}
@@ -3606,17 +3628,18 @@ export default function KesehatanPage() {
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">Kategori</label>
-                    <select
+                    <CustomDropdown
+                      size="sm"
+                      label="Kategori"
                       value={obatKategori}
-                      onChange={(e) => setObatKategori(e.target.value as KategoriObat)}
-                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-semibold"
-                    >
-                      <option value="Obat Bebas">Obat Bebas</option>
-                      <option value="P3K & Luka">P3K &amp; Luka</option>
-                      <option value="Kulit & Salep">Kulit &amp; Salep</option>
-                      <option value="Vitamin & Suplemen">Vitamin &amp; Suplemen</option>
-                    </select>
+                      onChange={(val) => setObatKategori(val as KategoriObat)}
+                      options={[
+                        { value: 'Obat Bebas', label: 'Obat Bebas' },
+                        { value: 'P3K & Luka', label: 'P3K & Luka' },
+                        { value: 'Kulit & Salep', label: 'Kulit & Salep' },
+                        { value: 'Vitamin & Suplemen', label: 'Vitamin & Suplemen' },
+                      ]}
+                    />
                   </div>
                   <div>
                     <label className="font-bold text-slate-700 block mb-1">Satuan</label>
@@ -3637,7 +3660,7 @@ export default function KesehatanPage() {
                       min={0}
                       value={obatStok}
                       onChange={(e) => setObatStok(e.target.value)}
-                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-mono"
+                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl tabular-nums"
                     />
                   </div>
                   <div>
@@ -3647,7 +3670,7 @@ export default function KesehatanPage() {
                       min={0}
                       value={obatMin}
                       onChange={(e) => setObatMin(e.target.value)}
-                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-mono"
+                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl tabular-nums"
                     />
                   </div>
                   <div>
@@ -3657,18 +3680,18 @@ export default function KesehatanPage() {
                       min={0}
                       value={obatHarga}
                       onChange={(e) => setObatHarga(e.target.value)}
-                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-mono"
+                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl tabular-nums"
                     />
                   </div>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">Tanggal Kedaluwarsa</label>
-                    <input
-                      type="date"
+                    <CustomDatePicker
+                      size="sm"
+                      label="Tanggal Kedaluwarsa"
                       value={obatKadaluarsa}
-                      onChange={(e) => setObatKadaluarsa(e.target.value)}
-                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl"
+                      onChange={setObatKadaluarsa}
+                      clearable
                     />
                   </div>
                   <div>
@@ -3724,25 +3747,25 @@ export default function KesehatanPage() {
               <div className="flex-1 overflow-y-auto px-6 py-4 space-y-3">
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">Tanggal Kegiatan</label>
-                    <input
-                      type="date"
-                      required
+                    <CustomDatePicker
+                      size="sm"
+                      label="Tanggal Kegiatan"
                       value={pyTanggal}
-                      onChange={(e) => setPyTanggal(e.target.value)}
-                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-semibold"
+                      onChange={setPyTanggal}
                     />
                   </div>
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">Status</label>
-                    <select
+                    <CustomDropdown
+                      size="sm"
+                      align="right"
+                      label="Status"
                       value={pyStatus}
-                      onChange={(e) => setPyStatus(e.target.value as StatusPenyuluhan)}
-                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-semibold"
-                    >
-                      <option value="terjadwal">Terjadwal</option>
-                      <option value="terlaksana">Terlaksana</option>
-                    </select>
+                      onChange={(val) => setPyStatus(val as StatusPenyuluhan)}
+                      options={[
+                        { value: 'terjadwal', label: 'Terjadwal' },
+                        { value: 'terlaksana', label: 'Terlaksana' },
+                      ]}
+                    />
                   </div>
                 </div>
                 <div>

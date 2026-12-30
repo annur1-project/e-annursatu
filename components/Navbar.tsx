@@ -113,6 +113,9 @@ export default function Navbar({ children }: { children: React.ReactNode }) {
   const { isModuleEnabled } = useUnitConfig();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sheetDragY, setSheetDragY] = useState(0);
+  const [isDraggingSheet, setIsDraggingSheet] = useState(false);
+  const sheetDragStartYRef = React.useRef<number | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [tema, setTema] = useState<TemaAplikasiConfig>(DEFAULT_TEMA_APLIKASI);
@@ -144,10 +147,38 @@ export default function Navbar({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (typeof document === 'undefined') return;
     document.body.style.overflow = mobileMenuOpen ? 'hidden' : '';
+    if (!mobileMenuOpen) {
+      setSheetDragY(0);
+      setIsDraggingSheet(false);
+      sheetDragStartYRef.current = null;
+    }
     return () => {
       document.body.style.overflow = '';
     };
   }, [mobileMenuOpen]);
+
+  const handleSheetPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    sheetDragStartYRef.current = e.clientY;
+    setIsDraggingSheet(true);
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  };
+
+  const handleSheetPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (sheetDragStartYRef.current === null) return;
+    const delta = e.clientY - sheetDragStartYRef.current;
+    setSheetDragY(delta > 0 ? delta : 0);
+  };
+
+  const handleSheetPointerUp = () => {
+    if (sheetDragStartYRef.current === null) return;
+    const shouldClose = sheetDragY > 85;
+    sheetDragStartYRef.current = null;
+    setIsDraggingSheet(false);
+    if (shouldClose) {
+      setMobileMenuOpen(false);
+    }
+    setSheetDragY(0);
+  };
 
   useEffect(() => {
     if (!mobileMenuOpen) return;
@@ -538,24 +569,37 @@ export default function Navbar({ children }: { children: React.ReactNode }) {
                 aria-modal="true"
                 aria-label="Semua Menu SIAP Kesantrian"
                 onClick={(e) => e.stopPropagation()}
+                style={{
+                  transform: `translateY(${sheetDragY}px)`,
+                  transition: isDraggingSheet ? 'none' : 'transform 200ms cubic-bezier(0.16, 1, 0.3, 1)',
+                }}
                 className="w-full max-h-[82vh] bg-white dark:bg-slate-900 rounded-t-3xl border-t border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden pb-[env(safe-area-inset-bottom)]"
               >
-                {/* Drag Handle */}
-                <div className="pt-2.5 pb-1 flex justify-center shrink-0">
-                  <div className="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700" />
-                </div>
+                {/* Area Drag Handle + Header yang bisa digeser ke bawah */}
+                <div
+                  onPointerDown={handleSheetPointerDown}
+                  onPointerMove={handleSheetPointerMove}
+                  onPointerUp={handleSheetPointerUp}
+                  onPointerCancel={handleSheetPointerUp}
+                  className="touch-none select-none cursor-grab active:cursor-grabbing shrink-0"
+                >
+                  <div className="pt-3 pb-1.5 flex justify-center">
+                    <div className="w-11 h-1.5 rounded-full bg-slate-300 dark:bg-slate-700" />
+                  </div>
 
-                <div className="px-5 py-2.5 flex items-center justify-between border-b border-slate-100 dark:border-slate-800 shrink-0">
-                  <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                    Menu Lainnya
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-800 px-2 py-1"
-                  >
-                    Tutup
-                  </button>
+                  <div className="px-5 py-2 flex items-center justify-between border-b border-slate-100 dark:border-slate-800">
+                    <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                      Menu Lainnya
+                    </p>
+                    <button
+                      type="button"
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-800 px-2 py-1 cursor-pointer"
+                    >
+                      Tutup
+                    </button>
+                  </div>
                 </div>
 
                 {/* Grid 3 Kolom Ikon Bulat Pastel */}

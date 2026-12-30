@@ -13,6 +13,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { CustomDropdown } from '@/components/ui';
 import { useAuth, TransparencyBanner } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
 import {
@@ -429,23 +430,26 @@ export default function KalenderPage() {
               </div>
             </div>
 
-            <div className="bg-white/10 border border-white/15 rounded-xl px-3 py-2 flex items-center gap-2 w-full sm:w-auto">
+            <div className="bg-white/10 border border-white/15 rounded-xl px-3 py-1.5 flex items-center gap-2 w-full sm:w-auto">
               <span className="text-[11px] font-medium text-white/90 whitespace-nowrap shrink-0">
                 Koreksi Hijriyah:
               </span>
-              <select
-                aria-label="Koreksi Tanggal Hijriyah"
-                disabled={!canEdit}
-                value={koreksiHijriyah}
-                onChange={(e) => handleUpdateKoreksi(Number(e.target.value))}
-                className="w-full flex-1 bg-black/30 border border-white/25 text-white text-xs font-bold rounded-lg px-2.5 py-1.5 outline-none disabled:opacity-75 disabled:cursor-not-allowed"
-              >
-                <option value={-2} className="bg-slate-900 text-white">-2 hari</option>
-                <option value={-1} className="bg-slate-900 text-white">-1 hari</option>
-                <option value={0} className="bg-slate-900 text-white">0 (Standar)</option>
-                <option value={1} className="bg-slate-900 text-white">+1 hari</option>
-                <option value={2} className="bg-slate-900 text-white">+2 hari</option>
-              </select>
+              <div className="min-w-[125px] flex-1">
+                <CustomDropdown
+                  size="sm"
+                  align="right"
+                  disabled={!canEdit}
+                  value={String(koreksiHijriyah)}
+                  onChange={(val) => handleUpdateKoreksi(Number(val))}
+                  options={[
+                    { value: '-2', label: '-2 hari' },
+                    { value: '-1', label: '-1 hari' },
+                    { value: '0', label: '0 (Standar)' },
+                    { value: '1', label: '+1 hari' },
+                    { value: '2', label: '+2 hari' },
+                  ]}
+                />
+              </div>
             </div>
           </div>
         </div>
@@ -929,18 +933,19 @@ export default function KalenderPage() {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Kategori</label>
-                  <select
+                  <CustomDropdown
+                    size="sm"
+                    label="Kategori"
                     value={formKategori}
-                    onChange={(e) => setFormKategori(e.target.value as KategoriAgendaKalender)}
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white outline-none siap-ring-focus"
-                  >
-                    <option value="pondok">Agenda Pondok</option>
-                    <option value="rapat">Rapat Pengurus</option>
-                    <option value="akademik">Madin / Akademik</option>
-                    <option value="libur">Libur / Perpulangan</option>
-                    <option value="lainnya">Lainnya</option>
-                  </select>
+                    onChange={(val) => setFormKategori(val as KategoriAgendaKalender)}
+                    options={[
+                      { value: 'pondok', label: 'Agenda Pondok' },
+                      { value: 'rapat', label: 'Rapat Pengurus' },
+                      { value: 'akademik', label: 'Madin / Akademik' },
+                      { value: 'libur', label: 'Libur / Perpulangan' },
+                      { value: 'lainnya', label: 'Lainnya' },
+                    ]}
+                  />
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">Waktu</label>

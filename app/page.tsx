@@ -760,25 +760,27 @@ export default function DashboardPage() {
         {/* Strip tipis jadwal sholat berikutnya + hitung mundur (font-sans tabular-nums) */}
         <Link
           href="/kalender"
-          className="mt-4 pt-3.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 group"
+          className="mt-4 pt-3.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2.5 group"
         >
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="w-8 h-8 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 flex items-center justify-center shrink-0">
               <Clock className="w-4 h-4" />
             </span>
-            <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-200 truncate tabular-nums">
-              <span className="text-slate-500 dark:text-slate-400">Sholat berikutnya: </span>
-              <span className="font-semibold text-slate-900 dark:text-slate-100">
-                {calendarInfo.nextName}
-              </span>
-              <span className="mx-1.5 text-slate-300 dark:text-slate-600">·</span>
-              <span className="font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
-                {calendarInfo.nextTime} WIB
-              </span>
-            </p>
+            <div className="min-w-0">
+              <p className="text-[11px] leading-tight text-slate-500 dark:text-slate-400">
+                Sholat berikutnya
+              </p>
+              <p className="text-xs sm:text-sm text-slate-900 dark:text-slate-100 leading-snug tabular-nums whitespace-nowrap">
+                <span className="font-semibold">{calendarInfo.nextName}</span>
+                <span className="mx-1.5 text-slate-300 dark:text-slate-600">·</span>
+                <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                  {calendarInfo.nextTime} WIB
+                </span>
+              </p>
+            </div>
           </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            <span className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 tabular-nums">
+          <div className="flex items-center gap-1 shrink-0">
+            <span className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 tabular-nums whitespace-nowrap">
               {calendarInfo.countdown}
             </span>
             <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-emerald-600 transition-colors" />
@@ -894,27 +896,21 @@ export default function DashboardPage() {
           rel="noopener noreferrer"
           className="group rounded-2xl bg-white dark:bg-slate-900 border border-[#E2E8F0] dark:border-slate-800 hover:border-emerald-300 dark:hover:border-emerald-500/40 p-4 sm:p-5 transition-colors flex flex-col justify-between min-h-[126px]"
         >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400 truncate">
+          <div className="flex items-start justify-between gap-2">
+            <span className="text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400 leading-tight">
               Progres Syahriyah
             </span>
-            <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 shrink-0">
-              Detail
-              <ArrowUpRight className="w-3.5 h-3.5" />
+            <span className="w-7 h-7 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 flex items-center justify-center shrink-0">
+              <Wallet className="w-3.5 h-3.5" />
             </span>
           </div>
-          <div className="mt-3">
+          <div className="mt-2.5">
             {loading ? (
               <div className="h-8 w-20 rounded-lg bg-slate-100 dark:bg-slate-800 animate-pulse" />
             ) : (
-              <div className="flex items-baseline justify-between gap-2">
-                <p className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-slate-100 tabular-nums tracking-tight">
-                  {syahriyahStats.persen}%
-                </p>
-                <span className="w-7 h-7 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 hidden sm:flex items-center justify-center shrink-0">
-                  <Wallet className="w-3.5 h-3.5" />
-                </span>
-              </div>
+              <p className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-slate-100 tabular-nums tracking-tight">
+                {syahriyahStats.persen}%
+              </p>
             )}
             <div className="mt-2 h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
               <div
@@ -922,9 +918,15 @@ export default function DashboardPage() {
                 style={{ width: `${Math.min(100, Math.max(0, syahriyahStats.persen))}%` }}
               />
             </div>
-            <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400 tabular-nums truncate">
-              Lunas {bulanLabel}
-            </p>
+            <div className="mt-1.5 flex items-center justify-between gap-2">
+              <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums truncate">
+                {bulanLabel}
+              </p>
+              <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 shrink-0 whitespace-nowrap">
+                Detail
+                <ArrowUpRight className="w-3 h-3" />
+              </span>
+            </div>
           </div>
         </a>
 

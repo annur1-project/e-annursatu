@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import LaporanDocument from '@/components/LaporanDocument';
+import { CustomDatePicker } from '@/components/ui';
 import { TransparencyBanner, useAuth } from '@/lib/auth';
 import { getTahunAjaranForDate } from '@/lib/pengaturan';
 import { supabase } from '@/lib/supabase';
@@ -7923,16 +7924,17 @@ export default function PusatLaporanPage() {
                   <ChevronLeft className="w-4 h-4" />
                 </button>
                 <div className="flex items-center gap-2">
-                  <label htmlFor="laporan-anchor-date" className="text-xs text-slate-600">
+                  <span className="text-xs text-slate-600 shrink-0">
                     Tgl Rapat (Akhir Pekan):
-                  </label>
-                  <input
-                    id="laporan-anchor-date"
-                    type="date"
-                    value={anchorDate}
-                    onChange={(e) => setAnchorDate(e.target.value)}
-                    className="px-3 py-1.5 text-xs font-medium border border-slate-200 rounded-lg bg-white text-slate-900"
-                  />
+                  </span>
+                  <div className="w-[155px]">
+                    <CustomDatePicker
+                      value={anchorDate}
+                      onChange={setAnchorDate}
+                      size="sm"
+                      clearable={false}
+                    />
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -7979,26 +7981,29 @@ export default function PusatLaporanPage() {
 
             {mode === 'rentang' && (
               <div className="flex flex-wrap items-center gap-2">
-                <label htmlFor="laporan-range-start" className="text-xs text-slate-600">
+                <span className="text-xs text-slate-600 shrink-0">
                   Dari:
-                </label>
-                <input
-                  id="laporan-range-start"
-                  type="date"
-                  value={rangeStart}
-                  onChange={(e) => setRangeStart(e.target.value)}
-                  className="px-3 py-1.5 text-xs font-medium border border-slate-200 rounded-lg bg-white text-slate-900"
-                />
-                <label htmlFor="laporan-range-end" className="text-xs text-slate-600">
+                </span>
+                <div className="w-[155px]">
+                  <CustomDatePicker
+                    value={rangeStart}
+                    onChange={setRangeStart}
+                    size="sm"
+                    clearable={false}
+                  />
+                </div>
+                <span className="text-xs text-slate-600 shrink-0">
                   Sampai:
-                </label>
-                <input
-                  id="laporan-range-end"
-                  type="date"
-                  value={rangeEnd}
-                  onChange={(e) => setRangeEnd(e.target.value)}
-                  className="px-3 py-1.5 text-xs font-medium border border-slate-200 rounded-lg bg-white text-slate-900"
-                />
+                </span>
+                <div className="w-[155px]">
+                  <CustomDatePicker
+                    value={rangeEnd}
+                    onChange={setRangeEnd}
+                    size="sm"
+                    align="right"
+                    clearable={false}
+                  />
+                </div>
               </div>
             )}
 

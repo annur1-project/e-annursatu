@@ -10,6 +10,7 @@ import {
   Download,
   ExternalLink,
   Eye,
+  HelpCircle,
   MessageCircle,
   RefreshCw,
   Search,
@@ -21,6 +22,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
+import { CustomDatePicker, CustomDropdown, ToastNotification } from '@/components/ui';
 import { supabase } from '@/lib/supabase';
 import { useAuth, TransparencyBanner } from '@/lib/auth';
 import {
@@ -127,10 +129,10 @@ export default function PendaftaranInternalPage() {
   const [filterPaket, setFilterPaket] = useState<'semua' | 'reguler' | 'vip'>('semua');
 
   // Toast
+  const [showAlurInfo, setShowAlurInfo] = useState(false);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; msg: string } | null>(null);
   const showToast = useCallback((type: 'success' | 'error', msg: string) => {
     setToast({ type, msg });
-    setTimeout(() => setToast(null), 4000);
   }, []);
 
   // Detail & Workflow Modal (2 Tahap)
@@ -1208,84 +1210,97 @@ export default function PendaftaranInternalPage() {
   };
 
   return (
-    <div className="space-y-5 max-w-6xl mx-auto pb-24">
-      {toast && (
-        <div
-          className={`fixed top-5 right-5 z-50 px-4 py-3 rounded-xl shadow-lg text-xs font-bold flex items-center gap-2 border ${
-            toast.type === 'success'
-              ? 'siap-btn-sidebar border'
-              : 'bg-rose-600 text-white border-rose-700'
-          }`}
-        >
-          {toast.type === 'success' ? (
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
-          ) : (
-            <AlertCircle className="w-4 h-4 shrink-0" />
-          )}
-          <span>{toast.msg}</span>
-        </div>
-      )}
+    <div className="space-y-4 max-w-6xl mx-auto pb-24">
+      <ToastNotification
+        open={Boolean(toast)}
+        variant={toast?.type || 'success'}
+        message={toast?.msg || ''}
+        onClose={() => setToast(null)}
+      />
 
       {/* HEADER */}
-      <header className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider siap-text-accent">
-            <UserPlus className="w-3.5 h-3.5" />
-            Penerimaan Santri Baru (PSB) · TA {skema.tahun_ajaran_psb || dynamicPsbInfo.tahunAjaranPsb || '...'}
-          </span>
-          <h1 className="text-xl font-extrabold text-slate-900 mt-0.5">
-            Pendaftaran Santri Baru (PSB) &amp; Verifikasi DP
-          </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Alur 2 Tahap: (1) Verifikasi DP Online/Offline ke Dompet Pendaftaran &amp; unduh/kirim Nota Kuitansi DP, lalu (2) Resmikan Jadi Santri Aktif. Pelunasan/cicilan dilakukan melalui Kantor Bendahara Pondok.
-          </p>
+      <header className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-3">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <div className="w-10 h-10 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+              <UserPlus className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-base sm:text-lg font-bold text-slate-900 leading-snug">
+                Pendaftaran Santri Baru (PSB)
+              </h1>
+              <div className="flex items-center gap-1.5 text-[11px] sm:text-xs text-slate-500 mt-0.5 flex-wrap">
+                <span className="truncate tabular-nums">
+                  TA {skema.tahun_ajaran_psb || dynamicPsbInfo.tahunAjaranPsb || '...'} · Verifikasi DP &amp; Aktivasi Santri
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowAlurInfo((prev) => !prev)}
+                  title="Lihat alur 2 tahap"
+                  aria-label="Info alur pendaftaran"
+                  className="inline-flex items-center justify-center w-4 h-4 rounded-full text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 transition cursor-pointer shrink-0"
+                >
+                  <HelpCircle className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void loadAll()}
+            title="Muat ulang data PSB"
+            aria-label="Muat ulang data PSB"
+            className="w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-600 shrink-0 transition cursor-pointer"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+          </button>
         </div>
 
-        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full lg:w-auto">
+        {showAlurInfo && (
+          <div className="rounded-xl bg-emerald-50/70 border border-emerald-200 px-3 py-2 text-xs text-emerald-900">
+            Alur 2 Tahap: (1) Verifikasi DP Online/Offline ke Dompet Pendaftaran &amp; kirim kuitansi DP, lalu (2) Resmikan jadi Santri Aktif. Pelunasan/cicilan melalui Kantor Bendahara Pondok.
+          </div>
+        )}
+
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
           {canEdit && (
             <button
               type="button"
               onClick={openOfflineModal}
-              className="min-h-[38px] px-3.5 py-2 siap-btn-primary rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+              className="w-full sm:w-auto min-h-[40px] px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap transition shrink-0"
             >
-              <UserPlus className="w-3.5 h-3.5 shrink-0" />
+              <UserPlus className="w-4 h-4 shrink-0" />
               + Daftar Offline
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => copyPublicUrl('/daftar', 'Formulir /daftar')}
-            className="min-h-[38px] px-3 py-2 siap-soft-box hover:opacity-90 border rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-          >
-            <ClipboardCopy className="w-3.5 h-3.5 shrink-0" />
-            Salin Link /daftar
-          </button>
-          <a
-            href="/daftar"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="min-h-[38px] px-3 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
-          >
-            <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-            Buka /daftar
-          </a>
-          <button
-            type="button"
-            onClick={() => copyPublicUrl('/cek-daftar', 'Cek Status /cek-daftar')}
-            className="min-h-[38px] px-3 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-          >
-            <ClipboardCopy className="w-3.5 h-3.5 shrink-0" />
-            Link /cek-daftar
-          </button>
-          <button
-            type="button"
-            onClick={() => void loadAll()}
-            aria-label="Muat ulang data PSB"
-            className="min-h-[38px] px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${loading ? 'animate-spin' : ''}`} />
-            Muat Ulang
-          </button>
+          <div className="grid grid-cols-3 gap-2 w-full sm:w-auto sm:flex">
+            <button
+              type="button"
+              onClick={() => copyPublicUrl('/daftar', 'Formulir /daftar')}
+              className="min-h-[36px] px-2 sm:px-3 py-1.5 bg-emerald-50/80 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 rounded-xl text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap transition"
+            >
+              <ClipboardCopy className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Salin /daftar</span>
+            </button>
+            <a
+              href="/daftar"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="min-h-[36px] px-2 sm:px-3 py-1.5 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition"
+            >
+              <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Buka /daftar</span>
+            </a>
+            <button
+              type="button"
+              onClick={() => copyPublicUrl('/cek-daftar', 'Cek Status /cek-daftar')}
+              className="min-h-[36px] px-2 sm:px-3 py-1.5 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap transition"
+            >
+              <ClipboardCopy className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Cek Daftar</span>
+            </button>
+          </div>
         </div>
       </header>
 
@@ -1318,76 +1333,100 @@ export default function PendaftaranInternalPage() {
         </div>
       )}
 
-      {/* 4 KPI RINGKAS */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="bg-white border border-slate-200 rounded-2xl p-4">
-          <p className="text-[11px] font-semibold text-slate-500">Total Antrean Online</p>
-          <p className="text-xl sm:text-2xl font-black text-slate-900 tabular-nums mt-1">
-            {counts.total}
-          </p>
+      {/* 4 KPI RINGKAS (2x2 di HP, senada Beranda) */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+        <div className="bg-white border border-slate-200 rounded-2xl p-3 sm:p-3.5 flex items-center gap-2.5">
+          <div className="w-9 h-9 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+            <UserPlus className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-[11px] font-medium text-slate-500 truncate">Total Antrean</p>
+            <p className="text-lg sm:text-xl font-bold text-slate-900 tabular-nums leading-tight">
+              {counts.total}
+            </p>
+          </div>
         </div>
-        <div className="bg-white border border-amber-200 rounded-2xl p-4">
-          <p className="text-[11px] font-semibold text-amber-800">Menunggu Verifikasi DP</p>
-          <p className="text-xl sm:text-2xl font-black text-amber-900 tabular-nums mt-1">
-            {counts.menunggu}
-          </p>
+        <div className="bg-white border border-slate-200 rounded-2xl p-3 sm:p-3.5 flex items-center gap-2.5">
+          <div className="w-9 h-9 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+            <Wallet className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-[11px] font-medium text-slate-500 truncate">Menunggu DP</p>
+            <p className="text-lg sm:text-xl font-bold text-amber-700 tabular-nums leading-tight">
+              {counts.menunggu}
+            </p>
+          </div>
         </div>
-        <div className="bg-white border border-sky-200 rounded-2xl p-4">
-          <p className="text-[11px] font-semibold text-sky-800">DP Verified / Siap Masuk</p>
-          <p className="text-xl sm:text-2xl font-black text-sky-900 tabular-nums mt-1">
-            {counts.terverifikasi}
-          </p>
+        <div className="bg-white border border-slate-200 rounded-2xl p-3 sm:p-3.5 flex items-center gap-2.5">
+          <div className="w-9 h-9 rounded-full bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
+            <UserCheck className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-[11px] font-medium text-slate-500 truncate">DP Verified</p>
+            <p className="text-lg sm:text-xl font-bold text-sky-700 tabular-nums leading-tight">
+              {counts.terverifikasi}
+            </p>
+          </div>
         </div>
-        <div className="siap-soft-box border rounded-2xl p-4">
-          <p className="text-[11px] font-semibold siap-text-accent flex items-center gap-1">
-            <Sparkles className="w-3.5 h-3.5" />
-            Kuota Promo Free Pangkal ({maxKuota})
-          </p>
-          <p className="text-xl sm:text-2xl font-black text-slate-900 tabular-nums mt-1">
-            {quotaUsed} / {maxKuota}
-          </p>
-          <p className="text-[11px] font-semibold text-slate-600 mt-0.5 tabular-nums">
-            {isPromoAktif ? `Tersisa ${sisaKuota} kuota promo` : 'Kuota promo penuh'}
-          </p>
+        <div className="bg-white border border-slate-200 rounded-2xl p-3 sm:p-3.5 flex items-center gap-2.5">
+          <div className="w-9 h-9 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+            <Sparkles className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-[11px] font-medium text-slate-500 truncate">Kuota Promo</p>
+            <p className="text-lg sm:text-xl font-bold text-emerald-700 tabular-nums leading-tight">
+              {quotaUsed}/{maxKuota}
+            </p>
+            <p className="text-[10px] text-slate-500 tabular-nums truncate">
+              {isPromoAktif ? `Sisa ${sisaKuota} kuota` : 'Kuota penuh'}
+            </p>
+          </div>
         </div>
       </div>
 
       {/* FILTER BAR */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-col md:flex-row gap-3 justify-between">
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+      <div className="bg-white border border-slate-200 rounded-2xl p-3 flex flex-col md:flex-row gap-2 justify-between">
+        <div className="relative flex-1 min-w-0">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
-            placeholder="Cari nama calon santri, no. registrasi, no. WA wali, atau desa..."
+            placeholder="Cari nama, no. registrasi, WA wali, atau desa..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm"
+            className="w-full min-h-[38px] pl-9 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:bg-white focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
           />
         </div>
 
-        <div className="flex flex-wrap gap-2 text-xs">
-          <select
-            value={filterStatus}
-            onChange={(e) => setFilterStatus(e.target.value as 'semua' | PsbStatus)}
-            className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-semibold"
-          >
-            <option value="semua">Semua Status</option>
-            <option value="menunggu_verifikasi">Menunggu Verifikasi DP</option>
-            <option value="dp_terverifikasi">DP Terverifikasi</option>
-            <option value="lunas_menunggu_kedatangan">Lunas · Siap Sowan</option>
-            <option value="diterima_aktif">Resmi Santri Aktif</option>
-            <option value="ditolak">Ditolak</option>
-          </select>
+        <div className="grid grid-cols-2 md:flex gap-2 shrink-0">
+          <div className="md:w-48">
+            <CustomDropdown
+              size="sm"
+              value={filterStatus}
+              onChange={(val) => setFilterStatus(val as 'semua' | PsbStatus)}
+              options={[
+                { value: 'semua', label: 'Status: Semua' },
+                { value: 'menunggu_verifikasi', label: 'Menunggu Verifikasi DP' },
+                { value: 'dp_terverifikasi', label: 'DP Terverifikasi' },
+                { value: 'lunas_menunggu_kedatangan', label: 'Lunas · Siap Sowan' },
+                { value: 'diterima_aktif', label: 'Resmi Santri Aktif' },
+                { value: 'ditolak', label: 'Ditolak' },
+              ]}
+            />
+          </div>
 
-          <select
-            value={filterPaket}
-            onChange={(e) => setFilterPaket(e.target.value as 'semua' | 'reguler' | 'vip')}
-            className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-semibold"
-          >
-            <option value="semua">Semua Paket</option>
-            <option value="reguler">Reguler</option>
-            <option value="vip">VIP (Al-Fachriyah)</option>
-          </select>
+          <div className="md:w-40">
+            <CustomDropdown
+              size="sm"
+              align="right"
+              value={filterPaket}
+              onChange={(val) => setFilterPaket(val as 'semua' | 'reguler' | 'vip')}
+              options={[
+                { value: 'semua', label: 'Paket: Semua' },
+                { value: 'reguler', label: 'Reguler' },
+                { value: 'vip', label: 'VIP (Al-Fachriyah)' },
+              ]}
+            />
+          </div>
         </div>
       </div>
 
@@ -1848,19 +1887,16 @@ export default function PendaftaranInternalPage() {
                       />
                     </div>
                     <div>
-                      <label className="block font-semibold text-slate-700 mb-1">
-                        Jalur Dompet Pendaftaran
-                      </label>
-                      <select
+                      <CustomDropdown
+                        label="Jalur Dompet Pendaftaran"
+                        size="sm"
                         value={dpVerifMetode}
-                        onChange={(e) =>
-                          setDpVerifMetode(e.target.value === 'tunai' ? 'tunai' : 'transfer')
-                        }
-                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg font-semibold"
-                      >
-                        <option value="transfer">Transfer (Daftar Online)</option>
-                        <option value="tunai">Tunai di Kantor (Daftar Offline)</option>
-                      </select>
+                        onChange={(val) => setDpVerifMetode(val === 'tunai' ? 'tunai' : 'transfer')}
+                        options={[
+                          { value: 'transfer', label: 'Transfer (Daftar Online)' },
+                          { value: 'tunai', label: 'Tunai di Kantor (Daftar Offline)' },
+                        ]}
+                      />
                     </div>
                     <button
                       type="button"
@@ -1971,33 +2007,24 @@ export default function PendaftaranInternalPage() {
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
                     <div>
-                      <label className="block font-semibold text-slate-700 mb-1">
-                        Status Kamar Awal
-                      </label>
-                      <select
+                      <CustomDropdown
+                        label="Status Kamar Awal"
+                        size="sm"
+                        searchable={daftarKamar.length > 6}
                         value={selectedKamar}
-                        onChange={(e) => setSelectedKamar(e.target.value)}
-                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg font-semibold"
-                      >
-                        <option value="Menunggu Penempatan">
-                          Belum Ditentukan (Menunggu Penempatan)
-                        </option>
-                        {daftarKamar.map((km) => (
-                          <option key={km} value={km}>
-                            {km}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={setSelectedKamar}
+                        options={[
+                          { value: 'Menunggu Penempatan', label: 'Menunggu Penempatan' },
+                          ...daftarKamar.map((km) => ({ value: km, label: km })),
+                        ]}
+                      />
                     </div>
                     <div>
-                      <label className="block font-semibold text-slate-700 mb-1">
-                        Tanggal Masuk Resmi (NIS {tglMasukAktual.slice(2, 4) || String(skema.tahun_psb || dynamicPsbInfo.tahunPsb || '').slice(-2) || 'XX'}XXXX) *
-                      </label>
-                      <input
-                        type="date"
+                      <CustomDatePicker
+                        label={`Tanggal Masuk Resmi (NIS ${tglMasukAktual.slice(2, 4) || String(skema.tahun_psb || dynamicPsbInfo.tahunPsb || '').slice(-2) || 'XX'}XXXX) *`}
+                        size="sm"
                         value={tglMasukAktual}
-                        onChange={(e) => setTglMasukAktual(e.target.value)}
-                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg"
+                        onChange={setTglMasukAktual}
                       />
                     </div>
                     <button
@@ -2111,32 +2138,26 @@ export default function PendaftaranInternalPage() {
                 </div>
 
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Jenis Kelamin *</label>
-                  <select
+                  <CustomDropdown
+                    label="Jenis Kelamin *"
+                    size="sm"
                     value={offJk}
-                    onChange={(e) => setOffJk(e.target.value === 'P' ? 'P' : 'L')}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl"
-                  >
-                    <option value="L">Laki-laki (Putra)</option>
-                    <option value="P">Perempuan (Putri)</option>
-                  </select>
+                    onChange={(val) => setOffJk(val === 'P' ? 'P' : 'L')}
+                    options={[
+                      { value: 'L', label: 'Laki-laki (Putra)' },
+                      { value: 'P', label: 'Perempuan (Putri)' },
+                    ]}
+                  />
                 </div>
 
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">
-                    Jenjang Pendidikan *
-                  </label>
-                  <select
+                  <CustomDropdown
+                    label="Jenjang Pendidikan *"
+                    size="sm"
                     value={offJenjang}
-                    onChange={(e) => setOffJenjang(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl"
-                  >
-                    {PSB_JENJANG_OPTIONS.map((j) => (
-                      <option key={j} value={j}>
-                        {j}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setOffJenjang}
+                    options={PSB_JENJANG_OPTIONS.map((j) => ({ value: j, label: j }))}
+                  />
                 </div>
 
                 <div>
@@ -2148,19 +2169,17 @@ export default function PendaftaranInternalPage() {
                     value={offTempatLahir}
                     onChange={(e) => setOffTempatLahir(e.target.value)}
                     placeholder="Contoh: Malang"
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Tanggal Lahir (Opsional)
-                  </label>
-                  <input
-                    type="date"
+                  <CustomDatePicker
+                    label="Tanggal Lahir (Opsional)"
+                    size="sm"
+                    clearable
                     value={offTglLahir}
-                    onChange={(e) => setOffTglLahir(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl"
+                    onChange={setOffTglLahir}
                   />
                 </div>
 
@@ -2244,17 +2263,16 @@ export default function PendaftaranInternalPage() {
               <div className="border-t border-slate-200 pt-4 space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block font-bold text-slate-700 mb-1">
-                      Paket Pendaftaran *
-                    </label>
-                    <select
+                    <CustomDropdown
+                      label="Paket Pendaftaran *"
+                      size="sm"
                       value={offPaket}
-                      onChange={(e) => setOffPaket(e.target.value === 'vip' ? 'vip' : 'reguler')}
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl font-semibold"
-                    >
-                      <option value="reguler">Reguler</option>
-                      <option value="vip">VIP (Al-Fachriyah)</option>
-                    </select>
+                      onChange={(val) => setOffPaket(val === 'vip' ? 'vip' : 'reguler')}
+                      options={[
+                        { value: 'reguler', label: 'Reguler' },
+                        { value: 'vip', label: 'VIP (Al-Fachriyah)' },
+                      ]}
+                    />
                   </div>
 
                   <div>

@@ -30,6 +30,7 @@ import {
   Upload,
   Wallet,
 } from 'lucide-react';
+import { CustomDropdown } from '@/components/ui';
 import {
   addKamarItem,
   computeTotalSaldoAwal,
@@ -1463,49 +1464,31 @@ export function AturanDivisiTab({ formData, onUpdateAturan }: AturanDivisiTabPro
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs pt-2 border-t border-slate-100">
             <div>
-              <label htmlFor="hari_rapat_pengasuh" className="font-semibold text-slate-700 block mb-1.5">
-                Hari Rapat Rutin Pengasuh
-              </label>
-              <select
-                id="hari_rapat_pengasuh"
+              <CustomDropdown
+                label="Hari Rapat Rutin Pengasuh"
                 value={aturan.jadwal.hari_rapat_pengasuh}
-                onChange={(e) =>
+                onChange={(val) =>
                   onUpdateAturan((prev) => ({
                     ...prev,
-                    jadwal: { ...prev.jadwal, hari_rapat_pengasuh: e.target.value },
+                    jadwal: { ...prev.jadwal, hari_rapat_pengasuh: val },
                   }))
                 }
-                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl"
-              >
-                {HARI_OPTIONS.map((h) => (
-                  <option key={h} value={h}>
-                    {h}
-                  </option>
-                ))}
-              </select>
+                options={HARI_OPTIONS.map((h) => ({ value: h, label: h }))}
+              />
             </div>
 
             <div>
-              <label htmlFor="hari_libur_laundry" className="font-semibold text-slate-700 block mb-1.5">
-                Hari Libur Sie Laundry
-              </label>
-              <select
-                id="hari_libur_laundry"
+              <CustomDropdown
+                label="Hari Libur Sie Laundry"
                 value={aturan.jadwal.hari_libur_laundry}
-                onChange={(e) =>
+                onChange={(val) =>
                   onUpdateAturan((prev) => ({
                     ...prev,
-                    jadwal: { ...prev.jadwal, hari_libur_laundry: e.target.value },
+                    jadwal: { ...prev.jadwal, hari_libur_laundry: val },
                   }))
                 }
-                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl"
-              >
-                {HARI_OPTIONS.map((h) => (
-                  <option key={h} value={h}>
-                    {h}
-                  </option>
-                ))}
-              </select>
+                options={HARI_OPTIONS.map((h) => ({ value: h, label: h }))}
+              />
             </div>
 
             <div>
@@ -1522,7 +1505,7 @@ export function AturanDivisiTab({ formData, onUpdateAturan }: AturanDivisiTabPro
                     jadwal: { ...prev.jadwal, jam_masak_pagi: e.target.value },
                   }))
                 }
-                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono tabular-nums"
+                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl tabular-nums"
               />
             </div>
 
@@ -1540,31 +1523,28 @@ export function AturanDivisiTab({ formData, onUpdateAturan }: AturanDivisiTabPro
                     jadwal: { ...prev.jadwal, jam_masak_sore: e.target.value },
                   }))
                 }
-                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono tabular-nums"
+                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl tabular-nums"
               />
             </div>
 
             <div className="sm:col-span-2">
-              <label htmlFor="koreksi_hijriyah" className="font-semibold text-slate-700 block mb-1.5">
-                Koreksi Kalender Hijriyah (Sesuai Rukyatul Hilal / PBNU)
-              </label>
-              <select
-                id="koreksi_hijriyah"
-                value={aturan.jadwal.koreksi_hijriyah}
-                onChange={(e) =>
+              <CustomDropdown
+                label="Koreksi Kalender Hijriyah (Sesuai Rukyatul Hilal / PBNU)"
+                value={String(aturan.jadwal.koreksi_hijriyah)}
+                onChange={(val) =>
                   onUpdateAturan((prev) => ({
                     ...prev,
-                    jadwal: { ...prev.jadwal, koreksi_hijriyah: Number(e.target.value || 0) },
+                    jadwal: { ...prev.jadwal, koreksi_hijriyah: Number(val || 0) },
                   }))
                 }
-                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl"
-              >
-                <option value={-2}>-2 Hari</option>
-                <option value={-1}>-1 Hari</option>
-                <option value={0}>0 Hari (Hisab Ummul Qura / Standar)</option>
-                <option value={1}>+1 Hari</option>
-                <option value={2}>+2 Hari</option>
-              </select>
+                options={[
+                  { value: '-2', label: '-2 Hari' },
+                  { value: '-1', label: '-1 Hari' },
+                  { value: '0', label: '0 Hari (Hisab Ummul Qura / Standar)' },
+                  { value: '1', label: '+1 Hari' },
+                  { value: '2', label: '+2 Hari' },
+                ]}
+              />
             </div>
           </div>
         </section>

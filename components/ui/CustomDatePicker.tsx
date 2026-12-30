@@ -55,6 +55,8 @@ interface CustomDatePickerProps {
   clearable?: boolean;
   min?: string;
   max?: string;
+  size?: 'sm' | 'md';
+  align?: 'left' | 'right';
   className?: string;
   id?: string;
 }
@@ -68,6 +70,8 @@ export default function CustomDatePicker({
   clearable = false,
   min,
   max,
+  size = 'md',
+  align = 'left',
   className = '',
   id,
 }: CustomDatePickerProps) {
@@ -160,16 +164,18 @@ export default function CustomDatePicker({
           onClick={() => {
             if (!disabled) setOpen((prev) => !prev);
           }}
-          className={`w-full min-h-[42px] px-3.5 py-2 rounded-xl border bg-white dark:bg-slate-900 text-left flex items-center justify-between gap-2 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+          className={`w-full rounded-xl border bg-white dark:bg-slate-900 text-left flex items-center justify-between gap-2 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+            size === 'sm' ? 'min-h-[36px] px-2.5 py-1.5' : 'min-h-[42px] px-3.5 py-2'
+          } ${
             open
               ? 'border-emerald-500 ring-2 ring-emerald-500/20'
               : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
           }`}
         >
           <span className="flex items-center gap-2 min-w-0">
-            <CalendarIcon className="w-4 h-4 text-slate-400 shrink-0" />
+            <CalendarIcon className={`${size === 'sm' ? 'w-3.5 h-3.5' : 'w-4 h-4'} text-slate-400 shrink-0`} />
             <span
-              className={`text-sm tabular-nums truncate ${
+              className={`tabular-nums truncate ${size === 'sm' ? 'text-xs' : 'text-sm'} ${
                 value
                   ? 'text-slate-900 dark:text-slate-100 font-medium'
                   : 'text-slate-400 dark:text-slate-500'
@@ -203,7 +209,9 @@ export default function CustomDatePicker({
       </div>
 
       {open && (
-        <div className="absolute z-50 left-0 mt-1.5 w-[290px] rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-lg p-3">
+        <div
+          className={`absolute z-50 ${align === 'right' ? 'right-0' : 'left-0'} mt-1.5 w-[280px] rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-lg p-3`}
+        >
           <div className="flex items-center justify-between mb-3">
             <button
               type="button"

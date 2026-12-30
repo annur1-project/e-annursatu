@@ -6,7 +6,7 @@ import {
   Users, Plus, Search, Filter, X, Upload, FileSpreadsheet,
   Copy, MessageCircle, Download, Printer, ArrowRightLeft, 
   Camera, Edit3, CheckCircle2, AlertCircle, Info, ShieldCheck,
-  MapPin, Phone, UserCheck
+  MapPin, Phone, UserCheck, RefreshCw
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import {
@@ -22,6 +22,7 @@ import {
 } from '@/lib/pengaturan';
 import { buildSantriExcelImportPlan } from '@/lib/santri-excel';
 import { TransparencyBanner, maskIdentityNumber, useAuth } from '@/lib/auth';
+import { CustomDatePicker, CustomDropdown } from '@/components/ui';
 
 const ALLOWED_DB_COLUMNS = [
   'nis', 'tgl_masuk', 'nama_lengkap', 'kamar', 'tarif_syahriyah',
@@ -1326,131 +1327,139 @@ export default function DataSantriPage() {
       </div>
 
       {/* HEADER PAGE + PROGRESS BAR KELENGKAPAN EMIS */}
-      <div className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-sm print:hidden space-y-4">
-        <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
-          <div>
-            <h1 className="text-xl font-bold text-slate-800 flex items-center gap-2">
-              <Users className="w-6 h-6 text-emerald-700 shrink-0" />
-              Master Data Santri &amp; Pendaftaran EMIS
-            </h1>
-            <p className="text-xs text-slate-500 mt-1">
-              Total Terdaftar: <strong className="text-slate-800">{totalSantri} Santri</strong> • Auto NIS Berikutnya: <strong className="text-emerald-700 font-mono">{nextNisPreview}</strong>
-            </p>
+      <div className="bg-white p-3.5 sm:p-5 rounded-2xl border border-slate-200 print:hidden space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+              <Users className="w-4.5 h-4.5" />
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-base sm:text-lg font-bold text-slate-900 truncate">
+                Data Santri &amp; EMIS
+              </h1>
+              <p className="text-[11px] sm:text-xs text-slate-500 truncate tabular-nums">
+                {totalSantri} santri · NIS berikut: <strong className="text-emerald-700">{nextNisPreview}</strong>
+              </p>
+            </div>
           </div>
 
-          <div className="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-2 w-full lg:w-auto">
+          <button
+            type="button"
+            onClick={fetchSantri}
+            title="Muat ulang data"
+            aria-label="Muat ulang data"
+            className="w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-600 shrink-0 transition cursor-pointer"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+          </button>
+        </div>
+
+        {/* BARIS AKSI */}
+        <div className="flex flex-wrap items-center gap-2">
+          {canEditSantri && (
+            <button
+              onClick={() => {
+                setWilayahQuery('');
+                setShowModalForm(true);
+              }}
+              className="w-full sm:w-auto min-h-[38px] px-3.5 py-1.5 bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <Plus className="w-4 h-4 shrink-0" />
+              Daftar Santri Baru
+            </button>
+          )}
+          <div className={`grid ${canEditSantri ? 'grid-cols-3' : 'grid-cols-2'} sm:flex gap-2 w-full sm:w-auto`}>
             <button
               onClick={handleDownloadTemplate}
-              className="min-h-[40px] px-2.5 sm:px-3 py-2 bg-slate-100 text-slate-700 hover:bg-slate-200 text-[11px] sm:text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap min-w-0"
+              className="min-h-[34px] px-2.5 py-1.5 bg-slate-50 border border-slate-200 text-slate-700 hover:bg-slate-100 text-[11px] font-semibold rounded-xl flex items-center justify-center gap-1 transition-colors whitespace-nowrap cursor-pointer"
             >
-              <FileSpreadsheet className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-700 shrink-0" />
-              <span className="truncate">Template</span>
-              <span className="hidden sm:inline">Excel</span>
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              Template
             </button>
 
             {canEditSantri && (
               <button
                 onClick={() => setShowModalImport(true)}
-                className="min-h-[40px] px-2.5 sm:px-3 py-2 bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 text-[11px] sm:text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap min-w-0"
+                className="min-h-[34px] px-2.5 py-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 text-[11px] font-semibold rounded-xl flex items-center justify-center gap-1 transition-colors whitespace-nowrap cursor-pointer"
               >
-                <Upload className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-                <span className="truncate">Import</span>
-                <span className="hidden sm:inline">Excel</span>
+                <Upload className="w-3.5 h-3.5 shrink-0" />
+                Import
               </button>
             )}
 
             <button
               onClick={handleExportExcel}
-              className="min-h-[40px] px-2.5 sm:px-3 py-2 bg-slate-100 text-slate-700 hover:bg-slate-200 text-[11px] sm:text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap min-w-0"
+              className="min-h-[34px] px-2.5 py-1.5 bg-slate-50 border border-slate-200 text-slate-700 hover:bg-slate-100 text-[11px] font-semibold rounded-xl flex items-center justify-center gap-1 transition-colors whitespace-nowrap cursor-pointer"
             >
-              <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-              <span className="truncate">Export</span>
-              <span className="hidden sm:inline">Excel</span>
+              <Download className="w-3.5 h-3.5 shrink-0" />
+              Export
             </button>
-
-            {canEditSantri && (
-              <button
-                onClick={() => {
-                  setWilayahQuery('');
-                  setShowModalForm(true);
-                }}
-                className="col-span-3 sm:col-span-1 w-full sm:w-auto min-h-[40px] px-4 py-2 bg-emerald-700 text-white hover:bg-emerald-800 text-xs font-bold rounded-xl flex items-center justify-center gap-2 transition-colors shadow-sm whitespace-nowrap"
-              >
-                <Plus className="w-4 h-4 shrink-0" />
-                Pendaftaran Santri Baru
-              </button>
-            )}
           </div>
         </div>
 
-        {/* BARIS PROGRESS BAR KELENGKAPAN DATA EMIS */}
-        <div className="pt-3.5 border-t border-slate-100 space-y-2.5">
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-slate-600 flex items-center gap-1.5">
-                Kelengkapan Berkas EMIS
-                <span className="text-[11px] font-normal text-slate-400">
-                  ({lengkapCount} dari {totalSantri} santri lengkap)
-                </span>
-              </span>
-              <span className={`font-mono font-extrabold ${
-                persentaseLengkap === 100 ? 'text-emerald-700' : 'text-amber-700'
-              }`}>
-                {persentaseLengkap}%
-              </span>
-            </div>
-            <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+        {/* BARIS PROGRESS BAR KELENGKAPAN DATA EMIS (RINGKAS) */}
+        <div className="pt-2.5 border-t border-slate-100 space-y-2">
+          <div className="flex items-center gap-3">
+            <span className="text-[11px] font-semibold text-slate-600 whitespace-nowrap">
+              EMIS {lengkapCount}/{totalSantri}
+            </span>
+            <div className="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden">
               <div
                 className="h-full bg-emerald-600 rounded-full transition-all duration-500"
                 style={{ width: `${persentaseLengkap}%` }}
               />
             </div>
+            <span className={`text-[11px] font-bold tabular-nums whitespace-nowrap ${
+              persentaseLengkap === 100 ? 'text-emerald-700' : 'text-amber-700'
+            }`}>
+              {persentaseLengkap}%
+            </span>
           </div>
 
-          <div className="flex flex-col sm:flex-row gap-2 w-full">
-            {menungguPenempatanCount > 0 && (
-              <button
-                type="button"
-                onClick={() =>
-                  setFilterKamar(
-                    filterKamar === 'Menunggu Penempatan' ? 'Semua' : 'Menunggu Penempatan'
-                  )
-                }
-                className={`w-full sm:flex-1 px-3.5 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all border cursor-pointer text-center ${
-                  filterKamar === 'Menunggu Penempatan'
-                    ? 'bg-indigo-700 text-white border-indigo-700 shadow-xs'
-                    : 'bg-indigo-50 text-indigo-800 border-indigo-200 hover:bg-indigo-100'
-                }`}
-              >
-                {filterKamar === 'Menunggu Penempatan'
-                  ? `Menampilkan ${menungguPenempatanCount} Belum Punya Kamar (Reset)`
-                  : `${menungguPenempatanCount} Santri Menunggu Penempatan Kamar`}
-              </button>
-            )}
-            {belumLengkapCount > 0 ? (
-              <button
-                type="button"
-                onClick={() => setFilterKelengkapan(filterKelengkapan === 'Belum' ? 'Semua' : 'Belum')}
-                className={`w-full sm:flex-1 px-3.5 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all border text-center ${
-                  filterKelengkapan === 'Belum'
-                    ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
-                    : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
-                }`}
-              >
-                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                <span>
+          {(menungguPenempatanCount > 0 || belumLengkapCount > 0 || totalSantri > 0) && (
+            <div className="flex flex-wrap gap-1.5">
+              {menungguPenempatanCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFilterKamar(
+                      filterKamar === 'Menunggu Penempatan' ? 'Semua' : 'Menunggu Penempatan'
+                    )
+                  }
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition cursor-pointer tabular-nums ${
+                    filterKamar === 'Menunggu Penempatan'
+                      ? 'bg-indigo-600 text-white border-indigo-600'
+                      : 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100'
+                  }`}
+                >
+                  {filterKamar === 'Menunggu Penempatan'
+                    ? `Reset Kamar (${menungguPenempatanCount})`
+                    : `${menungguPenempatanCount} Menunggu Kamar`}
+                </button>
+              )}
+              {belumLengkapCount > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => setFilterKelengkapan(filterKelengkapan === 'Belum' ? 'Semua' : 'Belum')}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border inline-flex items-center gap-1 transition cursor-pointer tabular-nums ${
+                    filterKelengkapan === 'Belum'
+                      ? 'bg-amber-600 text-white border-amber-600'
+                      : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
+                  }`}
+                >
+                  <AlertCircle className="w-3 h-3 shrink-0" />
                   {filterKelengkapan === 'Belum'
-                    ? `Menampilkan ${belumLengkapCount} Belum Lengkap (Reset)`
-                    : `${belumLengkapCount} Santri Belum Lengkap →`}
+                    ? `Reset Belum Lengkap (${belumLengkapCount})`
+                    : `${belumLengkapCount} Belum Lengkap`}
+                </button>
+              ) : totalSantri > 0 ? (
+                <span className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1">
+                  <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
+                  Semua Lengkap
                 </span>
-              </button>
-            ) : totalSantri > 0 ? (
-              <span className="w-full sm:flex-1 px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 flex items-center justify-center gap-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                Semua Data Lengkap
-              </span>
-            ) : null}
-          </div>
+              ) : null}
+            </div>
+          )}
         </div>
       </div>
 
@@ -1489,51 +1498,63 @@ export default function DataSantriPage() {
         </div>
       )}
 
-      {/* FILTER & PENCARIAN */}
-      <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 print:hidden">
-        <div className="relative sm:col-span-2 lg:col-span-5 min-w-0">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+      {/* FILTER & PENCARIAN (RINGKAS, LANGSUNG TERLIHAT NAMA SANTRI) */}
+      <div className="bg-white p-3 rounded-2xl border border-slate-200 space-y-2 lg:space-y-0 lg:grid lg:grid-cols-12 lg:gap-2 print:hidden">
+        <div className="relative lg:col-span-5 min-w-0">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
-            placeholder="Cari Nama Santri atau NIS..."
+            placeholder="Cari nama santri atau NIS..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full min-h-[40px] pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
+            className="w-full min-h-[38px] pl-9 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:bg-white focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
           />
         </div>
 
-        <select
-          value={filterKelengkapan}
-          onChange={(e) => setFilterKelengkapan(e.target.value)}
-          className="lg:col-span-3 min-h-[40px] bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 px-3 py-2 rounded-xl"
-        >
-          <option value="Semua">Semua Kelengkapan EMIS</option>
-          <option value="Lengkap">Berkas EMIS Lengkap</option>
-          <option value="Belum">Berkas Belum Lengkap</option>
-        </select>
+        <div className="grid grid-cols-3 gap-1.5 lg:contents">
+          <div className="lg:col-span-3 min-w-0">
+            <CustomDropdown
+              size="sm"
+              value={filterKelengkapan}
+              onChange={setFilterKelengkapan}
+              options={[
+                { value: 'Semua', label: 'EMIS: Semua' },
+                { value: 'Lengkap', label: 'EMIS Lengkap' },
+                { value: 'Belum', label: 'Belum Lengkap' },
+              ]}
+            />
+          </div>
 
-        <select
-          value={filterStatus}
-          onChange={(e) => setFilterStatus(e.target.value)}
-          className="lg:col-span-2 min-h-[40px] bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 px-3 py-2 rounded-xl"
-        >
-          <option value="Semua">Semua Status</option>
-          <option value="aktif">Aktif (Induk)</option>
-          <option value="pindah_al_burhany">An-Nur Al-Burhany</option>
-          <option value="boyong">Boyong</option>
-        </select>
+          <div className="lg:col-span-2 min-w-0">
+            <CustomDropdown
+              size="sm"
+              value={filterStatus}
+              onChange={setFilterStatus}
+              options={[
+                { value: 'Semua', label: 'Status: Semua' },
+                { value: 'aktif', label: 'Aktif' },
+                { value: 'pindah_al_burhany', label: 'Al-Burhany' },
+                { value: 'boyong', label: 'Boyong' },
+              ]}
+            />
+          </div>
 
-        <select
-          value={filterKamar}
-          onChange={(e) => setFilterKamar(e.target.value)}
-          className="sm:col-span-2 lg:col-span-2 min-h-[40px] bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 px-3 py-2 rounded-xl"
-        >
-          <option value="Semua">Semua Kamar</option>
-          <option value="Menunggu Penempatan">Menunggu Penempatan</option>
-          {daftarKamar.map((k) => (
-            <option key={k} value={k}>Kamar {k}</option>
-          ))}
-        </select>
+          <div className="lg:col-span-2 min-w-0">
+            <CustomDropdown
+              size="sm"
+              align="right"
+              searchable={daftarKamar.length > 6}
+              searchPlaceholder="Cari kamar..."
+              value={filterKamar}
+              onChange={setFilterKamar}
+              options={[
+                { value: 'Semua', label: 'Kamar: Semua' },
+                { value: 'Menunggu Penempatan', label: 'Menunggu Kamar' },
+                ...daftarKamar.map((k) => ({ value: k, label: `Kamar ${k}` })),
+              ]}
+            />
+          </div>
+        </div>
       </div>
 
       {/* TABEL & KARTU SANTRI */}
@@ -1959,13 +1980,11 @@ export default function DataSantriPage() {
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                   <div>
-                    <label className="font-semibold text-slate-700 block mb-1">Tanggal Masuk (Ref. NIS) *</label>
-                    <input
-                      type="date"
-                      required
+                    <CustomDatePicker
+                      label="Tanggal Masuk (Ref. NIS) *"
+                      size="sm"
                       value={formData.tgl_masuk}
-                      onChange={(e) => setFormData({ ...formData, tgl_masuk: e.target.value })}
-                      className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
+                      onChange={(iso) => setFormData({ ...formData, tgl_masuk: iso })}
                     />
                   </div>
                   <div className="md:col-span-2">
@@ -1983,16 +2002,14 @@ export default function DataSantriPage() {
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <div>
-                    <label className="font-semibold text-slate-700 block mb-1">Khos / Kamar *</label>
-                    <select
+                    <CustomDropdown
+                      label="Khos / Kamar *"
+                      size="sm"
+                      searchable={daftarKamar.length > 6}
                       value={formData.kamar}
-                      onChange={(e) => handleSelectKamarPendaftaran(e.target.value)}
-                      className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
-                    >
-                      {daftarKamar.map((k) => (
-                        <option key={k} value={k}>Kamar {k}</option>
-                      ))}
-                    </select>
+                      onChange={(val) => handleSelectKamarPendaftaran(val)}
+                      options={daftarKamar.map((k) => ({ value: k, label: `Kamar ${k}` }))}
+                    />
                   </div>
                   <div>
                     <label className="font-semibold text-slate-700 block mb-1">No. HP / WA Orang Tua / Wali *</label>
@@ -2130,88 +2147,115 @@ export default function DataSantriPage() {
                 <div className="space-y-3">
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                     <div>
-                      <label className="font-semibold text-slate-700 block mb-1">Tanggal Masuk <span className="text-rose-600">*Wajib</span></label>
-                      <input type="date" value={editFormData.tgl_masuk || ''} onChange={(e) => setEditFormData({ ...editFormData, tgl_masuk: e.target.value })} className="w-full p-2.5 bg-slate-50 border rounded-xl" />
+                      <CustomDatePicker
+                        label="Tanggal Masuk *Wajib"
+                        size="sm"
+                        value={editFormData.tgl_masuk || ''}
+                        onChange={(iso) => setEditFormData({ ...editFormData, tgl_masuk: iso })}
+                      />
                     </div>
                     <div className="md:col-span-2">
                       <label className="font-semibold text-slate-700 block mb-1">Nama Lengkap <span className="text-rose-600">*Wajib</span></label>
-                      <input type="text" required value={editFormData.nama_lengkap || ''} onChange={(e) => setEditFormData({ ...editFormData, nama_lengkap: e.target.value })} className="w-full p-2.5 bg-slate-50 border rounded-xl" />
+                      <input type="text" required value={editFormData.nama_lengkap || ''} onChange={(e) => setEditFormData({ ...editFormData, nama_lengkap: e.target.value })} className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl" />
                     </div>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                     <div>
-                      <label className="font-semibold text-slate-700 block mb-1">Khos / Kamar <span className="text-rose-600">*Wajib</span></label>
-                      <select value={editFormData.kamar || 'A1'} onChange={(e) => setEditFormData({ ...editFormData, kamar: e.target.value })} className="w-full p-2.5 bg-slate-50 border rounded-xl">
-                        {daftarKamar.map((k) => (
-                          <option key={k} value={k}>Kamar {k}</option>
-                        ))}
-                      </select>
+                      <CustomDropdown
+                        label="Khos / Kamar *Wajib"
+                        size="sm"
+                        searchable={daftarKamar.length > 6}
+                        value={editFormData.kamar || 'A1'}
+                        onChange={(val) => setEditFormData({ ...editFormData, kamar: val })}
+                        options={daftarKamar.map((k) => ({ value: k, label: `Kamar ${k}` }))}
+                      />
                     </div>
                     <div>
-                      <label className="font-semibold text-slate-700 block mb-1">Tipe SPP / Syahriyah <span className="text-rose-600">*Wajib</span></label>
-                      <select value={editFormData.tarif_syahriyah || skemaPendaftaran.syahriyah_reguler} onChange={(e) => setEditFormData({ ...editFormData, tarif_syahriyah: Number(e.target.value) })} className="w-full p-2.5 bg-slate-50 border rounded-xl">
-                        <option value={skemaPendaftaran.syahriyah_reguler}>
-                          Reguler (Rp {skemaPendaftaran.syahriyah_reguler.toLocaleString('id-ID')})
-                        </option>
-                        <option value={skemaPendaftaran.syahriyah_vip}>
-                          VIP / Al-Fachriyah (Rp {skemaPendaftaran.syahriyah_vip.toLocaleString('id-ID')})
-                        </option>
-                        <option value={145000}>Santri Ndalem (Rp 145.000)</option>
-                      </select>
+                      <CustomDropdown
+                        label="Tipe SPP / Syahriyah *Wajib"
+                        size="sm"
+                        value={String(editFormData.tarif_syahriyah || skemaPendaftaran.syahriyah_reguler)}
+                        onChange={(val) => setEditFormData({ ...editFormData, tarif_syahriyah: Number(val) })}
+                        options={[
+                          {
+                            value: String(skemaPendaftaran.syahriyah_reguler),
+                            label: `Reguler (Rp ${skemaPendaftaran.syahriyah_reguler.toLocaleString('id-ID')})`,
+                          },
+                          {
+                            value: String(skemaPendaftaran.syahriyah_vip),
+                            label: `VIP / Al-Fachriyah (Rp ${skemaPendaftaran.syahriyah_vip.toLocaleString('id-ID')})`,
+                          },
+                          { value: '145000', label: 'Santri Ndalem (Rp 145.000)' },
+                        ]}
+                      />
                     </div>
                     <div>
-                      <label className="font-semibold text-slate-700 block mb-1">Status Santri</label>
-                      <select value={editFormData.status || 'aktif'} onChange={(e) => setEditFormData({ ...editFormData, status: e.target.value })} className="w-full p-2.5 bg-slate-50 border rounded-xl">
-                        <option value="aktif">Aktif (Induk)</option>
-                        <option value="pindah_al_burhany">Pindah An-Nur Al-Burhany</option>
-                        <option value="boyong">Boyong</option>
-                        <option value="alumni">Alumni</option>
-                      </select>
+                      <CustomDropdown
+                        label="Status Santri"
+                        size="sm"
+                        value={editFormData.status || 'aktif'}
+                        onChange={(val) => setEditFormData({ ...editFormData, status: val })}
+                        options={[
+                          { value: 'aktif', label: 'Aktif (Induk)' },
+                          { value: 'pindah_al_burhany', label: 'Pindah An-Nur Al-Burhany' },
+                          { value: 'boyong', label: 'Boyong' },
+                          { value: 'alumni', label: 'Alumni' },
+                        ]}
+                      />
                     </div>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                     <div>
                       <label className="font-semibold text-slate-700 block mb-1">NISN <span className="text-rose-600">*Wajib</span></label>
-                      <input type="text" value={editFormData.nisn || ''} onChange={(e) => setEditFormData({ ...editFormData, nisn: e.target.value })} className="w-full p-2.5 bg-slate-50 border rounded-xl font-mono" />
+                      <input type="text" value={editFormData.nisn || ''} onChange={(e) => setEditFormData({ ...editFormData, nisn: e.target.value })} className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl tabular-nums" />
                     </div>
                     <div>
                       <label className="font-semibold text-slate-700 block mb-1">NIK Santri <span className="text-rose-600">*Wajib</span></label>
-                      <input type="text" value={editFormData.nik || ''} onChange={(e) => setEditFormData({ ...editFormData, nik: e.target.value })} className="w-full p-2.5 bg-slate-50 border rounded-xl font-mono" />
+                      <input type="text" value={editFormData.nik || ''} onChange={(e) => setEditFormData({ ...editFormData, nik: e.target.value })} className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl tabular-nums" />
                     </div>
                     <div>
                       <label className="font-semibold text-slate-700 block mb-1">Nomor KK <span className="text-slate-400">(Opsional)</span></label>
-                      <input type="text" value={editFormData.no_kk || ''} onChange={(e) => setEditFormData({ ...editFormData, no_kk: e.target.value })} className="w-full p-2.5 bg-slate-50 border rounded-xl font-mono" />
+                      <input type="text" value={editFormData.no_kk || ''} onChange={(e) => setEditFormData({ ...editFormData, no_kk: e.target.value })} className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl tabular-nums" />
                     </div>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                     <div>
                       <label className="font-semibold text-slate-700 block mb-1">Tempat Lahir <span className="text-rose-600">*Wajib</span></label>
-                      <input type="text" value={editFormData.tempat_lahir || ''} onChange={(e) => setEditFormData({ ...editFormData, tempat_lahir: e.target.value })} className="w-full p-2.5 bg-slate-50 border rounded-xl" />
+                      <input type="text" value={editFormData.tempat_lahir || ''} onChange={(e) => setEditFormData({ ...editFormData, tempat_lahir: e.target.value })} className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl" />
                     </div>
                     <div>
-                      <label className="font-semibold text-slate-700 block mb-1">Tanggal Lahir <span className="text-rose-600">*Wajib</span></label>
-                      <input type="date" value={editFormData.tgl_lahir || ''} onChange={(e) => setEditFormData({ ...editFormData, tgl_lahir: e.target.value })} className="w-full p-2.5 bg-slate-50 border rounded-xl" />
+                      <CustomDatePicker
+                        label="Tanggal Lahir *Wajib"
+                        size="sm"
+                        value={editFormData.tgl_lahir || ''}
+                        onChange={(iso) => setEditFormData({ ...editFormData, tgl_lahir: iso })}
+                      />
                     </div>
                     <div>
-                      <label className="font-semibold text-slate-700 block mb-1">Jenis Kelamin <span className="text-rose-600">*Wajib</span></label>
-                      <select value={editFormData.jk || 'L'} onChange={(e) => setEditFormData({ ...editFormData, jk: e.target.value })} className="w-full p-2.5 bg-slate-50 border rounded-xl">
-                        <option value="L">Laki-laki (L)</option>
-                        <option value="P">Perempuan (P)</option>
-                      </select>
+                      <CustomDropdown
+                        label="Jenis Kelamin *Wajib"
+                        size="sm"
+                        value={editFormData.jk || 'L'}
+                        onChange={(val) => setEditFormData({ ...editFormData, jk: val })}
+                        options={[
+                          { value: 'L', label: 'Laki-laki (L)' },
+                          { value: 'P', label: 'Perempuan (P)' },
+                        ]}
+                      />
                     </div>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     <div>
                       <label className="font-semibold text-slate-700 block mb-1">Hobi <span className="text-slate-400">(Opsional)</span></label>
-                      <input type="text" value={editFormData.hobi || ''} onChange={(e) => setEditFormData({ ...editFormData, hobi: e.target.value })} className="w-full p-2.5 bg-slate-50 border rounded-xl" />
+                      <input type="text" value={editFormData.hobi || ''} onChange={(e) => setEditFormData({ ...editFormData, hobi: e.target.value })} className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl" />
                     </div>
                     <div>
                       <label className="font-semibold text-slate-700 block mb-1">Cita-Cita <span className="text-slate-400">(Opsional)</span></label>
-                      <input type="text" value={editFormData.cita_cita || ''} onChange={(e) => setEditFormData({ ...editFormData, cita_cita: e.target.value })} className="w-full p-2.5 bg-slate-50 border rounded-xl" />
+                      <input type="text" value={editFormData.cita_cita || ''} onChange={(e) => setEditFormData({ ...editFormData, cita_cita: e.target.value })} className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl" />
                     </div>
                   </div>
                 </div>
@@ -2220,20 +2264,23 @@ export default function DataSantriPage() {
               {activeEditTab === 'ortu' && (
                 <div className="space-y-5">
                   <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
-                    <div className="flex justify-between items-center">
+                    <div className="flex flex-wrap justify-between items-center gap-2">
                       <span className="font-bold text-slate-800">Data Ayah Kandung</span>
-                      <select
-                        value={editFormData.status_ayah || 'Hidup'}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setEditFormData({ ...editFormData, status_ayah: val });
-                          if (val === 'Meninggal') setWaliSamaAyah(false);
-                        }}
-                        className="px-3 py-1.5 bg-white border rounded-lg font-bold text-emerald-800"
-                      >
-                        <option value="Hidup">Status Ayah: Masih Hidup</option>
-                        <option value="Meninggal">Status Ayah: Meninggal Dunia</option>
-                      </select>
+                      <div className="w-56">
+                        <CustomDropdown
+                          size="sm"
+                          align="right"
+                          value={editFormData.status_ayah || 'Hidup'}
+                          onChange={(val) => {
+                            setEditFormData({ ...editFormData, status_ayah: val });
+                            if (val === 'Meninggal') setWaliSamaAyah(false);
+                          }}
+                          options={[
+                            { value: 'Hidup', label: 'Status Ayah: Masih Hidup' },
+                            { value: 'Meninggal', label: 'Status Ayah: Meninggal Dunia' },
+                          ]}
+                        />
+                      </div>
                     </div>
 
                     {editFormData.status_ayah === 'Meninggal' ? (
@@ -2242,43 +2289,47 @@ export default function DataSantriPage() {
                       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                         <div>
                           <label className="font-semibold text-slate-700 block mb-1">Nama Ayah <span className="text-rose-600">*Wajib</span></label>
-                          <input type="text" value={editFormData.nama_ayah || ''} onChange={(e) => setEditFormData({ ...editFormData, nama_ayah: e.target.value })} className="w-full p-2 bg-white border rounded-xl" />
+                          <input type="text" value={editFormData.nama_ayah || ''} onChange={(e) => setEditFormData({ ...editFormData, nama_ayah: e.target.value })} className="w-full p-2 bg-white border border-slate-200 rounded-xl" />
                         </div>
                         <div>
                           <label className="font-semibold text-slate-700 block mb-1">NIK Ayah <span className="text-slate-400">(Opsional)</span></label>
-                          <input type="text" value={editFormData.nik_ayah || ''} onChange={(e) => setEditFormData({ ...editFormData, nik_ayah: e.target.value })} className="w-full p-2 bg-white border rounded-xl font-mono" />
+                          <input type="text" value={editFormData.nik_ayah || ''} onChange={(e) => setEditFormData({ ...editFormData, nik_ayah: e.target.value })} className="w-full p-2 bg-white border border-slate-200 rounded-xl tabular-nums" />
                         </div>
                         <div>
                           <label className="font-semibold text-slate-700 block mb-1">Pendidikan Ayah <span className="text-rose-600">*Wajib</span></label>
-                          <input type="text" placeholder="SD/SMP/SMA/S1..." value={editFormData.pendidikan_ayah || ''} onChange={(e) => setEditFormData({ ...editFormData, pendidikan_ayah: e.target.value })} className="w-full p-2 bg-white border rounded-xl" />
+                          <input type="text" placeholder="SD/SMP/SMA/S1..." value={editFormData.pendidikan_ayah || ''} onChange={(e) => setEditFormData({ ...editFormData, pendidikan_ayah: e.target.value })} className="w-full p-2 bg-white border border-slate-200 rounded-xl" />
                         </div>
                         <div>
                           <label className="font-semibold text-slate-700 block mb-1">Pekerjaan Ayah <span className="text-rose-600">*Wajib</span></label>
-                          <input type="text" value={editFormData.pekerjaan_ayah || ''} onChange={(e) => setEditFormData({ ...editFormData, pekerjaan_ayah: e.target.value })} className="w-full p-2 bg-white border rounded-xl" />
+                          <input type="text" value={editFormData.pekerjaan_ayah || ''} onChange={(e) => setEditFormData({ ...editFormData, pekerjaan_ayah: e.target.value })} className="w-full p-2 bg-white border border-slate-200 rounded-xl" />
                         </div>
                         <div>
                           <label className="font-semibold text-slate-700 block mb-1">Penghasilan Ayah <span className="text-slate-400">(Opsional)</span></label>
-                          <input type="text" value={editFormData.penghasilan_ayah || ''} onChange={(e) => setEditFormData({ ...editFormData, penghasilan_ayah: e.target.value })} className="w-full p-2 bg-white border rounded-xl" />
+                          <input type="text" value={editFormData.penghasilan_ayah || ''} onChange={(e) => setEditFormData({ ...editFormData, penghasilan_ayah: e.target.value })} className="w-full p-2 bg-white border border-slate-200 rounded-xl" />
                         </div>
                         <div>
                           <label className="font-semibold text-slate-700 block mb-1">No. HP/WA Ayah <span className="text-slate-400">(Opsional)</span></label>
-                          <input type="text" value={editFormData.no_wa_ayah || ''} onChange={(e) => setEditFormData({ ...editFormData, no_wa_ayah: e.target.value })} className="w-full p-2 bg-white border rounded-xl font-mono" />
+                          <input type="text" value={editFormData.no_wa_ayah || ''} onChange={(e) => setEditFormData({ ...editFormData, no_wa_ayah: e.target.value })} className="w-full p-2 bg-white border border-slate-200 rounded-xl tabular-nums" />
                         </div>
                       </div>
                     )}
                   </div>
 
                   <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
-                    <div className="flex justify-between items-center">
+                    <div className="flex flex-wrap justify-between items-center gap-2">
                       <span className="font-bold text-slate-800">Data Ibu Kandung</span>
-                      <select
-                        value={editFormData.status_ibu || 'Hidup'}
-                        onChange={(e) => setEditFormData({ ...editFormData, status_ibu: e.target.value })}
-                        className="px-3 py-1.5 bg-white border rounded-lg font-bold text-emerald-800"
-                      >
-                        <option value="Hidup">Status Ibu: Masih Hidup</option>
-                        <option value="Meninggal">Status Ibu: Meninggal Dunia</option>
-                      </select>
+                      <div className="w-56">
+                        <CustomDropdown
+                          size="sm"
+                          align="right"
+                          value={editFormData.status_ibu || 'Hidup'}
+                          onChange={(val) => setEditFormData({ ...editFormData, status_ibu: val })}
+                          options={[
+                            { value: 'Hidup', label: 'Status Ibu: Masih Hidup' },
+                            { value: 'Meninggal', label: 'Status Ibu: Meninggal Dunia' },
+                          ]}
+                        />
+                      </div>
                     </div>
 
                     {editFormData.status_ibu === 'Meninggal' ? (

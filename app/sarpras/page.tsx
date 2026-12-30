@@ -27,6 +27,7 @@ import {
   ClipboardCheck,
 } from 'lucide-react';
 import SarprasQuickReportModal from '@/components/SarprasQuickReportModal';
+import { CustomDatePicker, CustomDropdown } from '@/components/ui';
 import {
   type SarprasInventarisItem,
   type SarprasLaporanItem,
@@ -993,43 +994,60 @@ export default function SarprasPage() {
         />
 
         {/* PAGE HEADER */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 flex items-center gap-2.5">
-              <Package className="w-6 h-6 text-emerald-600 shrink-0" />
-              Sarpras &amp; Inventaris Pondok
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-500 mt-1">
-              Pencatatan inventaris per ruangan serta penanganan laporan kerusakan dari tahap masuk hingga selesai.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full lg:w-auto">
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
+          <div className="flex items-start justify-between gap-3 min-w-0">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                <Package className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <h1 className="text-lg sm:text-xl font-bold text-slate-900 truncate">
+                  Sarpras &amp; Inventaris
+                </h1>
+                <p className="text-xs text-slate-500 mt-0.5 truncate">
+                  Inventaris ruangan &amp; penanganan laporan kerusakan
+                </p>
+              </div>
+            </div>
             <button
               type="button"
               onClick={() => void loadAllData()}
               disabled={loading}
-              className="min-h-[40px] px-3 py-2 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 text-xs font-semibold rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
+              title="Muat Ulang"
+              aria-label="Muat Ulang"
+              className="lg:hidden w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 flex items-center justify-center shrink-0 transition-colors disabled:opacity-50"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-              Muat Ulang
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2 w-full lg:w-auto">
+            <button
+              type="button"
+              onClick={() => void loadAllData()}
+              disabled={loading}
+              title="Muat Ulang"
+              aria-label="Muat Ulang"
+              className="hidden lg:flex w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 items-center justify-center shrink-0 transition-colors disabled:opacity-50"
+            >
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
 
             {canEditSarpras && (
               <button
                 type="button"
                 onClick={openAddInvModal}
-                className="min-h-[40px] px-3.5 py-2 bg-white hover:bg-emerald-50 border border-emerald-600 text-emerald-700 text-xs font-bold rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
+                className="flex-1 lg:flex-none min-h-[38px] px-3.5 py-2 bg-white hover:bg-emerald-50 border border-emerald-600 text-emerald-700 text-xs font-semibold rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
               >
                 <Plus className="w-4 h-4" />
-                Tambah Inventaris
+                Inventaris
               </button>
             )}
 
             <button
               type="button"
               onClick={() => setShowQuickReportModal(true)}
-              className="min-h-[40px] px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
+              className="flex-1 lg:flex-none min-h-[38px] px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-xs inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <Camera className="w-4 h-4" />
               Lapor Kerusakan
@@ -1199,33 +1217,36 @@ export default function SarprasPage() {
               </div>
 
               <div className="md:col-span-3">
-                <select
+                <CustomDropdown
+                  size="sm"
                   value={laporanStatusFilter}
-                  onChange={(e) =>
-                    setLaporanStatusFilter(e.target.value as 'semua' | StatusLaporanSarpras)
+                  onChange={(val) =>
+                    setLaporanStatusFilter(val as 'semua' | StatusLaporanSarpras)
                   }
-                  className="w-full px-3 py-2.5 border border-slate-300 rounded-xl bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                >
-                  <option value="semua">Semua Status Tiket</option>
-                  <option value="menunggu">Menunggu ({kpiStats.menunggu})</option>
-                  <option value="diproses">Sedang Diproses ({kpiStats.diproses})</option>
-                  <option value="selesai">Selesai ({kpiStats.selesai})</option>
-                </select>
+                  options={[
+                    { value: 'semua', label: 'Semua Status Tiket' },
+                    { value: 'menunggu', label: `Menunggu (${kpiStats.menunggu})` },
+                    { value: 'diproses', label: `Sedang Diproses (${kpiStats.diproses})` },
+                    { value: 'selesai', label: `Selesai (${kpiStats.selesai})` },
+                  ]}
+                />
               </div>
 
               <div className="md:col-span-3">
-                <select
+                <CustomDropdown
+                  size="sm"
+                  align="right"
                   value={laporanUrgensiFilter}
-                  onChange={(e) =>
-                    setLaporanUrgensiFilter(e.target.value as 'semua' | UrgensiSarpras)
+                  onChange={(val) =>
+                    setLaporanUrgensiFilter(val as 'semua' | UrgensiSarpras)
                   }
-                  className="w-full px-3 py-2.5 border border-slate-300 rounded-xl bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                >
-                  <option value="semua">Semua Urgensi</option>
-                  <option value="darurat">Darurat</option>
-                  <option value="penting">Penting</option>
-                  <option value="biasa">Biasa</option>
-                </select>
+                  options={[
+                    { value: 'semua', label: 'Semua Urgensi' },
+                    { value: 'darurat', label: 'Darurat' },
+                    { value: 'penting', label: 'Penting' },
+                    { value: 'biasa', label: 'Biasa' },
+                  ]}
+                />
               </div>
             </div>
 
@@ -1552,48 +1573,45 @@ export default function SarprasPage() {
                 </div>
 
                 <div className="md:col-span-3">
-                  <select
+                  <CustomDropdown
+                    size="sm"
+                    searchable={roomFilterOptions.length > 8}
                     value={invRoomFilter}
-                    onChange={(e) => setInvRoomFilter(e.target.value)}
-                    className="w-full px-3 py-2.5 border border-slate-300 rounded-xl bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                  >
-                    <option value="semua">Semua Ruangan / Kamar</option>
-                    {roomFilterOptions.map((r) => (
-                      <option key={r} value={r}>
-                        {r}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setInvRoomFilter}
+                    options={[
+                      { value: 'semua', label: 'Semua Ruangan / Kamar' },
+                      ...roomFilterOptions.map((r) => ({ value: r, label: r })),
+                    ]}
+                  />
                 </div>
 
                 <div className="md:col-span-3">
-                  <select
+                  <CustomDropdown
+                    size="sm"
                     value={invKategoriFilter}
-                    onChange={(e) => setInvKategoriFilter(e.target.value)}
-                    className="w-full px-3 py-2.5 border border-slate-300 rounded-xl bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                  >
-                    <option value="semua">Semua Kategori</option>
-                    {SARPRAS_KATEGORI.map((k) => (
-                      <option key={k} value={k}>
-                        {k}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setInvKategoriFilter}
+                    options={[
+                      { value: 'semua', label: 'Semua Kategori' },
+                      ...SARPRAS_KATEGORI.map((k) => ({ value: k, label: k })),
+                    ]}
+                  />
                 </div>
 
                 <div className="md:col-span-2">
-                  <select
+                  <CustomDropdown
+                    size="sm"
+                    align="right"
                     value={invKondisiFilter}
-                    onChange={(e) =>
-                      setInvKondisiFilter(e.target.value as 'semua' | KondisiAsetSarpras)
+                    onChange={(val) =>
+                      setInvKondisiFilter(val as 'semua' | KondisiAsetSarpras)
                     }
-                    className="w-full px-3 py-2.5 border border-slate-300 rounded-xl bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                  >
-                    <option value="semua">Semua Kondisi</option>
-                    <option value="baik">Baik</option>
-                    <option value="rusak_ringan">Rusak Ringan</option>
-                    <option value="rusak_berat">Rusak Berat</option>
-                  </select>
+                    options={[
+                      { value: 'semua', label: 'Semua Kondisi' },
+                      { value: 'baik', label: 'Baik' },
+                      { value: 'rusak_ringan', label: 'Rusak Ringan' },
+                      { value: 'rusak_berat', label: 'Rusak Berat' },
+                    ]}
+                  />
                 </div>
               </div>
 
@@ -1702,26 +1720,26 @@ export default function SarprasPage() {
                           <td className="py-3 px-4 font-semibold text-slate-700">
                             {item.ruangan}
                           </td>
-                          <td className="py-3 px-4 text-right font-mono tabular-nums font-bold text-slate-800 whitespace-nowrap">
+                          <td className="py-3 px-4 text-right tabular-nums font-semibold text-slate-800 whitespace-nowrap">
                             {item.jumlah} {item.satuan}
                           </td>
-                          <td className="py-3 px-4">
-                            <select
-                              value={item.kondisi}
+                          <td className="py-3 px-4 min-w-[140px]">
+                            <CustomDropdown
+                              size="sm"
                               disabled={!canEditSarpras}
-                              onChange={(e) =>
+                              value={item.kondisi}
+                              onChange={(val) =>
                                 void handleQuickKondisiChange(
                                   item,
-                                  e.target.value as KondisiAsetSarpras
+                                  val as KondisiAsetSarpras
                                 )
                               }
-                              aria-label={`Ubah kondisi ${item.nama_barang}`}
-                              className={`px-2 py-1 rounded-lg border text-[11px] font-bold focus:outline-none ${KONDISI_META[item.kondisi].badge} ${canEditSarpras ? 'cursor-pointer' : 'opacity-80 cursor-not-allowed'}`}
-                            >
-                              <option value="baik">Baik</option>
-                              <option value="rusak_ringan">Rusak Ringan</option>
-                              <option value="rusak_berat">Rusak Berat</option>
-                            </select>
+                              options={[
+                                { value: 'baik', label: 'Baik' },
+                                { value: 'rusak_ringan', label: 'Rusak Ringan' },
+                                { value: 'rusak_berat', label: 'Rusak Berat' },
+                              ]}
+                            />
                           </td>
                           <td className="py-3 px-4 text-right tabular-nums whitespace-nowrap">
                             <span className="font-bold text-slate-800 block">
@@ -1810,20 +1828,23 @@ export default function SarprasPage() {
 
                       {canEditSarpras && (
                         <div className="flex items-center gap-2 pt-1">
-                          <select
-                            value={item.kondisi}
-                            onChange={(e) =>
-                              void handleQuickKondisiChange(
-                                item,
-                                e.target.value as KondisiAsetSarpras
-                              )
-                            }
-                            className="flex-1 min-h-[40px] px-2.5 py-1.5 border border-slate-300 rounded-xl bg-white text-slate-800 font-semibold text-xs"
-                          >
-                            <option value="baik">Kondisi: Baik</option>
-                            <option value="rusak_ringan">Kondisi: Rusak Ringan</option>
-                            <option value="rusak_berat">Kondisi: Rusak Berat</option>
-                          </select>
+                          <div className="flex-1 min-w-[140px]">
+                            <CustomDropdown
+                              size="sm"
+                              value={item.kondisi}
+                              onChange={(val) =>
+                                void handleQuickKondisiChange(
+                                  item,
+                                  val as KondisiAsetSarpras
+                                )
+                              }
+                              options={[
+                                { value: 'baik', label: 'Kondisi: Baik' },
+                                { value: 'rusak_ringan', label: 'Kondisi: Rusak Ringan' },
+                                { value: 'rusak_berat', label: 'Kondisi: Rusak Berat' },
+                              ]}
+                            />
+                          </div>
                           <button
                             type="button"
                             onClick={() => openEditInvModal(item)}
@@ -1873,15 +1894,18 @@ export default function SarprasPage() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  <select
-                    value={cleanupAgeMonths}
-                    onChange={(e) => setCleanupAgeMonths(Number(e.target.value))}
-                    className="min-h-[40px] px-3 py-2 border border-slate-300 rounded-xl bg-white text-slate-800 font-semibold"
-                  >
-                    <option value={6}>Selesai &gt; 6 Bulan Lalu</option>
-                    <option value={3}>Selesai &gt; 3 Bulan Lalu</option>
-                    <option value={0}>Semua Laporan Selesai</option>
-                  </select>
+                  <div className="min-w-[190px]">
+                    <CustomDropdown
+                      size="sm"
+                      value={String(cleanupAgeMonths)}
+                      onChange={(val) => setCleanupAgeMonths(Number(val))}
+                      options={[
+                        { value: '6', label: 'Selesai > 6 Bulan Lalu' },
+                        { value: '3', label: 'Selesai > 3 Bulan Lalu' },
+                        { value: '0', label: 'Semua Laporan Selesai' },
+                      ]}
+                    />
+                  </div>
                   <button
                     type="button"
                     disabled={cleanupCandidates.length === 0 || saving}
@@ -1908,18 +1932,18 @@ export default function SarprasPage() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <select
-                    value={rekapMonthFilter}
-                    onChange={(e) => setRekapMonthFilter(e.target.value)}
-                    className="min-h-[38px] px-3 py-1.5 border border-slate-300 rounded-xl bg-white text-slate-800 font-semibold"
-                  >
-                    <option value="semua">Semua Bulan</option>
-                    {rekapMonthOptions.map((m) => (
-                      <option key={m} value={m}>
-                        Periode {m}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="min-w-[155px]">
+                    <CustomDropdown
+                      size="sm"
+                      align="right"
+                      value={rekapMonthFilter}
+                      onChange={setRekapMonthFilter}
+                      options={[
+                        { value: 'semua', label: 'Semua Bulan' },
+                        ...rekapMonthOptions.map((m) => ({ value: m, label: `Periode ${m}` })),
+                      ]}
+                    />
+                  </div>
                   <button
                     type="button"
                     disabled={rekapBiayaRows.length === 0}
@@ -2270,21 +2294,16 @@ export default function SarprasPage() {
                       </button>
                     </div>
                     {invRuanganMode === 'preset' ? (
-                      <select
+                      <CustomDropdown
+                        size="sm"
+                        searchable={roomFilterOptions.length > 8}
                         value={invRuanganPreset}
-                        onChange={(e) => {
-                          const nextRoom = e.target.value;
+                        onChange={(nextRoom) => {
                           setInvRuanganPreset(nextRoom);
                           if (!editingInv) setInvKode(generateKodeAset(nextRoom, inventarisList));
                         }}
-                        className="w-full px-3 py-2.5 border border-slate-300 rounded-xl bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                      >
-                        {roomFilterOptions.map((r) => (
-                          <option key={r} value={r}>
-                            {r}
-                          </option>
-                        ))}
-                      </select>
+                        options={roomFilterOptions.map((r) => ({ value: r, label: r }))}
+                      />
                     ) : (
                       <input
                         type="text"
@@ -2333,18 +2352,14 @@ export default function SarprasPage() {
                   </div>
 
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Kategori</label>
-                    <select
+                    <CustomDropdown
+                      size="sm"
+                      align="right"
+                      label="Kategori"
                       value={invKategori}
-                      onChange={(e) => setInvKategori(e.target.value)}
-                      className="w-full px-3 py-2.5 border border-slate-300 rounded-xl bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                    >
-                      {SARPRAS_KATEGORI.map((k) => (
-                        <option key={k} value={k}>
-                          {k}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setInvKategori}
+                      options={SARPRAS_KATEGORI.map((k) => ({ value: k, label: k }))}
+                    />
                   </div>
                 </div>
 
@@ -2356,35 +2371,32 @@ export default function SarprasPage() {
                       min={1}
                       value={invJumlah}
                       onChange={(e) => setInvJumlah(e.target.value)}
-                      className="w-full px-3 py-2.5 border border-slate-300 rounded-xl bg-white text-slate-900 font-mono tabular-nums"
+                      className="w-full px-3 py-2.5 border border-slate-200 rounded-xl bg-white text-slate-900 tabular-nums"
                       required
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Satuan</label>
-                    <select
+                    <CustomDropdown
+                      size="sm"
+                      label="Satuan"
                       value={invSatuan}
-                      onChange={(e) => setInvSatuan(e.target.value)}
-                      className="w-full px-3 py-2.5 border border-slate-300 rounded-xl bg-white text-slate-900"
-                    >
-                      {SARPRAS_SATUAN_OPTIONS.map((s) => (
-                        <option key={s} value={s}>
-                          {s}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setInvSatuan}
+                      options={SARPRAS_SATUAN_OPTIONS.map((s) => ({ value: s, label: s }))}
+                    />
                   </div>
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Kondisi</label>
-                    <select
+                    <CustomDropdown
+                      size="sm"
+                      align="right"
+                      label="Kondisi"
                       value={invKondisi}
-                      onChange={(e) => setInvKondisi(e.target.value as KondisiAsetSarpras)}
-                      className="w-full px-3 py-2.5 border border-slate-300 rounded-xl bg-white text-slate-900 font-semibold"
-                    >
-                      <option value="baik">Baik</option>
-                      <option value="rusak_ringan">Rusak Ringan</option>
-                      <option value="rusak_berat">Rusak Berat</option>
-                    </select>
+                      onChange={(val) => setInvKondisi(val as KondisiAsetSarpras)}
+                      options={[
+                        { value: 'baik', label: 'Baik' },
+                        { value: 'rusak_ringan', label: 'Rusak Ringan' },
+                        { value: 'rusak_berat', label: 'Rusak Berat' },
+                      ]}
+                    />
                   </div>
                 </div>
 
@@ -2726,15 +2738,11 @@ export default function SarprasPage() {
               <form onSubmit={handleDirectWorkSubmit} className="p-5 space-y-4 overflow-y-auto text-xs">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">
-                      Tanggal Pengerjaan <span className="text-rose-600">*</span>
-                    </label>
-                    <input
-                      type="date"
+                    <CustomDatePicker
+                      size="sm"
+                      label="Tanggal Pengerjaan *"
                       value={workTanggal}
-                      onChange={(e) => setWorkTanggal(e.target.value)}
-                      className="w-full px-3 py-2.5 border border-slate-300 rounded-xl bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                      required
+                      onChange={setWorkTanggal}
                     />
                   </div>
 
@@ -2754,17 +2762,14 @@ export default function SarprasPage() {
                       </button>
                     </div>
                     {workRuanganMode === 'preset' ? (
-                      <select
+                      <CustomDropdown
+                        size="sm"
+                        align="right"
+                        searchable={roomFilterOptions.length > 8}
                         value={workRuanganPreset}
-                        onChange={(e) => setWorkRuanganPreset(e.target.value)}
-                        className="w-full px-3 py-2.5 border border-slate-300 rounded-xl bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                      >
-                        {roomFilterOptions.map((r) => (
-                          <option key={r} value={r}>
-                            {r}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={setWorkRuanganPreset}
+                        options={roomFilterOptions.map((r) => ({ value: r, label: r }))}
+                      />
                     ) : (
                       <input
                         type="text"

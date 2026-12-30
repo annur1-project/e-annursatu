@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { supabase } from '@/lib/supabase';
+import { CustomDatePicker, CustomDropdown } from '@/components/ui';
 import * as XLSX from 'xlsx';
 import {
   Wallet,
@@ -3343,26 +3344,27 @@ export default function KeuanganPage() {
                   <Banknote className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
                   <span className="truncate">Tunai Bln Ini:</span>
                 </span>
-                <strong className="font-mono tabular-nums shrink-0">{formatRupiah(walletSummary.tunaiMasukBulanIni)}</strong>
+                <strong className="tabular-nums shrink-0">{formatRupiah(walletSummary.tunaiMasukBulanIni)}</strong>
               </div>
               <div className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-sky-50 border border-sky-200 text-sky-900 flex items-center justify-between sm:justify-start gap-1.5 min-w-0">
                 <span className="flex items-center gap-1 truncate">
                   <CreditCard className="w-3.5 h-3.5 text-sky-700 shrink-0" />
                   <span className="truncate">Transfer Bln Ini:</span>
                 </span>
-                <strong className="font-mono tabular-nums shrink-0">{formatRupiah(walletSummary.transferMasukBulanIni)}</strong>
+                <strong className="tabular-nums shrink-0">{formatRupiah(walletSummary.transferMasukBulanIni)}</strong>
               </div>
               <div className="col-span-2 sm:col-span-1 flex items-center gap-2">
                 <div className="flex-1 px-3 py-1.5 rounded-xl bg-slate-900 text-white flex items-center justify-between sm:justify-start gap-1.5 min-w-0">
                   <span className="truncate">Total 4 Dompet Tunai:</span>
-                  <strong className="text-emerald-300 font-mono tabular-nums shrink-0">{formatRupiah(walletSummary.grandTotal)}</strong>
+                  <strong className="text-emerald-300 tabular-nums shrink-0">{formatRupiah(walletSummary.grandTotal)}</strong>
                 </div>
                 <button
                   onClick={fetchAllData}
                   title="Muat Ulang Data"
-                  className="p-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 shrink-0"
+                  aria-label="Muat Ulang Data"
+                  className="w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 flex items-center justify-center shrink-0 transition-colors"
                 >
-                  <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+                  <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
                 </button>
               </div>
             </div>
@@ -3376,7 +3378,7 @@ export default function KeuanganPage() {
                 <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider truncate">1. Pendaftaran (Tunai)</span>
                 <Building2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-blue-200 shrink-0" />
               </div>
-              <p className="text-sm sm:text-base font-extrabold text-white mt-1 tabular-nums font-mono">
+              <p className="text-sm sm:text-base font-extrabold text-white mt-1 tabular-nums">
                 {formatRupiah(walletSummary.totals.pendaftaran)}
               </p>
               <p className="hidden sm:block text-[10.5px] text-blue-100/90 mt-0.5 truncate">
@@ -3597,18 +3599,23 @@ export default function KeuanganPage() {
                       className="w-full pl-8 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-emerald-600"
                     />
                   </div>
-                  <select
+                  <CustomDropdown
                     value={loketKamarFilter}
-                    onChange={(e) => setLoketKamarFilter(e.target.value)}
-                    className="w-full px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl font-semibold text-slate-700 focus:outline-none focus:border-emerald-600"
-                  >
-                    <option value="SEMUA">Semua Kamar ({santriList.filter((s) => s.status !== 'boyong' && s.status !== 'alumni' && s.status !== 'pindah_al_burhany').length} Santri)</option>
-                    {allKamarOptions.map((km) => (
-                      <option key={km} value={km}>
-                        Kamar {km}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setLoketKamarFilter}
+                    size="sm"
+                    searchable={allKamarOptions.length > 8}
+                    searchPlaceholder="Cari kamar..."
+                    options={[
+                      {
+                        value: 'SEMUA',
+                        label: `Semua Kamar (${santriList.filter((s) => s.status !== 'boyong' && s.status !== 'alumni' && s.status !== 'pindah_al_burhany').length} Santri)`,
+                      },
+                      ...allKamarOptions.map((km) => ({
+                        value: km,
+                        label: `Kamar ${km}`,
+                      })),
+                    ]}
+                  />
                 </div>
 
                 {/* Daftar Kartu Santri (Scroll Internal) */}
@@ -3729,15 +3736,14 @@ export default function KeuanganPage() {
                       </div>
 
                       <div className="grid grid-cols-2 sm:flex items-center gap-2 text-xs shrink-0">
-                        <div>
-                          <label className="text-[10px] font-bold text-slate-500 block">Tahun Ajaran</label>
-                          <select
+                        <div className="min-w-[110px]">
+                          <label className="text-[10px] font-bold text-slate-500 block mb-0.5">Tahun Ajaran</label>
+                          <CustomDropdown
                             value={tahunAjaran}
-                            onChange={(e) => setTahunAjaran(e.target.value)}
-                            className="w-full sm:w-auto px-2.5 py-1 bg-white border border-slate-300 rounded-lg font-bold text-slate-800 text-xs"
-                          >
-                            {(() => {
-                              if (!todayStr && !tahunAjaran) return null;
+                            onChange={setTahunAjaran}
+                            size="sm"
+                            options={(() => {
+                              if (!todayStr && !tahunAjaran) return [];
                               const refYr = todayStr
                                 ? Number(todayStr.slice(0, 4))
                                 : Number(tahunAjaran.split('/')[0]);
@@ -3750,21 +3756,18 @@ export default function KeuanganPage() {
                                 opts.push(`${y}/${y + 1}`);
                               }
                               if (tahunAjaran && !opts.includes(tahunAjaran)) opts.push(tahunAjaran);
-                              return opts.map((ta) => (
-                                <option key={ta} value={ta}>
-                                  {ta}
-                                </option>
-                              ));
+                              return opts.map((ta) => ({ value: ta, label: ta }));
                             })()}
-                          </select>
+                          />
                         </div>
-                        <div>
-                          <label className="text-[10px] font-bold text-slate-500 block">Tanggal Transaksi</label>
-                          <input
-                            type="date"
+                        <div className="min-w-[140px]">
+                          <label className="text-[10px] font-bold text-slate-500 block mb-0.5">Tanggal Transaksi</label>
+                          <CustomDatePicker
                             value={tglBayarInput}
-                            onChange={(e) => setTglBayarInput(e.target.value)}
-                            className="w-full sm:w-auto px-2.5 py-1 bg-white border border-slate-300 rounded-lg font-semibold text-slate-800 text-xs"
+                            onChange={setTglBayarInput}
+                            size="sm"
+                            align="right"
+                            clearable={false}
                           />
                         </div>
                       </div>
@@ -4413,21 +4416,18 @@ export default function KeuanganPage() {
                       className="w-full pl-8 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-emerald-600"
                     />
                   </div>
-                  <div className="flex items-center gap-2">
-                    <select
+                  <div className="w-full">
+                    <CustomDropdown
                       value={kuitansiBulanFilter}
-                      onChange={(e) => setKuitansiBulanFilter(e.target.value)}
-                      className="w-full px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl font-semibold text-slate-700"
-                    >
-                      <option value="SEMUA">Semua Tanggal Transaksi</option>
-                      {Array.from(new Set(kuitansiGroups.map((k) => (k.tgl_bayar || '').slice(0, 7))))
-                        .filter(Boolean)
-                        .map((ym) => (
-                          <option key={ym} value={ym}>
-                            Bulan {ym}
-                          </option>
-                        ))}
-                    </select>
+                      onChange={setKuitansiBulanFilter}
+                      size="sm"
+                      options={[
+                        { value: 'SEMUA', label: 'Semua Tanggal Transaksi' },
+                        ...Array.from(new Set(kuitansiGroups.map((k) => (k.tgl_bayar || '').slice(0, 7))))
+                          .filter(Boolean)
+                          .map((ym) => ({ value: ym, label: `Bulan ${ym}` })),
+                      ]}
+                    />
                   </div>
                 </div>
 
@@ -4645,18 +4645,22 @@ export default function KeuanganPage() {
                       />
                     </div>
 
-                    <select
-                      value={tagihanKamarFilter}
-                      onChange={(e) => setTagihanKamarFilter(e.target.value)}
-                      className="min-h-[38px] px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl font-semibold"
-                    >
-                      <option value="SEMUA">Semua Kamar</option>
-                      {allKamarOptions.map((km) => (
-                        <option key={km} value={km}>
-                          Kamar {km}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="min-w-[160px]">
+                      <CustomDropdown
+                        value={tagihanKamarFilter}
+                        onChange={setTagihanKamarFilter}
+                        size="sm"
+                        searchable={allKamarOptions.length > 8}
+                        searchPlaceholder="Cari kamar..."
+                        options={[
+                          { value: 'SEMUA', label: 'Semua Kamar' },
+                          ...allKamarOptions.map((km) => ({
+                            value: km,
+                            label: `Kamar ${km}`,
+                          })),
+                        ]}
+                      />
+                    </div>
 
                     <div className="sm:col-span-2 lg:col-span-auto inline-flex items-center rounded-xl bg-white border border-slate-200 p-0.5 text-xs overflow-x-auto max-w-full">
                       <button
@@ -5020,58 +5024,59 @@ export default function KeuanganPage() {
                 {/* FILTER & RINGKASAN ARUS KAS FILTERED */}
                 <div className="space-y-2.5">
                   <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-2 text-xs">
-                    <select
+                    <CustomDropdown
                       value={kasBulanFilter}
-                      onChange={(e) => setKasBulanFilter(e.target.value)}
-                      className="min-h-[38px] px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl font-bold text-slate-700"
-                    >
-                      <option value="SEMUA">Semua Bulan</option>
-                      {Array.from(
-                        new Set([
-                          currentMonthStr,
-                          ...kasTransaksi.map((t) => (t.tgl_transaksi || '').slice(0, 7)),
-                        ])
-                      )
-                        .filter(Boolean)
-                        .sort((a, b) => b.localeCompare(a))
-                        .map((ym) => (
-                          <option key={ym} value={ym}>
-                            Bulan {ym}
-                          </option>
-                        ))}
-                    </select>
+                      onChange={setKasBulanFilter}
+                      size="sm"
+                      options={[
+                        { value: 'SEMUA', label: 'Semua Bulan' },
+                        ...Array.from(
+                          new Set([
+                            currentMonthStr,
+                            ...kasTransaksi.map((t) => (t.tgl_transaksi || '').slice(0, 7)),
+                          ])
+                        )
+                          .filter(Boolean)
+                          .sort((a, b) => b.localeCompare(a))
+                          .map((ym) => ({ value: ym, label: `Bulan ${ym}` })),
+                      ]}
+                    />
 
-                    <select
+                    <CustomDropdown
                       value={kasDompetFilter}
-                      onChange={(e) => setKasDompetFilter(e.target.value)}
-                      className="min-h-[38px] px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl font-semibold text-slate-700"
-                    >
-                      <option value="SEMUA">Semua 4 Dompet</option>
-                      <option value="pendaftaran">1. Dompet Pendaftaran</option>
-                      <option value="operasional">2. Syahriyah &amp; Tahunan</option>
-                      <option value="kas_pondok">3. Dompet Kas Lain-lain</option>
-                      <option value="mda">4. Dompet MDA</option>
-                    </select>
+                      onChange={setKasDompetFilter}
+                      size="sm"
+                      options={[
+                        { value: 'SEMUA', label: 'Semua 4 Dompet' },
+                        { value: 'pendaftaran', label: '1. Dompet Pendaftaran' },
+                        { value: 'operasional', label: '2. Syahriyah & Tahunan' },
+                        { value: 'kas_pondok', label: '3. Dompet Kas Lain-lain' },
+                        { value: 'mda', label: '4. Dompet MDA' },
+                      ]}
+                    />
 
-                    <select
+                    <CustomDropdown
                       value={kasTipeFilter}
-                      onChange={(e) => setKasTipeFilter(e.target.value)}
-                      className="min-h-[38px] px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl font-semibold text-slate-700"
-                    >
-                      <option value="SEMUA">Masuk &amp; Keluar</option>
-                      <option value="masuk">Pemasukan Saja</option>
-                      <option value="keluar">Pengeluaran Saja</option>
-                    </select>
+                      onChange={setKasTipeFilter}
+                      size="sm"
+                      options={[
+                        { value: 'SEMUA', label: 'Masuk & Keluar' },
+                        { value: 'masuk', label: 'Pemasukan Saja' },
+                        { value: 'keluar', label: 'Pengeluaran Saja' },
+                      ]}
+                    />
 
-                    <select
+                    <CustomDropdown
                       value={kasMetodeFilter}
-                      onChange={(e) => setKasMetodeFilter(e.target.value)}
-                      className="min-h-[38px] px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl font-semibold text-slate-700"
-                    >
-                      <option value="SEMUA">Tunai &amp; Transfer</option>
-                      <option value="tunai">Tunai (Cash)</option>
-                      <option value="transfer">Transfer Bank</option>
-                    </select>
+                      onChange={setKasMetodeFilter}
+                      size="sm"
+                      align="right"
+                      options={[
+                        { value: 'SEMUA', label: 'Tunai & Transfer' },
+                        { value: 'tunai', label: 'Tunai (Cash)' },
+                        { value: 'transfer', label: 'Transfer Bank' },
+                      ]}
+                    />
 
                     <div className="relative col-span-2 sm:col-span-4 lg:col-span-1">
                       <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -5446,18 +5451,20 @@ export default function KeuanganPage() {
                           className="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl"
                         />
                       </div>
-                      <select
+                      <CustomDropdown
                         value={migrasiKamarFilter}
-                        onChange={(e) => setMigrasiKamarFilter(e.target.value)}
-                        className="w-full px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl font-semibold"
-                      >
-                        <option value="SEMUA">Semua Kamar</option>
-                        {allKamarOptions.map((km) => (
-                          <option key={km} value={km}>
-                            Kamar {km}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={setMigrasiKamarFilter}
+                        size="sm"
+                        searchable={allKamarOptions.length > 8}
+                        searchPlaceholder="Cari kamar..."
+                        options={[
+                          { value: 'SEMUA', label: 'Semua Kamar' },
+                          ...allKamarOptions.map((km) => ({
+                            value: km,
+                            label: `Kamar ${km}`,
+                          })),
+                        ]}
+                      />
                     </div>
 
                     <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
@@ -5527,18 +5534,17 @@ export default function KeuanganPage() {
                             <label className="font-bold text-slate-800 block mb-1">
                               Lunas Syahriyah di Buku Lama s/d Bulan:
                             </label>
-                            <select
+                            <CustomDropdown
                               value={migrasiCutOffBulan}
-                              onChange={(e) => setMigrasiCutOffBulan(e.target.value)}
-                              className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl font-bold text-slate-800"
-                            >
-                              <option value="BELUM_ADA">-- Belum Ada yang Lunas di TA {tahunAjaran} --</option>
-                              {periodeListTA.map((p) => (
-                                <option key={p.periode} value={p.periode}>
-                                  Lunas s/d {p.nama} {p.tahun}
-                                </option>
-                              ))}
-                            </select>
+                              onChange={setMigrasiCutOffBulan}
+                              options={[
+                                { value: 'BELUM_ADA', label: `Belum Ada yang Lunas di TA ${tahunAjaran}` },
+                                ...periodeListTA.map((p) => ({
+                                  value: p.periode,
+                                  label: `Lunas s/d ${p.nama} ${p.tahun}`,
+                                })),
+                              ]}
+                            />
                             <p className="text-[10.5px] text-slate-500 mt-1">
                               Bulan setelah pilihan ini otomatis terbaca sebagai tunggakan aktif.
                             </p>
@@ -5685,44 +5691,43 @@ export default function KeuanganPage() {
 
               <div>
                 <label className="font-bold text-slate-700 block mb-1">Pilih Pos Dompet</label>
-                <select
+                <CustomDropdown
                   value={kasForm.dompet}
-                  onChange={(e) => setKasForm((p) => ({ ...p, dompet: e.target.value as DompetType }))}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-semibold"
-                >
-                  <option value="operasional">2. Dompet Syahriyah &amp; Iuran Tahunan (Operasional)</option>
-                  <option value="kas_pondok">3. Dompet Kas (Kotak Amal, Kantin, Lain-lain)</option>
-                  <option value="pendaftaran">1. Dompet Pendaftaran (PSB)</option>
-                  <option value="mda">4. Dompet MDA (Madin)</option>
-                </select>
+                  onChange={(val) => setKasForm((p) => ({ ...p, dompet: val as DompetType }))}
+                  options={[
+                    { value: 'operasional', label: '2. Dompet Syahriyah & Iuran Tahunan (Operasional)' },
+                    { value: 'kas_pondok', label: '3. Dompet Kas (Kotak Amal, Kantin, Lain-lain)' },
+                    { value: 'pendaftaran', label: '1. Dompet Pendaftaran (PSB)' },
+                    { value: 'mda', label: '4. Dompet MDA (Madin)' },
+                  ]}
+                />
               </div>
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="font-bold text-slate-700 block mb-1">Tanggal</label>
-                  <input
-                    type="date"
-                    required
+                  <CustomDatePicker
                     value={kasForm.tgl_transaksi}
-                    onChange={(e) => setKasForm((p) => ({ ...p, tgl_transaksi: e.target.value }))}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                    onChange={(val) => setKasForm((p) => ({ ...p, tgl_transaksi: val }))}
+                    clearable={false}
                   />
                 </div>
                 <div>
                   <label className="font-bold text-slate-700 block mb-1">Metode</label>
-                  <select
+                  <CustomDropdown
                     value={kasForm.metode_pembayaran}
-                    onChange={(e) =>
+                    onChange={(val) =>
                       setKasForm((p) => ({
                         ...p,
-                        metode_pembayaran: e.target.value as 'tunai' | 'transfer',
+                        metode_pembayaran: val as 'tunai' | 'transfer',
                       }))
                     }
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-semibold"
-                  >
-                    <option value="tunai">Tunai (Cash)</option>
-                    <option value="transfer">Transfer Bank</option>
-                  </select>
+                    align="right"
+                    options={[
+                      { value: 'tunai', label: 'Tunai (Cash)' },
+                      { value: 'transfer', label: 'Transfer Bank' },
+                    ]}
+                  />
                 </div>
               </div>
 
@@ -5876,36 +5881,39 @@ export default function KeuanganPage() {
                   />
                 </div>
                 <div>
-                  <label className="text-[10px] font-bold text-slate-600 block">Tanggal Cair</label>
-                  <input
-                    type="date"
+                  <label className="text-[10px] font-bold text-slate-600 block mb-0.5">Tanggal Cair</label>
+                  <CustomDatePicker
                     value={bisyarohTgl}
-                    onChange={(e) => setBisyarohTgl(e.target.value)}
-                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg"
+                    onChange={setBisyarohTgl}
+                    size="sm"
+                    clearable={false}
                   />
                 </div>
                 <div>
-                  <label className="text-[10px] font-bold text-slate-600 block">Sumber Dompet</label>
-                  <select
+                  <label className="text-[10px] font-bold text-slate-600 block mb-0.5">Sumber Dompet</label>
+                  <CustomDropdown
                     value={bisyarohDompet}
-                    onChange={(e) => setBisyarohDompet(e.target.value as DompetType)}
-                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg font-semibold"
-                  >
-                    <option value="operasional">Syahriyah &amp; Tahunan</option>
-                    <option value="mda">Dompet MDA</option>
-                    <option value="kas_pondok">Dompet Kas</option>
-                  </select>
+                    onChange={(val) => setBisyarohDompet(val as DompetType)}
+                    size="sm"
+                    options={[
+                      { value: 'operasional', label: 'Syahriyah & Tahunan' },
+                      { value: 'mda', label: 'Dompet MDA' },
+                      { value: 'kas_pondok', label: 'Dompet Kas' },
+                    ]}
+                  />
                 </div>
                 <div>
-                  <label className="text-[10px] font-bold text-slate-600 block">Metode</label>
-                  <select
+                  <label className="text-[10px] font-bold text-slate-600 block mb-0.5">Metode</label>
+                  <CustomDropdown
                     value={bisyarohMetode}
-                    onChange={(e) => setBisyarohMetode(e.target.value as 'tunai' | 'transfer')}
-                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg font-semibold"
-                  >
-                    <option value="tunai">Tunai</option>
-                    <option value="transfer">Transfer</option>
-                  </select>
+                    onChange={(val) => setBisyarohMetode(val as 'tunai' | 'transfer')}
+                    size="sm"
+                    align="right"
+                    options={[
+                      { value: 'tunai', label: 'Tunai' },
+                      { value: 'transfer', label: 'Transfer' },
+                    ]}
+                  />
                 </div>
               </div>
 
@@ -6023,20 +6031,23 @@ export default function KeuanganPage() {
                     className="w-full pl-8 pr-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-emerald-600"
                   />
                 </div>
-                <select
+                <CustomDropdown
                   value={loketKamarFilter}
-                  onChange={(e) => setLoketKamarFilter(e.target.value)}
-                  className="w-full px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl font-semibold text-slate-700 focus:outline-none focus:border-emerald-600"
-                >
-                  <option value="SEMUA">
-                    Semua Kamar ({santriList.filter((s) => s.status !== 'boyong' && s.status !== 'alumni' && s.status !== 'pindah_al_burhany').length} Santri)
-                  </option>
-                  {allKamarOptions.map((km) => (
-                    <option key={km} value={km}>
-                      Kamar {km}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setLoketKamarFilter}
+                  size="sm"
+                  searchable={allKamarOptions.length > 8}
+                  searchPlaceholder="Cari kamar..."
+                  options={[
+                    {
+                      value: 'SEMUA',
+                      label: `Semua Kamar (${santriList.filter((s) => s.status !== 'boyong' && s.status !== 'alumni' && s.status !== 'pindah_al_burhany').length} Santri)`,
+                    },
+                    ...allKamarOptions.map((km) => ({
+                      value: km,
+                      label: `Kamar ${km}`,
+                    })),
+                  ]}
+                />
               </div>
 
               <div className="flex-1 overflow-y-auto p-2.5 space-y-1.5">

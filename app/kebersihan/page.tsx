@@ -33,6 +33,12 @@ import {
   type KebersihanSesi,
   type KebersihanStatus,
 } from '@/lib/kebersihan';
+import {
+  ConfirmModal,
+  CustomDatePicker,
+  CustomDropdown,
+  ToastNotification,
+} from '@/components/ui';
 
 interface SantriOption {
   id: string;
@@ -61,7 +67,12 @@ export default function KebersihanPage() {
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [toast, setToast] = useState<{ open: boolean; type: 'success' | 'error'; text: string }>({
+    open: false,
+    type: 'success',
+    text: '',
+  });
+  const [deleteAreaTarget, setDeleteAreaTarget] = useState<KebersihanArea | null>(null);
 
   // Form Area Modal
   const [areaModalOpen, setAreaModalOpen] = useState(false);
@@ -83,8 +94,7 @@ export default function KebersihanPage() {
   const [evalModeFilter, setEvalModeFilter] = useState<'semua' | KebersihanMode>('semua');
 
   const showToast = useCallback((type: 'success' | 'error', text: string) => {
-    setToast({ type, text });
-    setTimeout(() => setToast(null), 4000);
+    setToast({ open: true, type, text });
   }, []);
 
   const handleDateChange = (nextDate: string) => {
@@ -260,6 +270,7 @@ export default function KebersihanPage() {
       const { error } = await supabase.from('kebersihan_area').delete().eq('id', area.id);
       if (error) throw error;
       showToast('success', `Area "${area.nama_area}" dihapus.`);
+      setDeleteAreaTarget(null);
       await fetchAll();
     } catch (err) {
       showToast('error', err instanceof Error ? err.message : 'Gagal menghapus area.');
@@ -402,99 +413,108 @@ export default function KebersihanPage() {
   };
 
   return (
-    <div className="max-w-7xl mx-auto space-y-6">
+    <div className="max-w-7xl mx-auto space-y-4">
       <TransparencyBanner moduleLabel="Kebersihan & Jadwal Piket" isReadOnly={isReadOnly} />
 
-      {toast && (
-        <div
-          className={`fixed bottom-20 md:bottom-6 right-4 z-50 rounded-xl px-4 py-3 text-sm font-semibold shadow-lg border ${
-            toast.type === 'success'
-              ? 'siap-btn-sidebar border'
-              : 'bg-rose-800 text-white border-rose-700'
-          }`}
-        >
-          {toast.text}
-        </div>
-      )}
+      <ToastNotification
+        open={toast.open}
+        variant={toast.type}
+        message={toast.text}
+        onClose={() => setToast((prev) => ({ ...prev, open: false }))}
+      />
+
+      <ConfirmModal
+        open={Boolean(deleteAreaTarget)}
+        variant="danger"
+        title="Hapus Area Piket?"
+        description={`Area "${deleteAreaTarget?.nama_area || ''}" akan dihapus dari daftar master area piket.`}
+        confirmLabel="Hapus Area"
+        loading={saving}
+        onConfirm={() => {
+          if (deleteAreaTarget) void handleDeleteArea(deleteAreaTarget);
+        }}
+        onCancel={() => setDeleteAreaTarget(null)}
+      />
 
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 flex items-center gap-2.5">
-            <Sparkles className="w-6 h-6 siap-text-accent" />
-            Kebersihan &amp; Jadwal Piket Pondok
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Plotting piket harian per santri (Sabtu–Kamis Pagi &amp; Sore), Ro&apos;an Jum&apos;at Pagi per kamar, dan rekap evaluasi.
-          </p>
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+            <Sparkles className="w-5 h-5" />
+          </div>
+          <div className="min-w-0">
+            <h1 className="text-lg sm:text-xl font-bold text-slate-900 truncate">
+              Kebersihan &amp; Piket
+            </h1>
+            <p className="text-xs text-slate-500 truncate">
+              Jadwal harian, Ro&apos;an Jum&apos;at &amp; evaluasi area
+            </p>
+          </div>
         </div>
 
         <button
           type="button"
           onClick={() => void fetchAll()}
-          className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-700 min-h-[42px]"
+          title="Muat ulang data"
+          aria-label="Muat ulang data"
+          className="w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-600 shrink-0 transition cursor-pointer"
         >
           <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-          Muat Ulang
         </button>
       </div>
 
       {/* Tabs */}
-      <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl w-full sm:w-fit overflow-x-auto border border-slate-200">
+      <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-2xl border border-slate-200 w-full sm:w-auto sm:inline-grid">
         <button
           type="button"
           onClick={() => setActiveTab('jadwal')}
-          className={`px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg transition whitespace-nowrap shrink-0 min-h-[40px] ${
+          className={`px-2 sm:px-4 py-2 text-xs sm:text-sm font-semibold rounded-xl transition truncate min-h-[38px] cursor-pointer ${
             activeTab === 'jadwal'
-              ? 'bg-white text-slate-900 shadow-xs'
+              ? 'bg-white text-emerald-700 shadow-xs'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          Jadwal &amp; Ceklis Piket
+          Jadwal
         </button>
         <button
           type="button"
           onClick={() => setActiveTab('area')}
-          className={`px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg transition whitespace-nowrap shrink-0 min-h-[40px] ${
+          className={`px-2 sm:px-4 py-2 text-xs sm:text-sm font-semibold rounded-xl transition truncate min-h-[38px] tabular-nums cursor-pointer ${
             activeTab === 'area'
-              ? 'bg-white text-slate-900 shadow-xs'
+              ? 'bg-white text-emerald-700 shadow-xs'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          Master Area Piket ({activeAreas.length})
+          Area ({activeAreas.length})
         </button>
         <button
           type="button"
           onClick={() => setActiveTab('evaluasi')}
-          className={`px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg transition whitespace-nowrap shrink-0 min-h-[40px] ${
+          className={`px-2 sm:px-4 py-2 text-xs sm:text-sm font-semibold rounded-xl transition truncate min-h-[38px] tabular-nums cursor-pointer ${
             activeTab === 'evaluasi'
-              ? 'bg-white text-slate-900 shadow-xs'
+              ? 'bg-white text-emerald-700 shadow-xs'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          Riwayat Tidak Terlaksana ({missedHistory.length})
+          Riwayat ({missedHistory.length})
         </button>
       </div>
 
       {activeTab === 'jadwal' && (
-        <div className="space-y-5">
+        <div className="space-y-4">
           {/* Toolbar Tanggal, Mode & Sesi */}
-          <div className="rounded-2xl bg-white border border-slate-200 p-4 sm:p-5 space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+          <div className="rounded-2xl bg-white border border-slate-200 p-3.5 sm:p-4 space-y-3">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-start">
               <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-                  Tanggal Pelaksanaan
-                </label>
-                <div className="relative">
-                  <Calendar className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="date"
-                    value={selectedDate}
-                    onChange={(e) => handleDateChange(e.target.value)}
-                    className="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-slate-300 bg-white text-slate-900 font-medium min-h-[42px]"
-                  />
-                </div>
-                <p className="text-xs text-slate-500 mt-1">{formatTanggalIndoKebersihan(selectedDate)}</p>
+                <CustomDatePicker
+                  label="Tanggal"
+                  size="sm"
+                  value={selectedDate}
+                  onChange={(nextDate) => handleDateChange(nextDate)}
+                />
+                <p className="text-[11px] text-slate-500 mt-1 tabular-nums">
+                  {formatTanggalIndoKebersihan(selectedDate)}
+                </p>
               </div>
 
               <div>
@@ -605,31 +625,26 @@ export default function KebersihanPage() {
           {canEdit && (
             <form
               onSubmit={handleAddPlotting}
-              className="rounded-2xl bg-white border border-slate-200 p-4 sm:p-5 space-y-4"
+              className="rounded-2xl bg-white border border-slate-200 p-3.5 sm:p-4 space-y-3"
             >
               <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <Plus className="w-4 h-4 siap-text-accent" />
+                <Plus className="w-4 h-4 text-emerald-600" />
                 {mode === 'harian'
-                  ? 'Plot Santri ke Area Piket Harian'
-                  : "Plot Kamar ke Area Ro'an Jum'at Pagi"}
+                  ? 'Plot Santri ke Area Piket'
+                  : "Plot Kamar ke Ro'an Jum'at"}
               </h2>
 
               <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Area Piket
-                  </label>
-                  <select
+                  <CustomDropdown
+                    label="Area Piket"
+                    size="sm"
                     value={plotAreaId}
-                    onChange={(e) => setPlotAreaId(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 min-h-[42px]"
-                  >
-                    {activeAreas.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.nama_area}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setPlotAreaId}
+                    searchable={activeAreas.length > 6}
+                    placeholder="Pilih area"
+                    options={activeAreas.map((a) => ({ value: a.id, label: a.nama_area }))}
+                  />
                 </div>
 
                 {mode === 'harian' ? (
@@ -696,7 +711,7 @@ export default function KebersihanPage() {
                             >
                               <div className="min-w-0">
                                 <p className="font-bold text-slate-900 truncate">{s.nama_lengkap}</p>
-                                <p className="text-[11px] text-slate-500 font-mono tabular-nums">
+                                <p className="text-[11px] text-slate-500 tabular-nums">
                                   NIS {s.nis || '-'}
                                 </p>
                               </div>
@@ -711,21 +726,15 @@ export default function KebersihanPage() {
                   </div>
                 ) : (
                   <div className="md:col-span-2">
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Pilih Kamar Bertugas (Ro&apos;an Serentak)
-                    </label>
-                    <select
+                    <CustomDropdown
+                      label="Pilih Kamar Bertugas (Ro'an Serentak)"
+                      size="sm"
                       value={plotKamar}
-                      onChange={(e) => setPlotKamar(e.target.value)}
-                      required
-                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 min-h-[42px]"
-                    >
-                      {kamarOptions.map((k) => (
-                        <option key={k} value={k}>
-                          Kamar {k}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setPlotKamar}
+                      searchable={kamarOptions.length > 6}
+                      placeholder="Pilih kamar"
+                      options={kamarOptions.map((k) => ({ value: k, label: `Kamar ${k}` }))}
+                    />
                   </div>
                 )}
 
@@ -902,8 +911,8 @@ export default function KebersihanPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => void handleDeleteArea(area)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 min-h-[38px]"
+                      onClick={() => setDeleteAreaTarget(area)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 min-h-[38px] cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                       Hapus
@@ -917,37 +926,45 @@ export default function KebersihanPage() {
       )}
 
       {activeTab === 'evaluasi' && (
-        <div className="rounded-2xl bg-white border border-slate-200 p-4 sm:p-6 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                <ClipboardList className="w-5 h-5 text-rose-700" />
-                Rekap &amp; Riwayat Ketidaklaksanaan Piket
-              </h2>
-              <p className="text-xs text-slate-500">
-                Bahan evaluasi pengurus terhadap santri maupun kamar dengan status Tidak Terlaksana.
-              </p>
+        <div className="rounded-2xl bg-white border border-slate-200 p-4 sm:p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+                <ClipboardList className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-sm sm:text-base font-bold text-slate-900 truncate">
+                  Riwayat Tidak Terlaksana
+                </h2>
+                <p className="text-xs text-slate-500 truncate">
+                  Evaluasi piket santri &amp; kamar
+                </p>
+              </div>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <div className="grid grid-cols-1 sm:flex sm:items-center gap-2 w-full sm:w-auto">
+              <div className="relative flex-1 sm:w-56">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   value={evalSearch}
                   onChange={(e) => setEvalSearch(e.target.value)}
                   placeholder="Cari santri / kamar / area..."
-                  className="pl-9 pr-3 py-2 text-xs sm:text-sm rounded-xl border border-slate-300 min-h-[40px]"
+                  className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border border-slate-200 bg-white min-h-[36px] focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
                 />
               </div>
-              <select
-                value={evalModeFilter}
-                onChange={(e) => setEvalModeFilter(e.target.value as 'semua' | KebersihanMode)}
-                className="rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm min-h-[40px]"
-              >
-                <option value="semua">Semua Mode</option>
-                <option value="harian">Piket Harian</option>
-                <option value="roan_jumat">Ro&apos;an Jum&apos;at</option>
-              </select>
+              <div className="sm:w-40">
+                <CustomDropdown
+                  size="sm"
+                  align="right"
+                  value={evalModeFilter}
+                  onChange={(val) => setEvalModeFilter(val as 'semua' | KebersihanMode)}
+                  options={[
+                    { value: 'semua', label: 'Semua Mode' },
+                    { value: 'harian', label: 'Piket Harian' },
+                    { value: 'roan_jumat', label: "Ro'an Jum'at" },
+                  ]}
+                />
+              </div>
             </div>
           </div>
 
@@ -956,44 +973,43 @@ export default function KebersihanPage() {
               Tidak ada catatan ketidaklaksanaan yang cocok dengan filter.
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs sm:text-sm">
-                <thead>
-                  <tr className="border-b border-slate-200 text-slate-500">
-                    <th className="py-2.5 pr-3 font-semibold">Tanggal</th>
-                    <th className="py-2.5 pr-3 font-semibold">Mode &amp; Sesi</th>
-                    <th className="py-2.5 pr-3 font-semibold">Area Piket</th>
-                    <th className="py-2.5 pr-3 font-semibold">Santri / Kamar</th>
-                    <th className="py-2.5 font-semibold">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {missedHistory.map((row) => (
-                    <tr key={row.id} className="hover:bg-slate-50">
-                      <td className="py-2.5 pr-3 whitespace-nowrap tabular-nums">
+            <div className="space-y-2.5">
+              {missedHistory.map((row) => {
+                const sesiText =
+                  row.mode === 'roan_jumat'
+                    ? "Ro'an Jum'at Pagi"
+                    : `Harian · ${row.sesi === 'pagi' ? 'Pagi' : 'Sore'}`;
+                const targetText =
+                  row.mode === 'roan_jumat'
+                    ? `Kamar ${row.kamar || '-'}`
+                    : `${row.santri_nama || '-'} (${row.kamar || '-'})`;
+                return (
+                  <div
+                    key={row.id}
+                    className="rounded-xl border border-slate-200 bg-slate-50/50 hover:bg-white p-3 transition space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-slate-600 tabular-nums truncate">
                         {formatTanggalIndoKebersihan(row.tanggal)}
-                      </td>
-                      <td className="py-2.5 pr-3 whitespace-nowrap">
-                        {row.mode === 'roan_jumat'
-                          ? "Ro'an Jum'at Pagi"
-                          : `Harian · ${row.sesi === 'pagi' ? 'Pagi' : 'Sore'}`}
-                      </td>
-                      <td className="py-2.5 pr-3 font-medium text-slate-800">{row.area_nama}</td>
-                      <td className="py-2.5 pr-3 font-semibold text-slate-900">
-                        {row.mode === 'roan_jumat'
-                          ? `Kamar ${row.kamar || '-'}`
-                          : `${row.santri_nama || '-'} (${row.kamar || '-'})`}
-                      </td>
-                      <td className="py-2.5">
-                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-rose-700">
-                          <AlertTriangle className="w-3.5 h-3.5" />
-                          Tidak Terlaksana
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                      </span>
+                      <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 border border-rose-200 px-2 py-0.5 text-[11px] font-semibold text-rose-700 shrink-0">
+                        <AlertTriangle className="w-3 h-3" />
+                        Tidak Terlaksana
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                      <p className="text-sm font-semibold text-slate-900 truncate">
+                        {targetText}
+                      </p>
+                      <div className="flex items-center gap-1.5 text-xs text-slate-500 min-w-0">
+                        <span className="font-medium text-slate-700 truncate">{row.area_nama}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="whitespace-nowrap">{sesiText}</span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>

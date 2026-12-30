@@ -25,6 +25,7 @@ import {
   Calendar,
   ArrowRightLeft,
 } from 'lucide-react';
+import { CustomDatePicker, CustomDropdown } from '@/components/ui';
 
 type JenisIzin = 'tidak_menginap' | 'menginap';
 type StatusIzinDb = 'disetujui' | 'kembali' | 'terlambat';
@@ -1443,36 +1444,49 @@ export default function PerizinanPage() {
       </div>
 
       {/* HEADER MODUL */}
-      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4 print:hidden">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-              <FileText className="w-6 h-6 text-emerald-700 shrink-0" />
-              Perizinan Pulang Santri
-            </h1>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 mt-1">
-              <span>Pedoman Pengurus {tahunAjaranLabel || 'Aktif'}</span>
-              <span aria-hidden="true">&middot;</span>
-              <span>Tidak Menginap Rp 5.000 (Default 17:00 WIB)</span>
-              <span aria-hidden="true">&middot;</span>
-              <span>Menginap Rp 10.000 (Maks 3 Hari)</span>
+      <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4 print:hidden">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
+          <div className="flex items-start justify-between gap-3 min-w-0">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                <FileText className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <h1 className="text-lg sm:text-xl font-bold text-slate-900 truncate">
+                  Perizinan Pulang Santri
+                </h1>
+                <p className="text-xs text-slate-500 mt-0.5 truncate tabular-nums">
+                  {tahunAjaranLabel || 'Aktif'} &middot; Harian Rp 5.000 &middot; Menginap Rp 10.000
+                </p>
+              </div>
             </div>
-          </div>
-
-          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={handleReload}
               disabled={loading}
-              className="px-3.5 py-2.5 sm:py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+              title="Muat Ulang"
+              aria-label="Muat Ulang"
+              className="lg:hidden w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 flex items-center justify-center shrink-0 transition-colors disabled:opacity-50"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-              Muat Ulang
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleReload}
+              disabled={loading}
+              title="Muat Ulang"
+              aria-label="Muat Ulang"
+              className="hidden lg:flex w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 items-center justify-center shrink-0 transition-colors disabled:opacity-50"
+            >
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
             <button
               type="button"
               onClick={handleExportExcel}
-              className="px-3.5 sm:px-4 py-2.5 sm:py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+              className="flex-1 lg:flex-none px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
             >
               <FileSpreadsheet className="w-4 h-4" />
               Ekspor Excel
@@ -1481,10 +1495,10 @@ export default function PerizinanPage() {
               <button
                 type="button"
                 onClick={openCreateModal}
-                className="col-span-2 sm:col-span-1 px-4 py-2.5 sm:py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 shadow-xs transition-colors"
+                className="flex-1 lg:flex-none px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 shadow-xs transition-colors"
               >
                 <Plus className="w-4 h-4" />
-                Buat Izin Pulang Baru
+                Buat Izin Baru
               </button>
             )}
           </div>
@@ -1593,39 +1607,46 @@ export default function PerizinanPage() {
           />
         </div>
 
-        <select
-          value={filterStatus}
-          onChange={(e) => setFilterStatus(e.target.value as FilterStatus)}
-          className="lg:col-span-3 min-h-[40px] bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 px-3 py-2 rounded-xl"
-        >
-          <option value="semua">Semua Status ({viewItems.length})</option>
-          <option value="sedang_pulang">Sedang Pulang ({kpiStats.sedangPulang})</option>
-          <option value="terlambat">Melewati Batas / Terlambat ({kpiStats.terlambat})</option>
-          <option value="kembali">Sudah Kembali ({kpiStats.sudahKembali})</option>
-        </select>
+        <div className="lg:col-span-3">
+          <CustomDropdown
+            size="sm"
+            value={filterStatus}
+            onChange={(val) => setFilterStatus(val as FilterStatus)}
+            options={[
+              { value: 'semua', label: `Semua Status (${viewItems.length})` },
+              { value: 'sedang_pulang', label: `Sedang Pulang (${kpiStats.sedangPulang})` },
+              { value: 'terlambat', label: `Terlambat (${kpiStats.terlambat})` },
+              { value: 'kembali', label: `Sudah Kembali (${kpiStats.sudahKembali})` },
+            ]}
+          />
+        </div>
 
-        <select
-          value={filterJenis}
-          onChange={(e) => setFilterJenis(e.target.value as 'semua' | JenisIzin)}
-          className="lg:col-span-3 min-h-[40px] bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 px-3 py-2 rounded-xl"
-        >
-          <option value="semua">Semua Jenis Izin</option>
-          <option value="tidak_menginap">Pulang Tidak Menginap (Rp 5.000)</option>
-          <option value="menginap">Pulang Menginap (Rp 10.000)</option>
-        </select>
+        <div className="lg:col-span-3">
+          <CustomDropdown
+            size="sm"
+            value={filterJenis}
+            onChange={(val) => setFilterJenis(val as 'semua' | JenisIzin)}
+            options={[
+              { value: 'semua', label: 'Semua Jenis Izin' },
+              { value: 'tidak_menginap', label: 'Tidak Menginap (Rp 5.000)' },
+              { value: 'menginap', label: 'Menginap (Rp 10.000)' },
+            ]}
+          />
+        </div>
 
-        <select
-          value={filterKamar}
-          onChange={(e) => setFilterKamar(e.target.value)}
-          className="sm:col-span-2 lg:col-span-2 min-h-[40px] bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 px-3 py-2 rounded-xl"
-        >
-          <option value="SEMUA">Semua Kamar</option>
-          {kamarOptions.map((km) => (
-            <option key={km} value={km}>
-              Kamar {km}
-            </option>
-          ))}
-        </select>
+        <div className="sm:col-span-2 lg:col-span-2">
+          <CustomDropdown
+            size="sm"
+            align="right"
+            searchable={kamarOptions.length > 8}
+            value={filterKamar}
+            onChange={setFilterKamar}
+            options={[
+              { value: 'SEMUA', label: 'Semua Kamar' },
+              ...kamarOptions.map((km) => ({ value: km, label: `Kamar ${km}` })),
+            ]}
+          />
+        </div>
       </div>
 
       {/* TAB 1: DAFTAR & KONTROL KEPULANGAN */}
@@ -2117,25 +2138,20 @@ export default function PerizinanPage() {
               </div>
               <div className="grid grid-cols-2 gap-2.5 text-xs">
                 <div>
-                  <label className="text-[11px] font-semibold text-slate-500 block mb-1">
-                    Dari Tanggal
-                  </label>
-                  <input
-                    type="date"
+                  <CustomDatePicker
+                    size="sm"
+                    label="Dari Tanggal"
                     value={rekapStartDate}
-                    onChange={(e) => setRekapStartDate(e.target.value)}
-                    className="w-full min-h-[38px] px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl font-semibold text-slate-800"
+                    onChange={setRekapStartDate}
                   />
                 </div>
                 <div>
-                  <label className="text-[11px] font-semibold text-slate-500 block mb-1">
-                    Sampai Tanggal
-                  </label>
-                  <input
-                    type="date"
+                  <CustomDatePicker
+                    size="sm"
+                    align="right"
+                    label="Sampai Tanggal"
                     value={rekapEndDate}
-                    onChange={(e) => setRekapEndDate(e.target.value)}
-                    className="w-full min-h-[38px] px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl font-semibold text-slate-800"
+                    onChange={setRekapEndDate}
                   />
                 </div>
               </div>
@@ -2316,11 +2332,11 @@ export default function PerizinanPage() {
       {showCreateModal && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 print:hidden">
           <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden">
-            <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-6 py-4 shrink-0 bg-white">
-              <div>
-                <h2 className="text-base font-bold text-slate-900">Buat Surat Izin Pulang Baru</h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Mengacu Tata Tertib Perizinan Pulang Pondok Pesantren An-Nur 1 ({tahunAjaranLabel || 'Aktif'})
+            <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 sm:px-6 py-4 shrink-0 bg-white">
+              <div className="min-w-0">
+                <h2 className="text-base font-bold text-slate-900">Buat Surat Izin Pulang</h2>
+                <p className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
+                  {tahunAjaranLabel || 'Aktif'} &middot; Harian Rp 5.000 / Menginap Rp 10.000
                 </p>
               </div>
               <button
@@ -2351,7 +2367,7 @@ export default function PerizinanPage() {
                         </div>
                         <div className="text-[11px] text-emerald-800 mt-0.5 tabular-nums">
                           Kamar <strong>{selectedFormSantri.kamar}</strong> &middot; NIS{' '}
-                          <span className="font-mono">{selectedFormSantri.nis}</span>
+                          <span className="tabular-nums">{selectedFormSantri.nis}</span>
                         </div>
                       </div>
                       <button
@@ -2411,7 +2427,7 @@ export default function PerizinanPage() {
                                     Kamar {s.kamar}
                                   </div>
                                 </div>
-                                <span className="text-[11px] font-mono text-slate-500 bg-slate-100 px-2 py-0.5 rounded shrink-0">
+                                <span className="text-[11px] tabular-nums text-slate-500 bg-slate-100 px-2 py-0.5 rounded-lg shrink-0">
                                   {s.nis}
                                 </span>
                               </button>
@@ -2464,27 +2480,21 @@ export default function PerizinanPage() {
                 {/* TANGGAL & BATAS JAM KEMBALI */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">Tanggal Berangkat</label>
-                    <input
-                      type="date"
-                      required
+                    <CustomDatePicker
+                      size="sm"
+                      label="Tanggal Berangkat"
                       value={formTglPulang}
-                      onChange={(e) => handleChangeFormTglPulang(e.target.value)}
-                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-semibold"
+                      onChange={handleChangeFormTglPulang}
                     />
                   </div>
 
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">
-                      Tanggal Rencana Kembali
-                    </label>
-                    <input
-                      type="date"
-                      required
+                    <CustomDatePicker
+                      size="sm"
+                      label="Tanggal Rencana Kembali"
                       value={formTglRencanaKembali}
                       min={formTglPulang}
-                      onChange={(e) => setFormTglRencanaKembali(e.target.value)}
-                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-semibold"
+                      onChange={setFormTglRencanaKembali}
                     />
                   </div>
 
@@ -2522,10 +2532,10 @@ export default function PerizinanPage() {
                           key={jam}
                           type="button"
                           onClick={() => setFormBatasJam(jam)}
-                          className={`px-2 py-1 rounded-lg font-mono font-bold border transition-colors ${
+                          className={`px-2 py-1 rounded-lg tabular-nums font-semibold border transition-colors ${
                             formBatasJam === jam
-                              ? 'bg-emerald-700 text-white border-emerald-700'
-                              : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                              ? 'bg-emerald-600 text-white border-emerald-600'
+                              : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
                           }`}
                         >
                           {jam}
@@ -2549,20 +2559,13 @@ export default function PerizinanPage() {
                 {/* ALASAN RESMI PEDOMAN & PEMBERI IZIN (AUTOCOMPLETE PENGURUS) */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">
-                      Kategori Alasan Resmi
-                    </label>
-                    <select
+                    <CustomDropdown
+                      size="sm"
+                      label="Kategori Alasan Resmi"
                       value={formKategori}
-                      onChange={(e) => setFormKategori(e.target.value)}
-                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-semibold text-slate-800"
-                    >
-                      {KATEGORI_ALASAN_PEDOMAN.map((kat) => (
-                        <option key={kat} value={kat}>
-                          {kat}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setFormKategori}
+                      options={KATEGORI_ALASAN_PEDOMAN.map((kat) => ({ value: kat, label: kat }))}
+                    />
                   </div>
 
                   <div className="relative">
@@ -2760,20 +2763,14 @@ export default function PerizinanPage() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="font-bold text-slate-700 block mb-1">Tanggal Kembali</label>
-                  <input
-                    type="date"
-                    required
+                  <CustomDatePicker
+                    size="sm"
+                    label="Tanggal Kembali"
                     value={returnTglAktual}
-                    onChange={(e) => {
-                      setReturnTglAktual(e.target.value);
-                      handleComputeReturnLatePreview(
-                        e.target.value,
-                        returnJamAktual,
-                        returnTarget
-                      );
+                    onChange={(val) => {
+                      setReturnTglAktual(val);
+                      handleComputeReturnLatePreview(val, returnJamAktual, returnTarget);
                     }}
-                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-semibold"
                   />
                 </div>
                 <div>
@@ -2813,15 +2810,16 @@ export default function PerizinanPage() {
                   <div className="font-bold text-rose-900">
                     Sanksi Melampaui Batas Izin: Denda Infaq Rp 20.000
                   </div>
-                  <select
+                  <CustomDropdown
+                    size="sm"
                     value={returnDendaStatus}
-                    onChange={(e) => setReturnDendaStatus(e.target.value as StatusDenda)}
-                    className="w-full px-3 py-2 bg-white border border-rose-300 rounded-xl font-semibold text-slate-800"
-                  >
-                    <option value="belum_bayar">Denda Rp 20.000 — Belum Dibayar</option>
-                    <option value="lunas">Denda Rp 20.000 — Sudah Lunas</option>
-                    <option value="dibebaskan">Dibebaskan (Sudah Konfirmasi ke Keamanan)</option>
-                  </select>
+                    onChange={(val) => setReturnDendaStatus(val as StatusDenda)}
+                    options={[
+                      { value: 'belum_bayar', label: 'Denda Rp 20.000 — Belum Dibayar' },
+                      { value: 'lunas', label: 'Denda Rp 20.000 — Sudah Lunas' },
+                      { value: 'dibebaskan', label: 'Dibebaskan (Konfirmasi Keamanan)' },
+                    ]}
+                  />
                 </div>
               )}
 

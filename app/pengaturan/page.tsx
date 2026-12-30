@@ -27,6 +27,7 @@ import {
   X,
 } from 'lucide-react';
 import Link from 'next/link';
+import { ConfirmModal, CustomDatePicker, CustomDropdown } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
 import {
@@ -251,6 +252,7 @@ function KelolaDompetSection({
   const [dompetError, setDompetError] = useState<{ code?: string; message: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [confirmDeleteDompet, setConfirmDeleteDompet] = useState<MasterDompetItem | null>(null);
 
   const [showDompetModal, setShowDompetModal] = useState(false);
   const [editingDompet, setEditingDompet] = useState<MasterDompetItem | null>(null);
@@ -370,9 +372,13 @@ function KelolaDompetSection({
     }
   };
 
-  const handleDeleteDompet = async (item: MasterDompetItem) => {
+  const handleDeleteDompet = (item: MasterDompetItem) => {
     if (!canManage || dompetTableMissing) return;
-    if (!confirm(`Hapus dompet "${item.nama_dompet}" secara permanen?`)) return;
+    setConfirmDeleteDompet(item);
+  };
+
+  const executeDeleteDompet = async (item: MasterDompetItem) => {
+    setConfirmDeleteDompet(null);
     setDeletingId(item.id);
     const { error } = await supabase.from('master_dompet').delete().eq('id', item.id);
     setDeletingId(null);
@@ -528,20 +534,18 @@ function KelolaDompetSection({
               </div>
 
               <div>
-                <label htmlFor="dompet_jenis" className="font-bold text-slate-700 block mb-1">
-                  Jenis Dompet *
-                </label>
-                <select
-                  id="dompet_jenis"
+                <CustomDropdown
+                  size="sm"
+                  label="Jenis Dompet *"
                   value={dompetForm.jenis}
-                  onChange={(e) =>
-                    setDompetForm({ ...dompetForm, jenis: e.target.value as JenisDompet })
+                  onChange={(val) =>
+                    setDompetForm({ ...dompetForm, jenis: val as JenisDompet })
                   }
-                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl"
-                >
-                  <option value="tunai">Tunai (Kas)</option>
-                  <option value="bank">Bank (Rekening Transfer)</option>
-                </select>
+                  options={[
+                    { value: 'tunai', label: 'Tunai (Kas)' },
+                    { value: 'bank', label: 'Bank (Rekening Transfer)' },
+                  ]}
+                />
               </div>
 
               {dompetForm.jenis === 'bank' && (
@@ -620,6 +624,22 @@ function KelolaDompetSection({
           </div>
         </div>
       )}
+      <ConfirmModal
+        open={Boolean(confirmDeleteDompet)}
+        variant="danger"
+        title="Hapus Dompet?"
+        description={
+          confirmDeleteDompet
+            ? `Hapus dompet "${confirmDeleteDompet.nama_dompet}" secara permanen?`
+            : ''
+        }
+        confirmLabel="Hapus"
+        cancelLabel="Batal"
+        onCancel={() => setConfirmDeleteDompet(null)}
+        onConfirm={() => {
+          if (confirmDeleteDompet) void executeDeleteDompet(confirmDeleteDompet);
+        }}
+      />
     </section>
   );
 }
@@ -640,6 +660,7 @@ function LocalSusunanDivisiTab({
   const [tableMissing, setTableMissing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [confirmDeleteDivisi, setConfirmDeleteDivisi] = useState<MasterDivisiItem | null>(null);
 
   const [showModal, setShowModal] = useState(false);
   const [editingItem, setEditingItem] = useState<MasterDivisiItem | null>(null);
@@ -768,9 +789,13 @@ function LocalSusunanDivisiTab({
     onToast('success', `Divisi "${item.nama_divisi}" sekarang ${nextAktif ? 'Aktif' : 'Nonaktif'}.`);
   };
 
-  const handleDelete = async (item: MasterDivisiItem) => {
+  const handleDelete = (item: MasterDivisiItem) => {
     if (!isSuperAdmin || tableMissing) return;
-    if (!confirm(`Hapus divisi "${item.nama_divisi}" secara permanen?`)) return;
+    setConfirmDeleteDivisi(item);
+  };
+
+  const executeDeleteDivisi = async (item: MasterDivisiItem) => {
+    setConfirmDeleteDivisi(null);
     const { error } = await supabase.from('master_divisi').delete().eq('id', item.id);
     if (error) {
       onToast('error', 'Gagal menghapus divisi: ' + error.message);
@@ -1011,23 +1036,18 @@ function LocalSusunanDivisiTab({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="divisi_kelompok" className="font-bold text-slate-700 block mb-1">
-                    Kelompok *
-                  </label>
-                  <select
-                    id="divisi_kelompok"
+                  <CustomDropdown
+                    size="sm"
+                    label="Kelompok *"
                     value={form.kelompok}
-                    onChange={(e) =>
-                      setForm({ ...form, kelompok: e.target.value as KelompokDivisi })
+                    onChange={(val) =>
+                      setForm({ ...form, kelompok: val as KelompokDivisi })
                     }
-                    className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl"
-                  >
-                    {KELOMPOK_DIVISI_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
+                    options={KELOMPOK_DIVISI_OPTIONS.map((opt) => ({
+                      value: opt.value,
+                      label: opt.label,
+                    }))}
+                  />
                 </div>
 
                 <div>
@@ -1043,27 +1063,22 @@ function LocalSusunanDivisiTab({
                     onChange={(e) =>
                       setForm({ ...form, urutan_tampil: Number(e.target.value || 1) })
                     }
-                    className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl font-mono tabular-nums"
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl tabular-nums"
                   />
                 </div>
               </div>
 
               <div>
-                <label htmlFor="divisi_modul" className="font-bold text-slate-700 block mb-1">
-                  Hubungkan ke Modul Akses
-                </label>
-                <select
-                  id="divisi_modul"
+                <CustomDropdown
+                  size="sm"
+                  label="Hubungkan ke Modul Akses"
                   value={form.kode_modul_akses}
-                  onChange={(e) => setForm({ ...form, kode_modul_akses: e.target.value })}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl"
-                >
-                  {KODE_MODUL_AKSES_OPTIONS.map((opt) => (
-                    <option key={opt.value || 'none'} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(val) => setForm({ ...form, kode_modul_akses: val })}
+                  options={KODE_MODUL_AKSES_OPTIONS.map((opt) => ({
+                    value: opt.value,
+                    label: opt.label,
+                  }))}
+                />
               </div>
 
               <div className="space-y-2 pt-1">
@@ -1111,6 +1126,22 @@ function LocalSusunanDivisiTab({
           </div>
         </div>
       )}
+      <ConfirmModal
+        open={Boolean(confirmDeleteDivisi)}
+        variant="danger"
+        title="Hapus Divisi?"
+        description={
+          confirmDeleteDivisi
+            ? `Hapus divisi "${confirmDeleteDivisi.nama_divisi}" secara permanen?`
+            : ''
+        }
+        confirmLabel="Hapus"
+        cancelLabel="Batal"
+        onCancel={() => setConfirmDeleteDivisi(null)}
+        onConfirm={() => {
+          if (confirmDeleteDivisi) void executeDeleteDivisi(confirmDeleteDivisi);
+        }}
+      />
     </div>
   );
 }
@@ -1190,6 +1221,13 @@ export default function PengaturanPage() {
   const [uploadingField, setUploadingField] = useState<string | null>(null);
   const [togglingItemId, setTogglingItemId] = useState<string | null>(null);
   const [deletingItemId, setDeletingItemId] = useState<string | null>(null);
+  const [confirmState, setConfirmState] = useState<{
+    title: string;
+    description: string;
+    confirmLabel: string;
+    variant: 'danger' | 'warning';
+    onConfirm: () => void;
+  } | null>(null);
   const [todayStr, setTodayStr] = useState('');
 
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
@@ -1772,10 +1810,21 @@ export default function PengaturanPage() {
     );
   };
 
-  const handleDeleteItemTarif = async (item: MasterPembayaranItem) => {
+  const handleDeleteItemTarif = (item: MasterPembayaranItem) => {
     if (!canManageFinance) return;
-    if (!confirm(`Hapus kategori pembayaran "${item.nama_item}" secara permanen?`)) return;
+    setConfirmState({
+      title: 'Hapus Kategori Pembayaran?',
+      description: `Hapus kategori pembayaran "${item.nama_item}" secara permanen?`,
+      confirmLabel: 'Hapus',
+      variant: 'danger',
+      onConfirm: () => {
+        setConfirmState(null);
+        void executeDeleteItemTarif(item);
+      },
+    });
+  };
 
+  const executeDeleteItemTarif = async (item: MasterPembayaranItem) => {
     setDeletingItemId(item.id);
     if (item.id.startsWith('seed-')) {
       setMasterItems((prev) => prev.filter((m) => m.id !== item.id));
@@ -2397,11 +2446,19 @@ export default function PengaturanPage() {
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <button
                       type="button"
-                      onClick={() => {
-                        if (!confirm('Kembalikan daftar paket PSB ke 2 paket standar (Reguler & VIP)?')) return;
-                        updatePendaftaran(() => ({ ...DEFAULT_SKEMA_PENDAFTARAN }));
-                        setPsbPaketList(buildDefaultPsbPaketList(DEFAULT_SKEMA_PENDAFTARAN));
-                      }}
+                      onClick={() =>
+                        setConfirmState({
+                          title: 'Reset Tarif PSB Standar?',
+                          description: 'Kembalikan daftar paket PSB ke 2 paket standar (Reguler & VIP)?',
+                          confirmLabel: 'Reset',
+                          variant: 'warning',
+                          onConfirm: () => {
+                            setConfirmState(null);
+                            updatePendaftaran(() => ({ ...DEFAULT_SKEMA_PENDAFTARAN }));
+                            setPsbPaketList(buildDefaultPsbPaketList(DEFAULT_SKEMA_PENDAFTARAN));
+                          },
+                        })
+                      }
                       className="min-h-[36px] px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
@@ -2534,10 +2591,18 @@ export default function PengaturanPage() {
                               </button>
                               <button
                                 type="button"
-                                onClick={() => {
-                                  if (!confirm(`Hapus paket "${pkt.nama || 'tanpa nama'}"?`)) return;
-                                  setPsbPaketList((prev) => prev.filter((p) => p.id !== pkt.id));
-                                }}
+                                onClick={() =>
+                                  setConfirmState({
+                                    title: 'Hapus Paket PSB?',
+                                    description: `Hapus paket "${pkt.nama || 'tanpa nama'}" dari daftar?`,
+                                    confirmLabel: 'Hapus',
+                                    variant: 'danger',
+                                    onConfirm: () => {
+                                      setConfirmState(null);
+                                      setPsbPaketList((prev) => prev.filter((p) => p.id !== pkt.id));
+                                    },
+                                  })
+                                }
                                 aria-label={`Hapus paket ${pkt.nama}`}
                                 title="Hapus Paket"
                                 className="min-h-[36px] px-2.5 py-1.5 bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 rounded-xl text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
@@ -2957,16 +3022,11 @@ export default function PengaturanPage() {
               </div>
 
               <div>
-                <label htmlFor="berlaku_mulai" className="font-bold text-slate-700 block mb-1">
-                  Berlaku Mulai Tanggal *
-                </label>
-                <input
-                  id="berlaku_mulai"
-                  type="date"
-                  required
+                <CustomDatePicker
+                  size="sm"
+                  label="Berlaku Mulai Tanggal *"
                   value={berlakuMulai}
-                  onChange={(e) => setBerlakuMulai(e.target.value)}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl"
+                  onChange={setBerlakuMulai}
                 />
               </div>
 
@@ -3039,40 +3099,37 @@ export default function PengaturanPage() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="tipe_periode_baru" className="font-bold text-slate-700 block mb-1">
-                    Jenis Periode *
-                  </label>
-                  <select
-                    id="tipe_periode_baru"
+                  <CustomDropdown
+                    size="sm"
+                    label="Jenis Periode *"
                     value={newItemForm.tipe_periode}
-                    onChange={(e) =>
+                    onChange={(val) =>
                       setNewItemForm({
                         ...newItemForm,
-                        tipe_periode: e.target.value as 'bulanan' | 'tahunan',
+                        tipe_periode: val as 'bulanan' | 'tahunan',
                       })
                     }
-                    className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl"
-                  >
-                    <option value="tahunan">Tahunan (Per Tahun Ajaran)</option>
-                    <option value="bulanan">Bulanan (12 Bulan)</option>
-                  </select>
+                    options={[
+                      { value: 'tahunan', label: 'Tahunan (Per Tahun Ajaran)' },
+                      { value: 'bulanan', label: 'Bulanan (12 Bulan)' },
+                    ]}
+                  />
                 </div>
 
                 <div>
-                  <label htmlFor="dompet_tujuan_baru" className="font-bold text-slate-700 block mb-1">
-                    Masuk ke Dompet *
-                  </label>
-                  <select
-                    id="dompet_tujuan_baru"
+                  <CustomDropdown
+                    size="sm"
+                    align="right"
+                    label="Masuk ke Dompet *"
                     value={newItemForm.dompet_tujuan}
-                    onChange={(e) => setNewItemForm({ ...newItemForm, dompet_tujuan: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl"
-                  >
-                    <option value="operasional">2. Syahriyah &amp; Tahunan</option>
-                    <option value="mda">4. Dompet MDA</option>
-                    <option value="kas_pondok">3. Dompet Kas</option>
-                    <option value="pendaftaran">1. Dompet Pendaftaran</option>
-                  </select>
+                    onChange={(val) => setNewItemForm({ ...newItemForm, dompet_tujuan: val })}
+                    options={[
+                      { value: 'operasional', label: '2. Syahriyah & Tahunan' },
+                      { value: 'mda', label: '4. Dompet MDA' },
+                      { value: 'kas_pondok', label: '3. Dompet Kas' },
+                      { value: 'pendaftaran', label: '1. Dompet Pendaftaran' },
+                    ]}
+                  />
                 </div>
               </div>
 
@@ -3090,21 +3147,17 @@ export default function PengaturanPage() {
                     onChange={(e) =>
                       setNewItemForm({ ...newItemForm, nominal_awal: Number(e.target.value) })
                     }
-                    className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl font-mono tabular-nums"
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl tabular-nums"
                   />
                 </div>
 
                 <div>
-                  <label htmlFor="berlaku_mulai_baru" className="font-bold text-slate-700 block mb-1">
-                    Berlaku Mulai *
-                  </label>
-                  <input
-                    id="berlaku_mulai_baru"
-                    type="date"
-                    required
+                  <CustomDatePicker
+                    size="sm"
+                    align="right"
+                    label="Berlaku Mulai *"
                     value={newItemForm.berlaku_mulai}
-                    onChange={(e) => setNewItemForm({ ...newItemForm, berlaku_mulai: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl"
+                    onChange={(val) => setNewItemForm({ ...newItemForm, berlaku_mulai: val })}
                   />
                 </div>
               </div>
@@ -3139,6 +3192,16 @@ export default function PengaturanPage() {
         </div>
       )}
 
+      <ConfirmModal
+        open={Boolean(confirmState)}
+        variant={confirmState?.variant ?? 'danger'}
+        title={confirmState?.title ?? ''}
+        description={confirmState?.description ?? ''}
+        confirmLabel={confirmState?.confirmLabel ?? 'Konfirmasi'}
+        cancelLabel="Batal"
+        onCancel={() => setConfirmState(null)}
+        onConfirm={() => confirmState?.onConfirm()}
+      />
     </div>
   );
 }
