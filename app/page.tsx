@@ -1,76 +1,39 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import {
-  Users,
+  AlertTriangle,
+  ArrowUpRight,
+  CheckCircle2,
+  CheckSquare,
+  ChevronRight,
+  Clock,
+  DoorOpen,
+  Package,
+  RefreshCw,
+  SlidersHorizontal,
+  UserPlus,
+  Utensils,
   Wallet,
   HeartPulse,
-  AlertTriangle,
-  Clock,
-  ArrowUpRight,
-  PlusCircle,
-  CheckCircle2,
-  CalendarCheck,
-  RefreshCw,
-  DoorOpen,
   ShieldAlert,
-  Utensils,
-  Package,
-  Camera,
-  Calendar,
-  Shirt,
-  CalendarDays,
-  SlidersHorizontal,
-  FileSpreadsheet,
-  MapPin,
-  MessageCircle,
-  Receipt,
 } from 'lucide-react';
-import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
-import SarprasQuickReportModal from '@/components/SarprasQuickReportModal';
 import QuickMenuConfigModal, { renderQuickMenuIcon } from '@/components/QuickMenuConfigModal';
+import { ToastNotification } from '@/components/ui';
 import {
   type DapurSesiMasak,
-  type DapurMenuJadwal,
-  type DapurKasItem,
   LS_DAPUR_SESI_KEY,
-  LS_DAPUR_MENU_KEY,
-  LS_DAPUR_KAS_KEY,
-  computeCookingTimelinessStats,
   fetchTableWithFallback,
-  formatTimeClock,
 } from '@/lib/dapur';
-import {
-  type SarprasInventarisItem,
-  type SarprasLaporanItem,
-  fetchSarprasInventaris,
-  fetchSarprasLaporan,
-} from '@/lib/sarpras';
-import {
-  type KegiatanAgendaItem,
-  addDaysIso,
-  countPengisiProgress,
-  fetchKegiatanAgenda,
-  formatHariTanggalIndo,
-} from '@/lib/kegiatan';
-import {
-  type LaundryCatatanItem,
-  HARI_LABEL_MAP,
-  fetchLaundryCatatan,
-  fetchLaundryJadwal,
-  getHariKeyFromIso,
-  isHariLiburLaundry,
-} from '@/lib/laundry';
+import { fetchSarprasLaporan } from '@/lib/sarpras';
 import {
   DEFAULT_MENU_CEPAT_IDS,
   DEFAULT_MOBILE_NAV_HREFS,
   QUICK_MENU_CATALOG,
   type QuickMenuCatalogItem,
-  type MasterPembayaranItem,
-  type TarifRiwayatItem,
   getDynamicTahunAjaranAktif,
-  getTarifAktifFromRiwayat,
   isMissingColumnError,
   mergeAturanOperasional,
   normalizeMenuCepatIds,
@@ -86,174 +49,115 @@ import {
   getNextPrayerCountdown,
   getWibTodayIso,
 } from '@/lib/kalender';
-import { computeWalletAndTransferSummary } from '@/lib/keuangan';
-import { toWaMeDigits } from '@/lib/psb';
 import { useAuth } from '@/lib/auth';
 
-interface SantriRow {
+const KEUANGAN_TUNGGAKAN_URL = 'https://keuangan.annur1.web.id/tunggakan';
+
+interface SantriLiteRow {
   id: string;
   nama_lengkap?: string;
   nis?: string;
   status: string;
-  kamar?: string;
   tgl_masuk?: string | null;
-  tarif_syahriyah?: number;
-  ktl_nominal?: number;
-  no_wa_ayah?: string;
-  no_wa_ibu?: string;
-  no_wa_wali?: string;
-}
-
-interface PengurusRow {
-  id: string;
-  nama_lengkap?: string;
-  jabatan?: string | null;
-  divisi?: string | null;
-  status?: string | null;
-  masa_khidmat?: string | null;
-}
-
-interface PengurusJabatanRow {
-  pengurus_id?: string | null;
-  divisi?: string | null;
-  nama_jabatan?: string | null;
-}
-
-interface TransaksiRow {
-  id: string;
-  dompet: 'pendaftaran' | 'operasional' | 'kas_pondok' | 'mda';
-  tipe: 'masuk' | 'keluar';
-  nominal: number;
-  tgl_transaksi?: string;
-  metode_pembayaran?: string | null;
-  kategori?: string | null;
-  keterangan?: string | null;
 }
 
 interface PengaturanRow {
   id?: number;
-  nama_pesantren?: string;
   kota_surat?: string;
-  jatuh_tempo_tanggal?: number;
-  koreksi_hijriyah?: number | null;
   rekening_bank?: string;
   rekening_nomor?: string;
   rekening_atas_nama?: string;
   kop_surat_url?: string;
-  saldo_awal_pendaftaran?: number;
-  saldo_awal_operasional?: number;
-  saldo_awal_kas_pondok?: number;
-  saldo_awal_mda?: number;
+  koreksi_hijriyah?: number | null;
   aturan_operasional?: unknown;
 }
 
-interface AbsenRow {
-  id: string;
-  tgl: string;
+interface AbsenLiteRow {
   santri_id?: string;
-  waktu_sholat: 'subuh' | 'dzuhur' | 'ashar' | 'maghrib' | 'isya';
-  status: 'hadir' | 'sakit' | 'izin' | 'alpha';
+  status: string;
 }
 
-interface IzinPulangRow {
+interface IzinLiteRow {
   id: string;
-  santri_id: string;
   jenis_izin: string;
-  tgl_pulang: string;
   tgl_rencana_kembali: string;
   alasan?: string | null;
-  status: 'disetujui' | 'kembali' | 'terlambat';
+  status: string;
 }
 
-interface IzinPulangPrioritas {
-  id: string;
-  santriNama: string;
-  kamar: string;
-  jenisIzin: string;
-  tglRencanaKembali: string;
-  batasJam: string;
-  isLate: boolean;
-  waDigits: string;
+interface TransaksiLiteRow {
+  dompet?: string | null;
+  tipe?: string | null;
+  kategori?: string | null;
+  keterangan?: string | null;
 }
 
-interface TunggakanSantriPrioritas {
-  santriId: string;
-  nama: string;
-  kamar: string;
-  jumlahBulan: number;
-  ktlNominal: number;
-  totalTagihan: number;
-  jalur: 'WA_1_2' | 'SURAT_3_PLUS';
-}
-
-interface SantriSakitRow {
-  id: string;
-  santri_id: string;
+interface SakitLiteRow {
   tgl_sakit: string;
-  tgl_sembuh?: string | null;
-  status: 'rawat_uks' | 'dirujuk' | 'sembuh';
+  status: string;
 }
 
-interface KeamananPelanggaranRow {
+interface PelanggaranLiteRow {
+  status_takzir: string;
+}
+
+type MasakBadgeStatus = 'tepat_waktu' | 'terlambat' | 'sedang_masak' | 'belum_mulai';
+
+interface ActionRowItem {
   id: string;
-  santri_id: string;
-  tanggal: string;
-  poin: number;
-  status_takzir: 'belum_selesai' | 'selesai';
+  title: string;
+  subtitle: string;
+  href: string;
+  tone: 'rose' | 'amber' | 'sky';
+  icon: React.ComponentType<{ className?: string }>;
 }
 
-interface KeamananSitaRow {
-  id: string;
-  status: 'disita' | 'dikembalikan' | 'dimusnahkan';
-}
-
-interface TopPoinSantri {
-  santriId: string;
-  nama: string;
-  kamar: string;
-  totalPoin: number;
-  kasusCount: number;
-}
-
-const TONE_CLASSES: Record<
-  QuickMenuCatalogItem['tone'],
-  { bg: string; iconText: string; border: string }
-> = {
-  emerald: { bg: 'siap-soft-box', iconText: 'siap-text-accent', border: '' },
-  blue: { bg: 'bg-sky-50', iconText: 'text-sky-700', border: 'border-sky-200' },
-  amber: { bg: 'bg-amber-50', iconText: 'text-amber-700', border: 'border-amber-200' },
-  rose: { bg: 'bg-rose-50', iconText: 'text-rose-700', border: 'border-rose-200' },
-  indigo: { bg: 'bg-indigo-50', iconText: 'text-indigo-700', border: 'border-indigo-200' },
-  teal: { bg: 'siap-soft-box', iconText: 'siap-text-accent', border: '' },
-  violet: { bg: 'bg-purple-50', iconText: 'text-purple-700', border: 'border-purple-200' },
-  slate: { bg: 'bg-slate-100', iconText: 'text-slate-700', border: 'border-slate-200' },
+const PASTEL_CIRCLE_CLASSES: Record<QuickMenuCatalogItem['tone'], string> = {
+  emerald: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300',
+  blue: 'bg-sky-50 text-sky-600 dark:bg-sky-500/15 dark:text-sky-300',
+  amber: 'bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300',
+  rose: 'bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300',
+  indigo: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300',
+  teal: 'bg-teal-50 text-teal-600 dark:bg-teal-500/15 dark:text-teal-300',
+  violet: 'bg-purple-50 text-purple-600 dark:bg-purple-500/15 dark:text-purple-300',
+  slate: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
 };
 
-function parseIzinMeta(alasan?: string | null): { batasJam: string; waPenjemput: string } {
-  const fallback = { batasJam: '17:00', waPenjemput: '' };
-  if (!alasan) return fallback;
-  const marker = '[IZIN_META:';
-  const idx = alasan.indexOf(marker);
-  if (idx === -1) return fallback;
-  try {
-    const raw = alasan.slice(idx + marker.length, alasan.lastIndexOf(']'));
-    const parsed = JSON.parse(raw) as { b?: string; w?: string };
-    return {
-      batasJam: typeof parsed.b === 'string' && /^\d{2}:\d{2}$/.test(parsed.b) ? parsed.b : '17:00',
-      waPenjemput: typeof parsed.w === 'string' ? parsed.w : '',
-    };
-  } catch {
-    return fallback;
-  }
-}
+const MONTH_NAME_TO_NUM: Record<string, string> = {
+  januari: '01',
+  jan: '01',
+  februari: '02',
+  feb: '02',
+  maret: '03',
+  mar: '03',
+  april: '04',
+  apr: '04',
+  mei: '05',
+  juni: '06',
+  jun: '06',
+  juli: '07',
+  jul: '07',
+  agustus: '08',
+  agu: '08',
+  ags: '08',
+  september: '09',
+  sep: '09',
+  oktober: '10',
+  okt: '10',
+  november: '11',
+  nov: '11',
+  desember: '12',
+  des: '12',
+};
 
-function formatRupiah(nominal: number): string {
-  const rounded = Math.round(Number(nominal) || 0);
-  const sign = rounded < 0 ? '-' : '';
-  const digits = Math.abs(rounded)
-    .toString()
-    .replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-  return `${sign}Rp ${digits}`;
+function getWibHour(date: Date): number {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Jakarta',
+    hour: '2-digit',
+    hour12: false,
+  }).formatToParts(date);
+  const hh = Number(parts.find((p) => p.type === 'hour')?.value || '0');
+  return hh === 24 ? 0 : hh;
 }
 
 function getWibTimeHm(date: Date): string {
@@ -266,6 +170,29 @@ function getWibTimeHm(date: Date): string {
   const hh = parts.find((p) => p.type === 'hour')?.value || '00';
   const mm = parts.find((p) => p.type === 'minute')?.value || '00';
   return `${hh === '24' ? '00' : hh}:${mm}`;
+}
+
+function getGreetingIndo(date: Date | null): string {
+  if (!date) return 'Assalamu’alaikum';
+  const h = getWibHour(date);
+  if (h < 11) return 'Selamat Pagi';
+  if (h < 15) return 'Selamat Siang';
+  if (h < 18) return 'Selamat Sore';
+  return 'Selamat Malam';
+}
+
+function parseIzinBatasJam(alasan?: string | null): string {
+  if (!alasan) return '17:00';
+  const marker = '[IZIN_META:';
+  const idx = alasan.indexOf(marker);
+  if (idx === -1) return '17:00';
+  try {
+    const raw = alasan.slice(idx + marker.length, alasan.lastIndexOf(']'));
+    const parsed = JSON.parse(raw) as { b?: string };
+    return typeof parsed.b === 'string' && /^\d{2}:\d{2}$/.test(parsed.b) ? parsed.b : '17:00';
+  } catch {
+    return '17:00';
+  }
 }
 
 function getStartPeriodeDariTglMasuk(tglMasuk?: string | null): string | null {
@@ -302,68 +229,10 @@ function calcDiffDaysIso(startIso?: string | null, endIso?: string | null): numb
   return Math.max(0, Math.floor((endUtc - startUtc) / 86400000));
 }
 
-function normalizeDivisiPengurus(divisi: string): string {
-  const clean = String(divisi || '').trim();
-  if (clean === 'Pimpinan & Harian') return 'Dewan Harian';
-  if (clean === 'Pengasuh') return 'Pengasuh Pondok';
-  return clean;
-}
-
-function isExcludedTopDivisiPengurus(label: string): boolean {
-  const norm = normalizeDivisiPengurus(label).toLowerCase();
-  if (!norm) return false;
-  if (
-    norm === 'pengasuh pondok' ||
-    norm === 'pengasuh' ||
-    norm.startsWith('dewan pengasuh') ||
-    norm.includes('dzurriyah') ||
-    norm === 'direktur pendidikan'
-  ) {
-    return true;
-  }
-  if (norm.includes('pengasuh') && !norm.includes('kepala pondok')) return true;
-  return false;
-}
-
-function isExcludedTopPengurus(p: PengurusRow): boolean {
-  const jab = String(p.jabatan || '').trim();
-  const div = String(p.divisi || '').trim();
-  return isExcludedTopDivisiPengurus(jab) || isExcludedTopDivisiPengurus(div);
-}
-
-const MONTH_NAME_TO_NUM: Record<string, string> = {
-  januari: '01',
-  jan: '01',
-  februari: '02',
-  feb: '02',
-  maret: '03',
-  mar: '03',
-  april: '04',
-  apr: '04',
-  mei: '05',
-  juni: '06',
-  jun: '06',
-  juli: '07',
-  jul: '07',
-  agustus: '08',
-  agu: '08',
-  ags: '08',
-  september: '09',
-  sep: '09',
-  oktober: '10',
-  okt: '10',
-  november: '11',
-  nov: '11',
-  desember: '12',
-  des: '12',
-};
-
 function extractPeriodeTokens(text: string): string[] {
   const found = new Set<string>();
   const isoMatches = text.matchAll(/\b(20\d{2})-(0[1-9]|1[0-2])\b/g);
-  for (const m of isoMatches) {
-    found.add(`${m[1]}-${m[2]}`);
-  }
+  for (const m of isoMatches) found.add(`${m[1]}-${m[2]}`);
   const idMatches = text.toLowerCase().matchAll(
     /\b(januari|jan|februari|feb|maret|mar|april|apr|mei|juni|jun|juli|jul|agustus|agu|ags|september|sep|oktober|okt|november|nov|desember|des)\s+(20\d{2})\b/g
   );
@@ -374,219 +243,104 @@ function extractPeriodeTokens(text: string): string[] {
   return Array.from(found);
 }
 
+function formatCountdownCompact(raw: string): string {
+  // Rapikan pemisah jam agar tetap bersih dan proporsional dengan font-sans tabular-nums
+  return raw.replace(/^-?\s*/, '').replace(/\s*:\s*/g, ':');
+}
+
+function resolveMasakOverview(pagi?: DapurSesiMasak, sore?: DapurSesiMasak): {
+  status: MasakBadgeStatus;
+  label: string;
+  detail: string;
+} {
+  const pagiSt = pagi?.status_waktu;
+  const soreSt = sore?.status_waktu;
+
+  if (pagiSt === 'terlambat' || soreSt === 'terlambat') {
+    const which = pagiSt === 'terlambat' && soreSt === 'terlambat' ? 'Pagi & Sore' : pagiSt === 'terlambat' ? 'Sesi Pagi' : 'Sesi Sore';
+    const selisih = pagiSt === 'terlambat' ? pagi?.selisih_menit || 0 : sore?.selisih_menit || 0;
+    return {
+      status: 'terlambat',
+      label: 'Telat',
+      detail: selisih > 0 ? `${which} (+${selisih} mnt)` : which,
+    };
+  }
+  if (pagiSt === 'sedang_masak' || soreSt === 'sedang_masak') {
+    return {
+      status: 'sedang_masak',
+      label: 'Sedang Masak',
+      detail: soreSt === 'sedang_masak' ? 'Sesi Sore berlangsung' : 'Sesi Pagi berlangsung',
+    };
+  }
+  if (pagiSt === 'tepat_waktu' || soreSt === 'tepat_waktu') {
+    const doneCount = (pagiSt === 'tepat_waktu' ? 1 : 0) + (soreSt === 'tepat_waktu' ? 1 : 0);
+    return {
+      status: 'tepat_waktu',
+      label: 'Tepat Waktu',
+      detail: `${doneCount}/2 sesi sesuai jadwal`,
+    };
+  }
+  return {
+    status: 'belum_mulai',
+    label: 'Belum Mulai',
+    detail: 'Belum ada sesi hari ini',
+  };
+}
+
 export default function DashboardPage() {
-  const { canViewBisyaroh } = useAuth();
+  const { pengurus } = useAuth();
+
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [tahunAjaran, setTahunAjaran] = useState('');
-  const [bulanLabel, setBulanLabel] = useState('Bulan Berjalan');
   const [nowClock, setNowClock] = useState<Date | null>(null);
 
-  // Menu Cepat & Bottom Nav Customization
+  const [tahunAjaran, setTahunAjaran] = useState('');
+  const [bulanLabel, setBulanLabel] = useState('Bulan Ini');
+  const [koreksiHijriyah, setKoreksiHijriyah] = useState(0);
   const [menuCepatIds, setMenuCepatIds] = useState<string[]>(DEFAULT_MENU_CEPAT_IDS);
   const [mobileNavHrefs, setMobileNavHrefs] = useState<string[]>(DEFAULT_MOBILE_NAV_HREFS);
-  const [koreksiHijriyah, setKoreksiHijriyah] = useState<number>(0);
   const [rawPengaturanDb, setRawPengaturanDb] = useState<PengaturanRow | null>(null);
+
   const [quickConfigOpen, setQuickConfigOpen] = useState(false);
   const [savingQuickConfig, setSavingQuickConfig] = useState(false);
-  const [quickToast, setQuickToast] = useState<string | null>(null);
-
-  const [stats, setStats] = useState({
-    santriAktif: 0,
-    santriNdalem: 0,
-    santriBeasiswa: 0,
-    pengurusAktif: 0,
-    totalPersonel: 0,
-    saldoOperasional: 0,
-    saldoPendaftaran: 0,
-    saldoKasPondok: 0,
-    saldoMda: 0,
-    masukBulanIni: 0,
-    transferMasukBulanIni: 0,
-    transferNetAllTime: 0,
-    namaPesantren: 'Pondok Pesantren An-Nur 1 Bululawang',
+  const [toast, setToast] = useState<{ open: boolean; message: string; variant: 'success' | 'error' }>({
+    open: false,
+    message: '',
+    variant: 'success',
   });
 
-  const [jamaahToday, setJamaahToday] = useState({
-    total: 0,
-    hadir: 0,
-    sakit: 0,
-    izin: 0,
-    alpha: 0,
-    persenHadir: 0,
-    subuhCount: 0,
-    dzuhurCount: 0,
-    asharCount: 0,
-    maghribCount: 0,
-    isyaCount: 0,
-  });
-
-  const [jamaahMonthly, setJamaahMonthly] = useState({
-    total: 0,
-    hadir: 0,
-    sakit: 0,
-    izin: 0,
-    alpha: 0,
-    persenHadir: 0,
-    hariTercatat: 0,
-  });
-
-  const [izinStats, setIzinStats] = useState({
-    sedangPulang: 0,
-    terlambat: 0,
-    tidakMenginap: 0,
-    menginap: 0,
-  });
-  const [izinPrioritasList, setIzinPrioritasList] = useState<IzinPulangPrioritas[]>([]);
-  const [tunggakanSummary, setTunggakanSummary] = useState<{
-    totalSantri: number;
-    waCount: number;
-    suratCount: number;
-    totalNominal: number;
-    previewList: TunggakanSantriPrioritas[];
+  const [jamaahStats, setJamaahStats] = useState({ total: 0, hadir: 0, persen: 0 });
+  const [izinStats, setIzinStats] = useState({ sedangPulang: 0, terlambat: 0 });
+  const [syahriyahStats, setSyahriyahStats] = useState({ lunas: 0, wajib: 0, persen: 0 });
+  const [masakInfo, setMasakInfo] = useState<{
+    status: MasakBadgeStatus;
+    label: string;
+    detail: string;
   }>({
-    totalSantri: 0,
-    waCount: 0,
-    suratCount: 0,
-    totalNominal: 0,
-    previewList: [],
+    status: 'belum_mulai',
+    label: 'Belum Mulai',
+    detail: 'Belum ada sesi hari ini',
+  });
+  const [attentionCounts, setAttentionCounts] = useState({
+    izinTerlambat: 0,
+    sarprasAktif: 0,
+    psbMenunggu: 0,
+    sakitLama: 0,
+    takzirPending: 0,
   });
 
-  const [kesehatanStats, setKesehatanStats] = useState({
-    dirawatUks: 0,
-    dirujuk: 0,
-    sembuhBulanIni: 0,
-    totalAktif: 0,
-    peringatan3Hari: 0,
-  });
-
-  const [keamananStats, setKeamananStats] = useState<{
-    takzirBelumSelesai: number;
-    kasusBulanIni: number;
-    santriAmbangSp: number;
-    barangDisita: number;
-    topPoinList: TopPoinSantri[];
-  }>({
-    takzirBelumSelesai: 0,
-    kasusBulanIni: 0,
-    santriAmbangSp: 0,
-    barangDisita: 0,
-    topPoinList: [],
-  });
-
-  const [dapurStats, setDapurStats] = useState<{
-    pagiLabel: string;
-    pagiStatus: string;
-    soreLabel: string;
-    soreStatus: string;
-    persenTepatWaktu: number | null;
-    tepatWaktuCount: number;
-    totalSelesai: number;
-    saldoKas: number;
-    menuPagi: string;
-    menuSore: string;
-  }>({
-    pagiLabel: 'Belum Mulai',
-    pagiStatus: 'belum_mulai',
-    soreLabel: 'Belum Mulai',
-    soreStatus: 'belum_mulai',
-    persenTepatWaktu: null,
-    tepatWaktuCount: 0,
-    totalSelesai: 0,
-    saldoKas: 0,
-    menuPagi: 'Belum dijadwalkan',
-    menuSore: 'Belum dijadwalkan',
-  });
-
-  const [sarprasInventaris, setSarprasInventaris] = useState<SarprasInventarisItem[]>([]);
-  const [sarprasLaporan, setSarprasLaporan] = useState<SarprasLaporanItem[]>([]);
-  const [showSarprasReportModal, setShowSarprasReportModal] = useState(false);
-  const [sarprasToast, setSarprasToast] = useState<string | null>(null);
-  const [sarprasStats, setSarprasStats] = useState<{
-    menunggu: number;
-    diproses: number;
-    selesaiBulanIni: number;
-    asetRusak: number;
-    daruratAktif: number;
-    recentActive: SarprasLaporanItem[];
-  }>({
-    menunggu: 0,
-    diproses: 0,
-    selesaiBulanIni: 0,
-    asetRusak: 0,
-    daruratAktif: 0,
-    recentActive: [],
-  });
-
-  const [kegiatanStats, setKegiatanStats] = useState<{
-    agendaAktif: number;
-    pekanIni: number;
-    eventBesarAktif: number;
-    pengisiTerisi: number;
-    pengisiTotal: number;
-    upcomingList: KegiatanAgendaItem[];
-    todayIso: string;
-  }>({
-    agendaAktif: 0,
-    pekanIni: 0,
-    eventBesarAktif: 0,
-    pengisiTerisi: 0,
-    pengisiTotal: 0,
-    upcomingList: [],
-    todayIso: '',
-  });
-
-  const [laundryStats, setLaundryStats] = useState<{
-    hariLabel: string;
-    isLibur: boolean;
-    kamarTerjadwal: number;
-    kamarSetor: number;
-    totalPotong: number;
-    selesaiCount: number;
-    masukCount: number;
-    todayRecords: LaundryCatatanItem[];
-  }>({
-    hariLabel: '-',
-    isLibur: false,
-    kamarTerjadwal: 0,
-    kamarSetor: 0,
-    totalPotong: 0,
-    selesaiCount: 0,
-    masukCount: 0,
-    todayRecords: [],
-  });
-
-  const fetchDashboardData = async () => {
+  const fetchSummary = useCallback(async () => {
     const now = new Date();
     const todayIso = getWibTodayIso(now);
     const [yyyyNum, mmNum, ddNum] = todayIso.split('-').map(Number);
     const yyyy = yyyyNum || now.getFullYear();
     const mm = String(mmNum || now.getMonth() + 1).padStart(2, '0');
-    const currentHm = getWibTimeHm(now);
     const monthPrefix = `${yyyy}-${mm}`;
-    const lastDayOfMonth = new Date(yyyy, mmNum, 0).getDate();
-    const monthStart = `${monthPrefix}-01`;
-    const monthEnd = `${monthPrefix}-${String(lastDayOfMonth).padStart(2, '0')}`;
+    const currentHm = getWibTimeHm(now);
     const startYear = mmNum >= 7 ? yyyy : yyyy - 1;
     const wibAnchorDate = new Date(Date.UTC(yyyy, mmNum - 1, ddNum, 5, 0, 0));
     const activeTa = getDynamicTahunAjaranAktif(wibAnchorDate);
-
-    // Hitung daftar bulan TA sampai jatuh tempo (tanggal > 10 untuk bulan berjalan)
-    const nowDay = ddNum;
-    let cutoffYear = yyyy;
-    let cutoffMonth = nowDay > 10 ? mmNum : mmNum - 1;
-    if (cutoffMonth === 0) {
-      cutoffMonth = 12;
-      cutoffYear -= 1;
-    }
-    const cutoffPeriode = `${cutoffYear}-${String(cutoffMonth).padStart(2, '0')}`;
-    const taMonths: string[] = [];
-    for (let i = 0; i < 12; i += 1) {
-      const mIdx = ((6 + i) % 12) + 1;
-      const yr = mIdx >= 7 ? startYear : startYear + 1;
-      const p = `${yr}-${String(mIdx).padStart(2, '0')}`;
-      if (p <= cutoffPeriode) taMonths.push(p);
-    }
 
     const namaBulan = [
       'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
@@ -595,104 +349,41 @@ export default function DashboardPage() {
 
     const [
       santriRes,
-      pengurusRes,
-      pengurusJabatanRes,
-      transaksiRes,
       pengaturanRes,
       jamaahRes,
       izinRes,
+      pembayaranRes,
+      transaksiRes,
+      dapurSesiRes,
+      sarprasLapRes,
+      psbRes,
       sakitRes,
       keamananRes,
-      sitaRes,
-      pembayaranRes,
-      masterBayarRes,
-      riwayatTarifRes,
-      dapurSesiRes,
-      dapurMenuRes,
-      dapurKasRes,
-      sarprasInvRes,
-      sarprasLapRes,
-      kegiatanListRes,
-      laundryJadwalRes,
-      laundryCatatanRes,
     ] = await Promise.all([
-      supabase
-        .from('santri')
-        .select('id, nama_lengkap, nis, status, kamar, tgl_masuk, tarif_syahriyah, ktl_nominal, no_wa_ayah, no_wa_ibu, no_wa_wali'),
-      supabase.from('pengurus').select('*'),
-      supabase.from('pengurus_jabatan').select('pengurus_id, divisi, nama_jabatan'),
-      supabase.from('keuangan_transaksi').select('id, dompet, tipe, nominal, tgl_transaksi, metode_pembayaran, kategori, keterangan'),
+      supabase.from('santri').select('id, nama_lengkap, nis, status, tgl_masuk'),
       supabase.from('pengaturan_aplikasi').select('*').limit(1).maybeSingle(),
-      supabase
-        .from('absen_jamaah')
-        .select('id, tgl, santri_id, waktu_sholat, status')
-        .gte('tgl', monthStart)
-        .lte('tgl', monthEnd),
+      supabase.from('absen_jamaah').select('santri_id, status').eq('tgl', todayIso),
       supabase
         .from('izin_pulang')
-        .select('id, santri_id, jenis_izin, tgl_pulang, tgl_rencana_kembali, alasan, status')
+        .select('id, jenis_izin, tgl_rencana_kembali, alasan, status')
         .in('status', ['disetujui', 'terlambat']),
-      supabase.from('santri_sakit').select('id, santri_id, tgl_sakit, tgl_sembuh, status'),
-      supabase.from('keamanan_pelanggaran').select('id, santri_id, tanggal, poin, status_takzir'),
-      supabase.from('keamanan_sita_barang').select('id, status'),
-      taMonths.length > 0
-        ? supabase
-            .from('pembayaran_santri_detail')
-            .select('santri_id, tahun_ajaran, item_kode, periode_bulan')
-            .in('periode_bulan', taMonths)
-        : supabase
-            .from('pembayaran_santri_detail')
-            .select('santri_id, tahun_ajaran, item_kode, periode_bulan')
-            .eq('tahun_ajaran', activeTa),
-      supabase.from('master_pembayaran').select('id, kode, nama_item, tipe_periode, aktif'),
-      supabase.from('master_pembayaran_riwayat').select('id, item_id, nominal, berlaku_mulai'),
+      supabase
+        .from('pembayaran_santri_detail')
+        .select('santri_id, item_kode, periode_bulan')
+        .eq('periode_bulan', monthPrefix),
+      supabase
+        .from('keuangan_transaksi')
+        .select('dompet, tipe, kategori, keterangan')
+        .eq('tipe', 'masuk'),
       fetchTableWithFallback<DapurSesiMasak>('dapur_sesi_masak', LS_DAPUR_SESI_KEY),
-      fetchTableWithFallback<DapurMenuJadwal>('dapur_menu_jadwal', LS_DAPUR_MENU_KEY),
-      fetchTableWithFallback<DapurKasItem>('dapur_kas', LS_DAPUR_KAS_KEY),
-      fetchSarprasInventaris(),
       fetchSarprasLaporan(),
-      fetchKegiatanAgenda(),
-      fetchLaundryJadwal(),
-      fetchLaundryCatatan(),
+      supabase.from('psb_pendaftaran').select('id').eq('status', 'menunggu_verifikasi'),
+      supabase.from('santri_sakit').select('tgl_sakit, status').in('status', ['rawat_uks', 'dirujuk']),
+      supabase.from('keamanan_pelanggaran').select('status_takzir').eq('status_takzir', 'belum_selesai'),
     ]);
 
     if (santriRes.error) throw santriRes.error;
-    if (transaksiRes.error) throw transaksiRes.error;
 
-    const santriList = (santriRes.data || []) as SantriRow[];
-    const pengurusList = (pengurusRes.error ? [] : pengurusRes.data || []) as PengurusRow[];
-    const jabatanRows = (pengurusJabatanRes.error ? [] : pengurusJabatanRes.data || []) as PengurusJabatanRow[];
-    const jabatanMap = new Map<string, PengurusJabatanRow[]>();
-    for (const j of jabatanRows) {
-      if (!j.pengurus_id) continue;
-      const list = jabatanMap.get(j.pengurus_id) || [];
-      list.push(j);
-      jabatanMap.set(j.pengurus_id, list);
-    }
-
-    const pengurusAktif = pengurusList.filter((p) => {
-      const mk = String(p.masa_khidmat || activeTa).trim();
-      if (mk !== activeTa) return false;
-      const st = String(p.status || 'aktif').toLowerCase().trim();
-      if (st !== 'aktif') return false;
-      const jabs = jabatanMap.get(p.id) || [];
-      if (jabs.length > 0) {
-        return jabs.some(
-          (j) =>
-            !isExcludedTopDivisiPengurus(String(j.divisi || '')) &&
-            !isExcludedTopDivisiPengurus(String(j.nama_jabatan || ''))
-        );
-      }
-      if (p.jabatan || p.divisi) {
-        return !isExcludedTopPengurus(p);
-      }
-      return false;
-    }).length;
-
-    const allTransaksiList = ((transaksiRes.data || []) as TransaksiRow[]).map((tx) => ({
-      ...tx,
-      nominal: Number(tx.nominal || 0),
-    }));
     const setting = (pengaturanRes.data || {}) as PengaturanRow;
     const localExt = readExtendedLocal();
     const mergedAturan = mergeAturanOperasional(
@@ -702,7 +393,7 @@ export default function DashboardPage() {
       setting.aturan_operasional && typeof setting.aturan_operasional === 'object'
         ? (setting.aturan_operasional as Record<string, unknown>)
         : null;
-    const resolvedKoreksiHijriyah =
+    const resolvedKoreksi =
       Number(
         setting.koreksi_hijriyah ??
           rawAturanObj?.koreksi_hijriyah ??
@@ -710,564 +401,136 @@ export default function DashboardPage() {
           0
       ) || 0;
 
-    const jamaahMonthList = (jamaahRes.error ? [] : jamaahRes.data || []) as AbsenRow[];
-    const izinActiveList = (izinRes.error ? [] : izinRes.data || []) as IzinPulangRow[];
-    const sakitList = (sakitRes.error ? [] : sakitRes.data || []) as SantriSakitRow[];
-
-    let pelanggaranList: KeamananPelanggaranRow[] = [];
-    if (!keamananRes.error) {
-      pelanggaranList = (keamananRes.data || []) as KeamananPelanggaranRow[];
-    } else if (typeof window !== 'undefined') {
-      try {
-        const raw = window.localStorage.getItem('siap_keamanan_pelanggaran_v1');
-        const parsed = raw ? JSON.parse(raw) : [];
-        if (Array.isArray(parsed)) pelanggaranList = parsed as KeamananPelanggaranRow[];
-      } catch {
-        pelanggaranList = [];
-      }
-    }
-
-    let sitaList: KeamananSitaRow[] = [];
-    if (!sitaRes.error) {
-      sitaList = (sitaRes.data || []) as KeamananSitaRow[];
-    } else if (typeof window !== 'undefined') {
-      try {
-        const raw = window.localStorage.getItem('siap_keamanan_sita_v1');
-        const parsed = raw ? JSON.parse(raw) : [];
-        if (Array.isArray(parsed)) sitaList = parsed as KeamananSitaRow[];
-      } catch {
-        sitaList = [];
-      }
-    }
-
-    const santriAktif = santriList.filter((s) =>
-      ['aktif', 'ndalem', 'beasiswa_lazis'].includes(s.status)
-    ).length;
-    const santriNdalem = santriList.filter((s) => s.status === 'ndalem').length;
-    const santriBeasiswa = santriList.filter((s) => s.status === 'beasiswa_lazis').length;
-
-    const walletSummary = computeWalletAndTransferSummary(
-      allTransaksiList,
-      {
-        pendaftaran: Number(setting.saldo_awal_pendaftaran || 0),
-        operasional: Number(setting.saldo_awal_operasional || 0),
-        kas_pondok: Number(setting.saldo_awal_kas_pondok || 0),
-        mda: Number(setting.saldo_awal_mda || 0),
-      },
-      monthPrefix
-    );
-    const saldoPendaftaran = walletSummary.totals.pendaftaran;
-    const saldoOperasional = walletSummary.totals.operasional;
-    const saldoKasPondok = walletSummary.totals.kas_pondok;
-    const saldoMda = walletSummary.totals.mda;
-    const masukBulanIni = walletSummary.tunaiMasukBulanIni;
-    const transferMasukBulanIni = walletSummary.syahriyahTransfer.bulanIniMasuk;
-    const transferNetAllTime = walletSummary.syahriyahTransfer.netAllTime;
-
-    const activeSantriIds = new Set(
+    const santriList = (santriRes.data || []) as SantriLiteRow[];
+    const activeAllIds = new Set(
       santriList
         .filter((s) => ['aktif', 'ndalem', 'beasiswa_lazis'].includes(s.status))
         .map((s) => s.id)
     );
 
-    let jHadir = 0;
-    let jSakit = 0;
-    let jIzin = 0;
-    let jAlpha = 0;
+    // 1. Jamaah hari ini
+    const jamaahRows = (jamaahRes.error ? [] : jamaahRes.data || []) as AbsenLiteRow[];
     let jTotal = 0;
-    let subuhCount = 0;
-    let dzuhurCount = 0;
-    let asharCount = 0;
-    let maghribCount = 0;
-    let isyaCount = 0;
-
-    let mHadir = 0;
-    let mSakit = 0;
-    let mIzin = 0;
-    let mAlpha = 0;
-    let mTotal = 0;
-    const mDaysSet = new Set<string>();
-
-    for (const row of jamaahMonthList) {
-      if (row.santri_id && !activeSantriIds.has(row.santri_id)) continue;
-
-      const rowStatus = String(row.status || '').toLowerCase().trim();
-      const rowWaktu = String(row.waktu_sholat || '').toLowerCase().trim();
-
-      mTotal += 1;
-      if (row.tgl) mDaysSet.add(row.tgl);
-      if (rowStatus === 'hadir') mHadir += 1;
-      else if (rowStatus === 'sakit') mSakit += 1;
-      else if (rowStatus === 'izin') mIzin += 1;
-      else if (rowStatus === 'alpha') mAlpha += 1;
-
-      if (row.tgl === todayIso) {
-        jTotal += 1;
-        if (rowStatus === 'hadir') jHadir += 1;
-        else if (rowStatus === 'sakit') jSakit += 1;
-        else if (rowStatus === 'izin') jIzin += 1;
-        else if (rowStatus === 'alpha') jAlpha += 1;
-
-        if (rowWaktu === 'subuh') subuhCount += 1;
-        else if (rowWaktu === 'dzuhur') dzuhurCount += 1;
-        else if (rowWaktu === 'ashar') asharCount += 1;
-        else if (rowWaktu === 'maghrib') maghribCount += 1;
-        else if (rowWaktu === 'isya') isyaCount += 1;
-      }
+    let jHadir = 0;
+    for (const row of jamaahRows) {
+      if (row.santri_id && !activeAllIds.has(row.santri_id)) continue;
+      jTotal += 1;
+      if (String(row.status || '').toLowerCase().trim() === 'hadir') jHadir += 1;
     }
 
-    const santriById = new Map(santriList.map((s) => [s.id, s]));
-
-    let izinTidakMenginap = 0;
-    let izinMenginap = 0;
-    let izinTerlambat = 0;
-    const izinPrioritasList: IzinPulangPrioritas[] = [];
-
-    for (const row of izinActiveList) {
-      if (row.jenis_izin === 'tidak_menginap') izinTidakMenginap += 1;
-      else izinMenginap += 1;
-
-      const meta = parseIzinMeta(row.alasan);
+    // 2. Santri izin pulang & terlambat
+    const izinRows = (izinRes.error ? [] : izinRes.data || []) as IzinLiteRow[];
+    let izinLate = 0;
+    for (const row of izinRows) {
+      const batasJam = parseIzinBatasJam(row.alasan);
       const isLate =
         row.status === 'terlambat' ||
         todayIso > row.tgl_rencana_kembali ||
         (row.jenis_izin === 'tidak_menginap' &&
           todayIso === row.tgl_rencana_kembali &&
-          currentHm > meta.batasJam);
-      if (isLate) izinTerlambat += 1;
-
-      const s = santriById.get(row.santri_id);
-      const waRaw = meta.waPenjemput || s?.no_wa_wali || s?.no_wa_ayah || s?.no_wa_ibu || '';
-      izinPrioritasList.push({
-        id: row.id,
-        santriNama: s?.nama_lengkap || 'Santri',
-        kamar: s?.kamar || '-',
-        jenisIzin: row.jenis_izin,
-        tglRencanaKembali: row.tgl_rencana_kembali,
-        batasJam: meta.batasJam,
-        isLate,
-        waDigits: toWaMeDigits(waRaw),
-      });
+          currentHm > batasJam);
+      if (isLate) izinLate += 1;
     }
-    izinPrioritasList.sort((a, b) => {
-      if (a.isLate !== b.isLate) return a.isLate ? -1 : 1;
-      return a.tglRencanaKembali.localeCompare(b.tglRencanaKembali);
-    });
 
-    // Hitung Ringkasan Santri Menunggak Syahriyah (sinkron dengan /keuangan?tab=tunggakan)
-    const masterItems = (masterBayarRes.error ? [] : masterBayarRes.data || []) as MasterPembayaranItem[];
-    const riwayatTarif = (riwayatTarifRes.error ? [] : riwayatTarifRes.data || []) as TarifRiwayatItem[];
-    const paidSyahriyahMap = new Map<string, Set<string>>();
+    // 3. Progres Syahriyah bulan ini
+    const wajibSantri = santriList.filter((s) => {
+      if (s.status !== 'aktif') return false;
+      const startPeriode = getStartPeriodeDariTglMasuk(s.tgl_masuk);
+      return !startPeriode || startPeriode <= monthPrefix;
+    });
+    const paidIds = new Set<string>();
     if (!pembayaranRes.error && Array.isArray(pembayaranRes.data)) {
       for (const det of pembayaranRes.data as Array<{
-        santri_id: string;
-        item_kode: string;
-        periode_bulan: string;
+        santri_id?: string;
+        item_kode?: string;
       }>) {
-        const kodeNorm = String(det.item_kode || '').toLowerCase();
-        if (!kodeNorm.startsWith('syahriyah')) continue;
-        if (!det.periode_bulan) continue;
-        if (!paidSyahriyahMap.has(det.santri_id)) paidSyahriyahMap.set(det.santri_id, new Set());
-        paidSyahriyahMap.get(det.santri_id)!.add(det.periode_bulan);
+        if (!det.santri_id) continue;
+        const kode = String(det.item_kode || '').toLowerCase();
+        if (kode.startsWith('syahriyah')) paidIds.add(det.santri_id);
       }
     }
-
-    // Kecualikan juga bulan-bulan syahriyah yang tercatat lunas di keuangan_transaksi
-    const taMonthsSet = new Set(taMonths);
-    const activeSantriOnly = santriList.filter((s) => s.status === 'aktif');
-    const activeSantriByLongestName = [...activeSantriOnly].sort(
-      (a, b) => (b.nama_lengkap || '').trim().length - (a.nama_lengkap || '').trim().length
-    );
-    const escapeRe = (v: string) => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    for (const tx of allTransaksiList) {
-      if (tx.tipe !== 'masuk') continue;
-      const kat = String(tx.kategori || '').toLowerCase();
-      const ket = String(tx.keterangan || '');
-      const isSyahriyahTx = tx.dompet === 'operasional' || kat.includes('syahriyah');
-      if (!isSyahriyahTx) continue;
-      const periodes = extractPeriodeTokens(`${kat} ${ket}`).filter((p) => taMonthsSet.has(p));
-      if (periodes.length === 0) continue;
-      const ketLower = ket.toLowerCase();
-      const nisMatched = activeSantriOnly.filter((s) => {
-        const nisClean = String(s.nis || '').trim().toLowerCase();
-        if (nisClean.length < 3) return false;
-        return new RegExp(`(^|[^a-z0-9])${escapeRe(nisClean)}([^a-z0-9]|$)`).test(ketLower);
-      });
-      const matchedSantri =
-        nisMatched.length > 0
-          ? nisMatched
-          : (() => {
-              const found = activeSantriByLongestName.find((s) => {
-                const namaClean = String(s.nama_lengkap || '').trim().toLowerCase();
-                if (namaClean.length < 4) return false;
-                return new RegExp(`(^|[^a-z0-9])${escapeRe(namaClean)}([^a-z0-9]|$)`).test(ketLower);
-              });
-              return found ? [found] : [];
-            })();
-      for (const s of matchedSantri) {
-        if (!paidSyahriyahMap.has(s.id)) paidSyahriyahMap.set(s.id, new Set());
-        const set = paidSyahriyahMap.get(s.id)!;
-        periodes.forEach((p) => set.add(p));
-      }
-    }
-
-    const resolveNominalForKode = (kode: string, dateTarget: string, fallback: number): number => {
-      const m = masterItems.find((item) => item.kode === kode);
-      if (!m) return fallback;
-      const list = riwayatTarif.filter((r) => r.item_id === m.id);
-      if (list.length === 0) return fallback;
-      return getTarifAktifFromRiwayat(list, dateTarget).nominal || fallback;
-    };
-
-    const skemaPsb = mergedAturan.pendaftaran;
-    const tunggakanList: TunggakanSantriPrioritas[] = [];
-    let tunggakanWaCount = 0;
-    let tunggakanSuratCount = 0;
-    let tunggakanTotalNominal = 0;
-
-    for (const s of activeSantriOnly) {
-      const paidSet = paidSyahriyahMap.get(s.id) || new Set<string>();
-      const startPeriode = getStartPeriodeDariTglMasuk(s.tgl_masuk);
-      const k = (s.kamar || '').toUpperCase();
-      const isVip = k.includes('VIP') || k.includes('FACHRIYAH') || Number(s.tarif_syahriyah) >= 500000;
-      let unpaidMonths = 0;
-      let unpaidNom = 0;
-
-      for (const p of taMonths) {
-        if (startPeriode && p < startPeriode) continue;
-        if (!paidSet.has(p)) {
-          unpaidMonths += 1;
-          const dateTarget = `${p}-01`;
-          if (isVip) {
-            unpaidNom += resolveNominalForKode(
-              'syahriyah_vip',
-              dateTarget,
-              skemaPsb.syahriyah_vip || 500000
-            );
-          } else {
-            unpaidNom += resolveNominalForKode(
-              'syahriyah_reguler',
-              dateTarget,
-              skemaPsb.syahriyah_reguler || 450000
-            );
-          }
+    if (!transaksiRes.error && Array.isArray(transaksiRes.data)) {
+      const escapeRe = (v: string) => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const byLongestName = [...wajibSantri].sort(
+        (a, b) => (b.nama_lengkap || '').trim().length - (a.nama_lengkap || '').trim().length
+      );
+      for (const tx of transaksiRes.data as TransaksiLiteRow[]) {
+        const kat = String(tx.kategori || '').toLowerCase();
+        const ket = String(tx.keterangan || '');
+        if (tx.dompet !== 'operasional' && !kat.includes('syahriyah')) continue;
+        const tokens = extractPeriodeTokens(`${kat} ${ket}`);
+        if (!tokens.includes(monthPrefix)) continue;
+        const ketLower = ket.toLowerCase();
+        const nisMatch = wajibSantri.filter((s) => {
+          const nis = String(s.nis || '').trim().toLowerCase();
+          if (nis.length < 3) return false;
+          return new RegExp(`(^|[^a-z0-9])${escapeRe(nis)}([^a-z0-9]|$)`).test(ketLower);
+        });
+        if (nisMatch.length > 0) {
+          nisMatch.forEach((s) => paidIds.add(s.id));
+        } else {
+          const nameMatch = byLongestName.find((s) => {
+            const nm = String(s.nama_lengkap || '').trim().toLowerCase();
+            if (nm.length < 4) return false;
+            return new RegExp(`(^|[^a-z0-9])${escapeRe(nm)}([^a-z0-9]|$)`).test(ketLower);
+          });
+          if (nameMatch) paidIds.add(nameMatch.id);
         }
       }
-
-      const ktlNominal = Number(s.ktl_nominal || 0);
-      const totalTagihan = unpaidNom + ktlNominal;
-      if (unpaidMonths > 0 || ktlNominal > 0) {
-        const jalur: 'WA_1_2' | 'SURAT_3_PLUS' = unpaidMonths >= 3 ? 'SURAT_3_PLUS' : 'WA_1_2';
-        if (jalur === 'SURAT_3_PLUS') tunggakanSuratCount += 1;
-        else tunggakanWaCount += 1;
-        tunggakanTotalNominal += totalTagihan;
-        tunggakanList.push({
-          santriId: s.id,
-          nama: s.nama_lengkap || 'Santri',
-          kamar: s.kamar || '-',
-          jumlahBulan: unpaidMonths,
-          ktlNominal,
-          totalTagihan,
-          jalur,
-        });
-      }
     }
-    tunggakanList.sort((a, b) => {
-      if (b.jumlahBulan !== a.jumlahBulan) return b.jumlahBulan - a.jumlahBulan;
-      return b.totalTagihan - a.totalTagihan;
-    });
+    const wajibCount = wajibSantri.length;
+    const lunasCount = wajibSantri.filter((s) => paidIds.has(s.id)).length;
+    const syahriyahPersen = wajibCount > 0 ? Math.round((lunasCount / wajibCount) * 100) : 0;
 
-    let dirawatUks = 0;
-    let dirujuk = 0;
-    let sembuhBulanIni = 0;
-    let sakitPeringatan3Hari = 0;
+    // 4. Info Masak hari ini
+    const sesiList = dapurSesiRes.rows || [];
+    const todayPagi = sesiList.find((s) => s.tanggal === todayIso && s.shift === 'pagi');
+    const todaySore = sesiList.find((s) => s.tanggal === todayIso && s.shift === 'sore');
 
-    for (const row of sakitList) {
-      if (row.status === 'rawat_uks') {
-        dirawatUks += 1;
-        if (calcDiffDaysIso(row.tgl_sakit, todayIso) >= 3) sakitPeringatan3Hari += 1;
-      } else if (row.status === 'dirujuk') {
-        dirujuk += 1;
-        if (calcDiffDaysIso(row.tgl_sakit, todayIso) >= 3) sakitPeringatan3Hari += 1;
-      } else if (row.status === 'sembuh') {
-        const tglRef = row.tgl_sembuh || row.tgl_sakit || '';
-        if (tglRef.startsWith(monthPrefix)) sembuhBulanIni += 1;
-      }
-    }
-
-    let takzirBelumSelesai = 0;
-    let kasusBulanIni = 0;
-    const poinMap = new Map<string, { totalPoin: number; kasusCount: number }>();
-
-    for (const p of pelanggaranList) {
-      if (p.status_takzir === 'belum_selesai') takzirBelumSelesai += 1;
-      if ((p.tanggal || '').startsWith(monthPrefix)) kasusBulanIni += 1;
-      const cur = poinMap.get(p.santri_id) || { totalPoin: 0, kasusCount: 0 };
-      cur.totalPoin += Number(p.poin || 0);
-      cur.kasusCount += 1;
-      poinMap.set(p.santri_id, cur);
-    }
-
-    let santriAmbangSp = 0;
-    const topPoinList: TopPoinSantri[] = [];
-    for (const [santriId, agg] of poinMap.entries()) {
-      if (agg.totalPoin >= 25) santriAmbangSp += 1;
-      if (agg.totalPoin > 0) {
-        const s = santriById.get(santriId);
-        topPoinList.push({
-          santriId,
-          nama: s?.nama_lengkap || 'Santri',
-          kamar: s?.kamar || '-',
-          totalPoin: agg.totalPoin,
-          kasusCount: agg.kasusCount,
-        });
-      }
-    }
-    topPoinList.sort((a, b) => b.totalPoin - a.totalPoin);
-    const barangDisita = sitaList.filter((s) => s.status === 'disita').length;
-
-    const sesiDapurList = dapurSesiRes.rows || [];
-    const menuDapurList = dapurMenuRes.rows || [];
-    const kasDapurList = dapurKasRes.rows || [];
-
-    const todayPagi = sesiDapurList.find((s) => s.tanggal === todayIso && s.shift === 'pagi');
-    const todaySore = sesiDapurList.find((s) => s.tanggal === todayIso && s.shift === 'sore');
-    const formatSesiLabel = (s?: DapurSesiMasak) => {
-      if (!s) return 'Belum Mulai';
-      if (s.status_waktu === 'sedang_masak') return `Masak (${formatTimeClock(s.started_at, false)})`;
-      if (s.status_waktu === 'tepat_waktu') return `Tepat (${formatTimeClock(s.finished_at, false)})`;
-      if (s.status_waktu === 'terlambat') return `Telat +${s.selisih_menit}m`;
-      return 'Belum Mulai';
-    };
-
-    const dapurTimeliness = computeCookingTimelinessStats(sesiDapurList, monthPrefix);
-    const saldoKasDapur = kasDapurList.reduce(
-      (sum, item) => sum + (item.jenis === 'masuk' ? Number(item.nominal || 0) : -Number(item.nominal || 0)),
-      0
-    );
-    const menuPagiToday = menuDapurList.find((m) => m.tanggal === todayIso && m.shift === 'pagi');
-    const menuSoreToday = menuDapurList.find((m) => m.tanggal === todayIso && m.shift === 'sore');
-
-    const sarprasInvList = sarprasInvRes.rows || [];
-    const sarprasLapList = sarprasLapRes.rows || [];
-    let srpMenunggu = 0;
-    let srpDiproses = 0;
-    let srpSelesaiBulanIni = 0;
-    let srpDaruratAktif = 0;
-    const srpActiveList: SarprasLaporanItem[] = [];
-
-    for (const r of sarprasLapList) {
+    // 5. Perlu Tindakan Hari Ini
+    const sarprasAktif = (sarprasLapRes.rows || []).filter((r) => {
       const st = String(r.status || '').toLowerCase().trim();
-      if (st === 'menunggu') {
-        srpMenunggu += 1;
-        srpActiveList.push(r);
-      } else if (st === 'diproses' || st === 'proses') {
-        srpDiproses += 1;
-        srpActiveList.push(r);
-      } else if (st === 'selesai') {
-        const ref = r.tgl_selesai || r.tanggal_lapor || '';
-        if (ref.startsWith(monthPrefix)) srpSelesaiBulanIni += 1;
-      }
-      if (st !== 'selesai' && String(r.urgensi || '').toLowerCase() === 'darurat') srpDaruratAktif += 1;
-    }
-
-    srpActiveList.sort((a, b) => (b.tanggal_lapor || '').localeCompare(a.tanggal_lapor || ''));
-    const srpAsetRusak = sarprasInvList.filter(
-      (i) => String(i.kondisi || 'baik').toLowerCase().trim() !== 'baik'
+      return st === 'menunggu' || st === 'diproses' || st === 'proses';
+    }).length;
+    const psbMenunggu = psbRes.error ? 0 : (psbRes.data || []).length;
+    const sakitLama = (sakitRes.error ? [] : (sakitRes.data || []) as SakitLiteRow[]).filter(
+      (r) => calcDiffDaysIso(r.tgl_sakit, todayIso) >= 3
     ).length;
+    const takzirPending = keamananRes.error
+      ? 0
+      : ((keamananRes.data || []) as PelanggaranLiteRow[]).length;
 
-    const weekEndIso = addDaysIso(todayIso, 7);
-    const activeKegiatan = (kegiatanListRes || []).filter(
-      (k) => k.status !== 'selesai' && k.status !== 'ditunda'
-    );
-    let kgtPekanIni = 0;
-    let kgtEventBesar = 0;
-    let kgtPengisiTerisi = 0;
-    let kgtPengisiTotal = 0;
-    for (const k of activeKegiatan) {
-      if (k.tanggal >= todayIso && k.tanggal <= weekEndIso) kgtPekanIni += 1;
-      if (k.kategori === 'event_besar') kgtEventBesar += 1;
-      const p = countPengisiProgress(k.pengisi_list);
-      kgtPengisiTerisi += p.terisi;
-      kgtPengisiTotal += p.total;
-    }
-    const upcomingKegiatan = activeKegiatan
-      .filter((k) => k.tanggal >= todayIso)
-      .sort((a, b) =>
-        a.tanggal !== b.tanggal
-          ? a.tanggal.localeCompare(b.tanggal)
-          : (a.jam_mulai || '').localeCompare(b.jam_mulai || '')
-      )
-      .slice(0, 3);
+    setTahunAjaran(activeTa || `${startYear}/${startYear + 1}`);
+    setBulanLabel(`${namaBulan[Math.max(0, Math.min(11, mmNum - 1))]} ${yyyy}`);
+    setKoreksiHijriyah(resolvedKoreksi);
+    setMenuCepatIds(mergedAturan.menu_cepat_ids);
+    setRawPengaturanDb(setting);
+    setJamaahStats({
+      total: jTotal,
+      hadir: jHadir,
+      persen: jTotal > 0 ? Math.round((jHadir / jTotal) * 100) : 0,
+    });
+    setIzinStats({ sedangPulang: izinRows.length, terlambat: izinLate });
+    setSyahriyahStats({ lunas: lunasCount, wajib: wajibCount, persen: syahriyahPersen });
+    setMasakInfo(resolveMasakOverview(todayPagi, todaySore));
+    setAttentionCounts({
+      izinTerlambat: izinLate,
+      sarprasAktif,
+      psbMenunggu,
+      sakitLama,
+      takzirPending,
+    });
+  }, []);
 
-    const todayHariKey = getHariKeyFromIso(todayIso);
-    const todayLiburLaundry = isHariLiburLaundry(todayIso);
-    const todayJadwalRow = laundryJadwalRes.find((j) => j.hari_key === todayHariKey);
-    const todayLaundryRows = (laundryCatatanRes || [])
-      .filter((c) => c.tanggal === todayIso)
-      .sort((a, b) => a.kamar.localeCompare(b.kamar, 'id'));
-    let lndPotong = 0;
-    let lndSelesai = 0;
-    let lndMasuk = 0;
-    for (const lr of todayLaundryRows) {
-      lndPotong += Number(lr.jumlah_potong || 0);
-      if (lr.status === 'selesai') lndSelesai += 1;
-      else lndMasuk += 1;
-    }
-
-    return {
-      tahunAjaran: `${startYear}/${startYear + 1}`,
-      bulanLabel: `${namaBulan[Math.max(0, Math.min(11, mmNum - 1))]} ${yyyy}`,
-      menuCepatIds: mergedAturan.menu_cepat_ids,
-      koreksiHijriyah: resolvedKoreksiHijriyah,
-      rawPengaturanDb: setting,
-      stats: {
-        santriAktif,
-        santriNdalem,
-        santriBeasiswa,
-        pengurusAktif,
-        totalPersonel: santriList.length,
-        saldoOperasional,
-        saldoPendaftaran,
-        saldoKasPondok,
-        saldoMda,
-        masukBulanIni,
-        transferMasukBulanIni,
-        transferNetAllTime,
-        namaPesantren: setting.nama_pesantren || 'Pondok Pesantren An-Nur 1 Bululawang',
-      },
-      jamaahToday: {
-        total: jTotal,
-        hadir: jHadir,
-        sakit: jSakit,
-        izin: jIzin,
-        alpha: jAlpha,
-        persenHadir: jTotal > 0 ? Math.round((jHadir / jTotal) * 100) : 0,
-        subuhCount,
-        dzuhurCount,
-        asharCount,
-        maghribCount,
-        isyaCount,
-      },
-      jamaahMonthly: {
-        total: mTotal,
-        hadir: mHadir,
-        sakit: mSakit,
-        izin: mIzin,
-        alpha: mAlpha,
-        persenHadir: mTotal > 0 ? Math.round((mHadir / mTotal) * 100) : 0,
-        hariTercatat: mDaysSet.size,
-      },
-      izinStats: {
-        sedangPulang: izinActiveList.length,
-        terlambat: izinTerlambat,
-        tidakMenginap: izinTidakMenginap,
-        menginap: izinMenginap,
-      },
-      izinPrioritasList,
-      tunggakanSummary: {
-        totalSantri: tunggakanList.length,
-        waCount: tunggakanWaCount,
-        suratCount: tunggakanSuratCount,
-        totalNominal: tunggakanTotalNominal,
-        previewList: tunggakanList.slice(0, 5),
-      },
-      kesehatanStats: {
-        dirawatUks,
-        dirujuk,
-        sembuhBulanIni,
-        totalAktif: dirawatUks + dirujuk,
-        peringatan3Hari: sakitPeringatan3Hari,
-      },
-      keamananStats: {
-        takzirBelumSelesai,
-        kasusBulanIni,
-        santriAmbangSp,
-        barangDisita,
-        topPoinList: topPoinList.slice(0, 3),
-      },
-      dapurStats: {
-        pagiLabel: formatSesiLabel(todayPagi),
-        pagiStatus: todayPagi?.status_waktu || 'belum_mulai',
-        soreLabel: formatSesiLabel(todaySore),
-        soreStatus: todaySore?.status_waktu || 'belum_mulai',
-        persenTepatWaktu: dapurTimeliness.persenTepatWaktu,
-        tepatWaktuCount: dapurTimeliness.tepatWaktuCount,
-        totalSelesai: dapurTimeliness.totalSelesai,
-        saldoKas: saldoKasDapur,
-        menuPagi: menuPagiToday
-          ? [menuPagiToday.menu_utama, menuPagiToday.sayur_pendamping, menuPagiToday.lauk_tambahan]
-              .filter(Boolean)
-              .join(' + ')
-          : 'Belum dijadwalkan',
-        menuSore: menuSoreToday
-          ? [menuSoreToday.menu_utama, menuSoreToday.sayur_pendamping, menuSoreToday.lauk_tambahan]
-              .filter(Boolean)
-              .join(' + ')
-          : 'Belum dijadwalkan',
-      },
-      sarprasInventaris: sarprasInvList,
-      sarprasLaporan: sarprasLapList,
-      sarprasStats: {
-        menunggu: srpMenunggu,
-        diproses: srpDiproses,
-        selesaiBulanIni: srpSelesaiBulanIni,
-        asetRusak: srpAsetRusak,
-        daruratAktif: srpDaruratAktif,
-        recentActive: srpActiveList.slice(0, 3),
-      },
-      kegiatanStats: {
-        agendaAktif: activeKegiatan.length,
-        pekanIni: kgtPekanIni,
-        eventBesarAktif: kgtEventBesar,
-        pengisiTerisi: kgtPengisiTerisi,
-        pengisiTotal: kgtPengisiTotal,
-        upcomingList: upcomingKegiatan,
-        todayIso,
-      },
-      laundryStats: {
-        hariLabel: HARI_LABEL_MAP[todayHariKey],
-        isLibur: todayLiburLaundry,
-        kamarTerjadwal: todayLiburLaundry ? 0 : todayJadwalRow?.kamar_list.length || 0,
-        kamarSetor: todayLaundryRows.length,
-        totalPotong: lndPotong,
-        selesaiCount: lndSelesai,
-        masukCount: lndMasuk,
-        todayRecords: todayLaundryRows,
-      },
-    };
-  };
-
-  const loadDashboard = async () => {
-    setLoading(true);
+  const handleRefresh = async () => {
+    setRefreshing(true);
     setErrorMsg(null);
-
     try {
-      const result = await fetchDashboardData();
-      setTahunAjaran(result.tahunAjaran);
-      setBulanLabel(result.bulanLabel);
-      setMenuCepatIds(result.menuCepatIds);
-      setKoreksiHijriyah(result.koreksiHijriyah);
-      setRawPengaturanDb(result.rawPengaturanDb);
-      setStats(result.stats);
-      setJamaahToday(result.jamaahToday);
-      setJamaahMonthly(result.jamaahMonthly);
-      setIzinStats(result.izinStats);
-      setIzinPrioritasList(result.izinPrioritasList);
-      setTunggakanSummary(result.tunggakanSummary);
-      setKesehatanStats(result.kesehatanStats);
-      setKeamananStats(result.keamananStats);
-      setDapurStats(result.dapurStats);
-      setSarprasInventaris(result.sarprasInventaris);
-      setSarprasLaporan(result.sarprasLaporan);
-      setSarprasStats(result.sarprasStats);
-      setKegiatanStats(result.kegiatanStats);
-      setLaundryStats(result.laundryStats);
+      await fetchSummary();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Gagal memuat ringkasan database.';
-      setErrorMsg(msg);
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal memuat ringkasan data.');
     } finally {
-      setLoading(false);
+      setRefreshing(false);
     }
   };
 
@@ -1287,33 +550,10 @@ export default function DashboardPage() {
 
   useEffect(() => {
     let active = true;
-    fetchDashboardData()
-      .then((result) => {
-        if (!active) return;
-        setTahunAjaran(result.tahunAjaran);
-        setBulanLabel(result.bulanLabel);
-        setMenuCepatIds(result.menuCepatIds);
-        setKoreksiHijriyah(result.koreksiHijriyah);
-        setRawPengaturanDb(result.rawPengaturanDb);
-        setStats(result.stats);
-        setJamaahToday(result.jamaahToday);
-        setJamaahMonthly(result.jamaahMonthly);
-        setIzinStats(result.izinStats);
-        setIzinPrioritasList(result.izinPrioritasList);
-        setTunggakanSummary(result.tunggakanSummary);
-        setKesehatanStats(result.kesehatanStats);
-        setKeamananStats(result.keamananStats);
-        setDapurStats(result.dapurStats);
-        setSarprasInventaris(result.sarprasInventaris);
-        setSarprasLaporan(result.sarprasLaporan);
-        setSarprasStats(result.sarprasStats);
-        setKegiatanStats(result.kegiatanStats);
-        setLaundryStats(result.laundryStats);
-      })
+    fetchSummary()
       .catch((err) => {
         if (!active) return;
-        const msg = err instanceof Error ? err.message : 'Gagal memuat ringkasan database.';
-        setErrorMsg(msg);
+        setErrorMsg(err instanceof Error ? err.message : 'Gagal memuat ringkasan data.');
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -1321,38 +561,16 @@ export default function DashboardPage() {
     return () => {
       active = false;
     };
-  }, [canViewBisyaroh]);
+  }, [fetchSummary]);
 
-  const todayCalendarInfo = useMemo(() => {
+  const calendarInfo = useMemo(() => {
     if (!nowClock) {
       return {
-        todayIso: '',
         masehiPasaran: 'Memuat tanggal...',
-        hijri: {
-          day: 1,
-          month: 1,
-          year: 1448,
-          monthName: 'Muharram',
-          arabicDay: '١',
-          formatted: 'Memuat Hijriyah...',
-        },
-        sholat: {
-          isoDate: '',
-          imsak: '--:--',
-          subuh: '--:--',
-          terbit: '--:--',
-          dhuha: '--:--',
-          dzuhur: '--:--',
-          ashar: '--:--',
-          maghrib: '--:--',
-          isya: '--:--',
-        },
-        countdown: {
-          nextName: 'Sholat',
-          nextTime: '--:--',
-          remainingSeconds: 0,
-          remainingFormatted: '- -- : -- : --',
-        },
+        hijriFormatted: '',
+        nextName: 'Sholat',
+        nextTime: '--:--',
+        countdown: '--:--:--',
       };
     }
     const todayIso = getWibTodayIso(nowClock);
@@ -1360,20 +578,82 @@ export default function DashboardPage() {
     const hijri = getHijriDate(todayIso, koreksiHijriyah);
     const sholat = computeJadwalSholatBululawang(todayIso);
     const countdown = getNextPrayerCountdown(nowClock, sholat);
-    return { todayIso, masehiPasaran, hijri, sholat, countdown };
+    return {
+      masehiPasaran,
+      hijriFormatted: hijri.formatted,
+      nextName: countdown.nextName,
+      nextTime: countdown.nextTime,
+      countdown: formatCountdownCompact(countdown.remainingFormatted),
+    };
   }, [nowClock, koreksiHijriyah]);
 
   const quickMenuItems = useMemo(() => {
     const ids = normalizeMenuCepatIds(menuCepatIds);
     return ids
       .map((id) => QUICK_MENU_CATALOG.find((item) => item.id === id))
-      .filter((item): item is QuickMenuCatalogItem => Boolean(item));
+      .filter((item): item is QuickMenuCatalogItem => Boolean(item))
+      .slice(0, 8);
   }, [menuCepatIds]);
+
+  const actionItems = useMemo<ActionRowItem[]>(() => {
+    const list: ActionRowItem[] = [];
+    if (attentionCounts.izinTerlambat > 0) {
+      list.push({
+        id: 'izin-late',
+        title: `${attentionCounts.izinTerlambat} santri terlambat kembali`,
+        subtitle: 'Segera tindak lanjuti di menu Perizinan',
+        href: '/perizinan',
+        tone: 'rose',
+        icon: DoorOpen,
+      });
+    }
+    if (attentionCounts.sarprasAktif > 0) {
+      list.push({
+        id: 'sarpras-active',
+        title: `${attentionCounts.sarprasAktif} laporan sarpras aktif`,
+        subtitle: 'Menunggu penanganan atau sedang diproses',
+        href: '/sarpras',
+        tone: 'amber',
+        icon: Package,
+      });
+    }
+    if (attentionCounts.psbMenunggu > 0) {
+      list.push({
+        id: 'psb-pending',
+        title: `${attentionCounts.psbMenunggu} pendaftar PSB menunggu verifikasi`,
+        subtitle: 'Periksa berkas & konfirmasi pembayaran',
+        href: '/pendaftaran',
+        tone: 'sky',
+        icon: UserPlus,
+      });
+    }
+    if (attentionCounts.sakitLama > 0) {
+      list.push({
+        id: 'sakit-lama',
+        title: `${attentionCounts.sakitLama} santri dirawat ≥ 3 hari`,
+        subtitle: 'Pantau perkembangan di Poskestren',
+        href: '/kesehatan',
+        tone: 'rose',
+        icon: HeartPulse,
+      });
+    }
+    if (attentionCounts.takzirPending > 0) {
+      list.push({
+        id: 'takzir-pending',
+        title: `${attentionCounts.takzirPending} takzir belum selesai`,
+        subtitle: 'Tinjau daftar pembinaan keamanan',
+        href: '/keamanan',
+        tone: 'amber',
+        icon: ShieldAlert,
+      });
+    }
+    return list.slice(0, 3);
+  }, [attentionCounts]);
 
   const handleSaveQuickConfig = async (nextMenuIds: string[], nextMobileHrefs: string[]) => {
     setSavingQuickConfig(true);
     try {
-      const normalizedIds = normalizeMenuCepatIds(nextMenuIds);
+      const normalizedIds = normalizeMenuCepatIds(nextMenuIds).slice(0, 8);
       const updatedNav = writeMobileNavPrefs(nextMobileHrefs);
       setMenuCepatIds(normalizedIds);
       setMobileNavHrefs(updatedNav);
@@ -1382,837 +662,379 @@ export default function DashboardPage() {
       const baseAturan = mergeAturanOperasional(
         rawPengaturanDb?.aturan_operasional ?? localExt?.aturan_operasional
       );
-      const nextAturan = {
-        ...baseAturan,
-        menu_cepat_ids: normalizedIds,
-      };
+      const nextAturan = { ...baseAturan, menu_cepat_ids: normalizedIds };
 
       const nextExtended = {
         kota_surat: rawPengaturanDb?.kota_surat || localExt?.kota_surat || 'Bululawang, Malang',
-        rekening_bank:
-          rawPengaturanDb?.rekening_bank || localExt?.rekening_bank || 'BSI (Bank Syariah Indonesia)',
+        rekening_bank: rawPengaturanDb?.rekening_bank || localExt?.rekening_bank || '',
         rekening_nomor: rawPengaturanDb?.rekening_nomor || localExt?.rekening_nomor || '',
-        rekening_atas_nama:
-          rawPengaturanDb?.rekening_atas_nama ||
-          localExt?.rekening_atas_nama ||
-          'Pondok Pesantren An-Nur 1',
+        rekening_atas_nama: rawPengaturanDb?.rekening_atas_nama || localExt?.rekening_atas_nama || '',
         kop_surat_url: rawPengaturanDb?.kop_surat_url || localExt?.kop_surat_url || '',
         aturan_operasional: nextAturan,
       };
-
       writeExtendedLocal(nextExtended);
 
-      if (rawPengaturanDb?.id) {
-        const { error } = await supabase
-          .from('pengaturan_aplikasi')
-          .update({ aturan_operasional: nextAturan })
-          .eq('id', rawPengaturanDb.id);
-        if (error && !isMissingColumnError(error)) {
-          throw error;
-        }
-        setRawPengaturanDb((prev) =>
-          prev ? { ...prev, aturan_operasional: nextAturan } : prev
-        );
-      }
+      const { error: dbErr } = await supabase
+        .from('pengaturan_aplikasi')
+        .update({ aturan_operasional: nextAturan })
+        .eq('id', rawPengaturanDb?.id || 1);
 
+      if (dbErr && !isMissingColumnError(dbErr)) {
+        setToast({ open: true, message: 'Tersimpan di perangkat ini.', variant: 'success' });
+      } else {
+        setToast({ open: true, message: 'Pintasan & navigasi berhasil disimpan.', variant: 'success' });
+      }
       setQuickConfigOpen(false);
-      setQuickToast('Menu Cepat Beranda & Bottom Nav HP berhasil diperbarui.');
-      setTimeout(() => setQuickToast(null), 3500);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Gagal menyimpan pengaturan menu.';
-      setQuickToast(`Disimpan di perangkat (${msg}).`);
-      setQuickConfigOpen(false);
-      setTimeout(() => setQuickToast(null), 4000);
     } finally {
       setSavingQuickConfig(false);
     }
   };
 
-  const total4Dompet =
-    stats.saldoPendaftaran + stats.saldoOperasional + stats.saldoKasPondok + stats.saldoMda;
+  const masakBadgeClass =
+    masakInfo.status === 'tepat_waktu'
+      ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
+      : masakInfo.status === 'terlambat'
+        ? 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300'
+        : masakInfo.status === 'sedang_masak'
+          ? 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300'
+          : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300';
+
+  const firstName = (pengurus?.nama_lengkap || 'Pengurus').trim();
 
   return (
-    <div className="space-y-4 sm:space-y-5">
-      {/* HEADER BANNER COMPACT */}
-      <div className="siap-hero rounded-2xl p-4 sm:p-5 text-white shadow-sm flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-white/85">
-            <span className="px-2.5 py-0.5 bg-white/15 rounded-md border border-white/25 text-white">
-              TA {tahunAjaran || '...'}
-            </span>
-            <span className="px-2.5 py-0.5 bg-white/15 rounded-md border border-white/25 text-white tabular-nums">
-              {loading ? '...' : `${stats.pengurusAktif} Pengurus Aktif`}
-            </span>
-            <span className="truncate">{stats.namaPesantren}</span>
-          </div>
-          <h1 className="text-lg sm:text-2xl font-bold mt-1.5 tracking-tight">
-            Beranda Pengurus e-annursatu
-          </h1>
-        </div>
-        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full md:w-auto">
-          <button
-            type="button"
-            onClick={loadDashboard}
-            disabled={loading}
-            className="min-h-[38px] px-3 py-1.5 bg-black/20 hover:bg-black/30 text-white text-xs font-semibold rounded-xl border border-white/25 transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Muat Ulang
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowSarprasReportModal(true)}
-            className="min-h-[38px] px-3 py-1.5 bg-white/15 hover:bg-white/25 text-white text-xs font-semibold rounded-xl border border-white/30 transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
-          >
-            <Camera className="w-3.5 h-3.5" />
-            Lapor Sarpras
-          </button>
-          <Link
-            href="/santri"
-            style={{ backgroundColor: '#ffffff', color: 'var(--siap-sidebar)' }}
-            className="col-span-2 sm:col-span-1 min-h-[38px] px-3.5 py-1.5 bg-white dark:!bg-white text-xs font-bold rounded-xl shadow-xs hover:bg-slate-50 dark:hover:!bg-slate-100 transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
-          >
-            <PlusCircle className="w-3.5 h-3.5 shrink-0" />
-            Data Santri
-          </Link>
-        </div>
-      </div>
-
+    <div className="max-w-5xl mx-auto space-y-5 font-sans">
       {errorMsg && (
-        <div className="bg-rose-50 border border-rose-200 rounded-xl p-3 flex items-start gap-2.5 text-rose-900 text-xs">
-          <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-          <div className="flex-1">
-            <span className="font-bold">Kendala Koneksi Database:</span> {errorMsg}
-          </div>
+        <div
+          role="alert"
+          className="rounded-2xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-700 dark:text-rose-300 flex items-center justify-between gap-3"
+        >
+          <span className="flex items-center gap-2 min-w-0">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span className="truncate">{errorMsg}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => void handleRefresh()}
+            className="text-xs font-semibold underline underline-offset-2 shrink-0 cursor-pointer"
+          >
+            Coba lagi
+          </button>
         </div>
       )}
 
-      {quickToast && (
-        <div className="siap-soft-box border rounded-xl p-3 flex items-center gap-2 text-xs font-medium">
-          <CheckCircle2 className="w-4 h-4 siap-text-accent shrink-0" />
-          <span>{quickToast}</span>
-        </div>
-      )}
-
-      {/* BANNER KALENDER MASEHI / HIJRIYAH & JADWAL SHOLAT BULULAWANG */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-3.5 sm:p-4 space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div className="min-w-0 space-y-0.5">
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold siap-text-accent">
-              <MapPin className="w-3.5 h-3.5 shrink-0" />
-              <span>Bululawang, Kab. Malang (WIB)</span>
-            </div>
-            <p className="text-sm sm:text-base font-bold text-slate-900">
-              {todayCalendarInfo.masehiPasaran}
+      {/* BLOK 1: Kartu Sapaan & Jadwal Sholat Ringkas */}
+      <section className="rounded-2xl bg-white dark:bg-slate-900 border border-[#E2E8F0] dark:border-slate-800 p-5 sm:p-6">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
+              {getGreetingIndo(nowClock)}
             </p>
-            <p className="text-xs font-semibold siap-text-accent">
-              {todayCalendarInfo.hijri.formatted} H
+            <h1 className="mt-0.5 text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100 truncate">
+              {firstName}
+            </h1>
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+              {tahunAjaran && <span>TA {tahunAjaran}</span>}
+              {tahunAjaran && <span aria-hidden="true">·</span>}
+              <span>{calendarInfo.masehiPasaran}</span>
+              {calendarInfo.hijriFormatted && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>{calendarInfo.hijriFormatted}</span>
+                </>
+              )}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void handleRefresh()}
+            disabled={loading || refreshing}
+            title="Muat ulang ringkasan"
+            aria-label="Muat ulang ringkasan"
+            className="w-9 h-9 rounded-xl border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-300 flex items-center justify-center shrink-0 transition-colors cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw className={`w-4 h-4 ${refreshing || loading ? 'animate-spin text-emerald-600' : ''}`} />
+          </button>
+        </div>
+
+        {/* Strip tipis jadwal sholat berikutnya + hitung mundur (font-sans tabular-nums) */}
+        <Link
+          href="/kalender"
+          className="mt-4 pt-3.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 group"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="w-8 h-8 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 flex items-center justify-center shrink-0">
+              <Clock className="w-4 h-4" />
+            </span>
+            <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-200 truncate tabular-nums">
+              <span className="text-slate-500 dark:text-slate-400">Sholat berikutnya: </span>
+              <span className="font-semibold text-slate-900 dark:text-slate-100">
+                {calendarInfo.nextName}
+              </span>
+              <span className="mx-1.5 text-slate-300 dark:text-slate-600">·</span>
+              <span className="font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                {calendarInfo.nextTime} WIB
+              </span>
             </p>
           </div>
-
-          <div className="flex items-center justify-between sm:justify-end gap-3 siap-soft-box border rounded-xl px-3.5 py-2">
-            <div>
-              <span className="text-[10px] font-bold uppercase tracking-wider siap-text-accent block">
-                Menuju {todayCalendarInfo.countdown.nextName}
-              </span>
-              <strong className="text-base sm:text-lg font-extrabold text-slate-900 tabular-nums">
-                {todayCalendarInfo.countdown.nextTime} WIB
-              </strong>
-            </div>
-            <div className="text-right border-l border-current/20 pl-3">
-              <span className="text-[10px] font-semibold siap-text-accent block">Hitung Mundur</span>
-              <span className="font-mono text-xs sm:text-sm font-bold text-slate-900 tabular-nums">
-                {todayCalendarInfo.countdown.remainingFormatted}
-              </span>
-            </div>
-            <Link
-              href="/kalender"
-              className="p-2 rounded-lg siap-btn-primary shrink-0 transition-colors"
-              title="Buka Kalender Masehi & Hijriyah"
-              aria-label="Buka Kalender Masehi & Hijriyah"
-            >
-              <CalendarDays className="w-4 h-4" />
-            </Link>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 tabular-nums">
+              {calendarInfo.countdown}
+            </span>
+            <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-emerald-600 transition-colors" />
           </div>
-        </div>
+        </Link>
+      </section>
 
-        {/* Strip 5 Waktu + Imsak */}
-        <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 text-center text-[11px]">
-          {[
-            { label: 'Imsak', time: todayCalendarInfo.sholat.imsak },
-            { label: 'Subuh', time: todayCalendarInfo.sholat.subuh },
-            { label: 'Dzuhur', time: todayCalendarInfo.sholat.dzuhur },
-            { label: 'Ashar', time: todayCalendarInfo.sholat.ashar },
-            { label: 'Maghrib', time: todayCalendarInfo.sholat.maghrib },
-            { label: 'Isya', time: todayCalendarInfo.sholat.isya },
-          ].map((slot) => {
-            const isNext = todayCalendarInfo.countdown.nextName === slot.label;
-            return (
-              <div
-                key={slot.label}
-                className={`rounded-lg px-2 py-1.5 border tabular-nums ${
-                  isNext
-                    ? 'siap-btn-primary border-transparent font-bold shadow-xs'
-                    : 'bg-slate-50 border-slate-200 text-slate-700'
-                }`}
-              >
-                <span className={`block text-[10px] ${isNext ? 'text-white/85' : 'text-slate-500'}`}>
-                  {slot.label}
-                </span>
-                <span className="font-mono font-bold text-xs">{slot.time}</span>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* MENU CEPAT PENGURUS (CUSTOMIZABLE + BOTTOM NAV PREFS) */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-3.5 sm:p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Clock className="w-4 h-4 siap-text-accent shrink-0" />
-            <h2 className="font-bold text-sm text-slate-900">Menu Cepat Divisi</h2>
-          </div>
+      {/* BLOK 2: Akses Cepat (Grid 4 Kolom × 2 Baris = 8 Ikon Bulat Pastel) */}
+      <section className="rounded-2xl bg-white dark:bg-slate-900 border border-[#E2E8F0] dark:border-slate-800 p-5 sm:p-6">
+        <div className="flex items-center justify-between gap-2 mb-4">
+          <h2 className="text-sm sm:text-base font-semibold text-slate-900 dark:text-slate-100">
+            Akses Cepat
+          </h2>
           <button
             type="button"
             onClick={() => setQuickConfigOpen(true)}
-            className="min-h-[34px] px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors cursor-pointer"
           >
             <SlidersHorizontal className="w-3.5 h-3.5" />
-            Atur Menu &amp; Bottom Nav
+            Atur
           </button>
         </div>
 
-        <div className="grid grid-cols-4 lg:grid-cols-8 gap-2 sm:gap-2.5">
-          {quickMenuItems.map((item) => {
-            const tone = TONE_CLASSES[item.tone] || TONE_CLASSES.emerald;
-            return (
-              <Link
-                key={item.id}
-                href={item.href}
-                className="group flex flex-col items-center justify-center p-2.5 sm:p-3 rounded-xl border border-slate-200 bg-white hover:border-[var(--siap-primary)] transition-all text-center"
-              >
-                <div
-                  className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl ${tone.bg} ${tone.border} border flex items-center justify-center ${tone.iconText} group-hover:scale-105 transition-transform`}
-                >
-                  {renderQuickMenuIcon(item.iconKey, 'w-4 h-4 sm:w-5 sm:h-5')}
-                </div>
-                <span className="mt-1.5 text-[11px] sm:text-xs font-semibold text-slate-700 leading-tight line-clamp-1">
-                  {item.shortLabel}
-                </span>
-              </Link>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* 4 KPI UTAMA (NOMINAL TABULAR TANPA TRUNCATE DI HP) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
-        <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] sm:text-xs font-semibold text-slate-500">Santri Aktif</span>
-            <Users className="w-4 h-4 text-sky-600 shrink-0" />
-          </div>
-          <div className="mt-2">
-            <strong className="text-lg sm:text-2xl font-extrabold text-slate-900 tabular-nums block">
-              {loading ? '...' : stats.santriAktif}
-            </strong>
-            <span className="text-[10.5px] text-slate-500 block mt-0.5">
-              {stats.santriNdalem} Ndalem &bull; {stats.santriBeasiswa} Beasiswa &bull; {stats.pengurusAktif} Pengurus
-            </span>
-          </div>
-        </div>
-
-        <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] sm:text-xs font-semibold text-slate-500">Syahriyah (Tunai)</span>
-            <Wallet className="w-4 h-4 siap-text-accent shrink-0" />
-          </div>
-          <div className="mt-2">
-            <strong className="text-sm sm:text-lg font-extrabold siap-text-accent tabular-nums block leading-snug">
-              {loading ? '...' : formatRupiah(stats.saldoOperasional)}
-            </strong>
-            <span className="text-[10.5px] text-slate-500 block mt-0.5 tabular-nums">
-              Tunai {bulanLabel}: {formatRupiah(stats.masukBulanIni)}
-            </span>
-          </div>
-        </div>
-
-        <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] sm:text-xs font-semibold text-slate-500">Total 4 Dompet Tunai</span>
-            <FileSpreadsheet className="w-4 h-4 text-indigo-600 shrink-0" />
-          </div>
-          <div className="mt-2">
-            <strong className="text-sm sm:text-lg font-extrabold text-slate-900 tabular-nums block leading-snug">
-              {loading ? '...' : formatRupiah(total4Dompet)}
-            </strong>
-            <span className="text-[10.5px] text-sky-700 font-medium block mt-0.5 tabular-nums">
-              Transfer {bulanLabel}: {formatRupiah(stats.transferMasukBulanIni)}
-            </span>
-          </div>
-        </div>
-
-        <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] sm:text-xs font-semibold text-slate-500">Jamaah {bulanLabel}</span>
-            <CalendarCheck className="w-4 h-4 siap-text-accent shrink-0" />
-          </div>
-          <div className="mt-2">
-            <strong className="text-lg sm:text-2xl font-extrabold text-slate-900 tabular-nums block">
-              {loading
-                ? '...'
-                : jamaahMonthly.total > 0
-                ? `${jamaahMonthly.persenHadir}%`
-                : '0%'}
-            </strong>
-            <span className="text-[10.5px] text-slate-500 block mt-0.5 tabular-nums">
-              Hari ini: {jamaahToday.total > 0 ? `${jamaahToday.persenHadir}% hadir` : 'Belum input'}
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* 2 KARTU PRIORITAS HARIAN: SANTRI PULANG & TERLAMBAT + SANTRI MENUNGGAK SYAHRIYAH */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
-        {/* Kartu 1: Santri Pulang & Terlambat */}
-        <section className="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 flex flex-col justify-between gap-3">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <div className="w-8 h-8 rounded-xl bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center shrink-0">
-                <DoorOpen className="w-4 h-4" />
-              </div>
-              <div className="min-w-0">
-                <h2 className="font-bold text-sm text-slate-900 truncate">
-                  Santri Pulang &amp; Terlambat
-                </h2>
-                <p className="text-[11px] text-slate-500 tabular-nums">
-                  {loading
-                    ? 'Memuat...'
-                    : `${izinStats.sedangPulang} sedang izin pulang · ${izinStats.terlambat} terlambat kembali`}
-                </p>
-              </div>
-            </div>
+        <div className="grid grid-cols-4 gap-x-2 gap-y-4 sm:gap-x-4">
+          {quickMenuItems.map((item) => (
             <Link
-              href="/perizinan"
-              className="text-xs font-bold siap-text-accent hover:underline inline-flex items-center gap-0.5 shrink-0 whitespace-nowrap"
+              key={item.id}
+              href={item.href}
+              className="group flex flex-col items-center gap-2 py-1 rounded-xl transition-colors"
             >
-              Kelola <ArrowUpRight className="w-3.5 h-3.5" />
-            </Link>
-          </div>
-
-          {izinPrioritasList.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 p-3.5 text-center text-xs text-slate-500">
-              Seluruh santri berada di pondok (tidak ada izin pulang aktif saat ini).
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {izinPrioritasList.slice(0, 4).map((item) => {
-                const waText = encodeURIComponent(
-                  `Assalamu'alaikum Wali dari *${item.santriNama}* (Kamar ${item.kamar}). Mengingatkan batas waktu kembali ke Pondok Pesantren An-Nur 1 pada ${item.tglRencanaKembali} pukul ${item.batasJam} WIB. Mohon konfirmasinya.`
-                );
-                return (
-                  <div
-                    key={item.id}
-                    className={`rounded-xl border px-3 py-2 flex items-center justify-between gap-2 text-xs ${
-                      item.isLate
-                        ? 'bg-rose-50/80 border-rose-200'
-                        : 'bg-slate-50 border-slate-200'
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-bold text-slate-900 truncate">{item.santriNama}</span>
-                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white border border-slate-200 text-slate-600">
-                          {item.kamar}
-                        </span>
-                        {item.isLate && (
-                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-600 text-white">
-                            Terlambat Kembali
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-[11px] text-slate-600 mt-0.5 tabular-nums">
-                        Rencana kembali: {item.tglRencanaKembali} ({item.batasJam} WIB)
-                      </p>
-                    </div>
-                    {item.waDigits ? (
-                      <a
-                        href={`https://wa.me/${item.waDigits}?text=${waText}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="px-2.5 py-1.5 rounded-lg siap-btn-primary text-[11px] font-bold inline-flex items-center gap-1 shrink-0 whitespace-nowrap"
-                      >
-                        <MessageCircle className="w-3.5 h-3.5" />
-                        WA Wali
-                      </a>
-                    ) : (
-                      <Link
-                        href="/perizinan"
-                        className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 text-[11px] font-semibold shrink-0"
-                      >
-                        Detail
-                      </Link>
-                    )}
-                  </div>
-                );
-              })}
-              {izinPrioritasList.length > 4 && (
-                <p className="text-[11px] text-slate-500 text-right">
-                  +{izinPrioritasList.length - 4} santri lainnya pada daftar Perizinan
-                </p>
-              )}
-            </div>
-          )}
-        </section>
-
-        {/* Kartu 2: Santri Menunggak Syahriyah */}
-        <section className="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 flex flex-col justify-between gap-3">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <div className="w-8 h-8 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 flex items-center justify-center shrink-0">
-                <Receipt className="w-4 h-4" />
-              </div>
-              <div className="min-w-0">
-                <h2 className="font-bold text-sm text-slate-900 truncate">
-                  Santri Menunggak Syahriyah
-                </h2>
-                <p className="text-[11px] text-slate-500 tabular-nums">
-                  {loading
-                    ? 'Memuat...'
-                    : `${tunggakanSummary.totalSantri} santri · Total ${formatRupiah(
-                        tunggakanSummary.totalNominal
-                      )}`}
-                </p>
-              </div>
-            </div>
-            <Link
-              href="/keuangan?tab=tunggakan"
-              className="text-xs font-bold siap-text-accent hover:underline inline-flex items-center gap-0.5 shrink-0 whitespace-nowrap"
-            >
-              Penagihan <ArrowUpRight className="w-3.5 h-3.5" />
-            </Link>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2 text-xs">
-            <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2">
-              <span className="text-[10.5px] font-semibold text-amber-900 block">
-                Jalur 1–2 Bulan (WA)
-              </span>
-              <strong className="text-base font-extrabold text-amber-950 tabular-nums">
-                {loading ? '...' : `${tunggakanSummary.waCount} santri`}
-              </strong>
-            </div>
-            <div className="rounded-xl border border-rose-200 bg-rose-50/70 px-3 py-2">
-              <span className="text-[10.5px] font-semibold text-rose-900 block">
-                Jalur ≥ 3 Bulan (Surat)
-              </span>
-              <strong className="text-base font-extrabold text-rose-800 tabular-nums">
-                {loading ? '...' : `${tunggakanSummary.suratCount} santri`}
-              </strong>
-            </div>
-          </div>
-
-          {tunggakanSummary.previewList.length === 0 ? (
-            <div className="rounded-xl border border-dashed siap-soft-box p-3 text-center text-xs font-medium">
-              Alhamdulillah, seluruh syahriyah santri sampai jatuh tempo bulan ini sudah lunas.
-            </div>
-          ) : (
-            <div className="space-y-1.5">
-              {tunggakanSummary.previewList.slice(0, 3).map((row) => (
-                <div
-                  key={row.santriId}
-                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 flex items-center justify-between gap-2 text-xs"
-                >
-                  <div className="min-w-0">
-                    <span className="font-bold text-slate-900 truncate block">
-                      {row.nama}{' '}
-                      <span className="font-normal text-slate-500">({row.kamar})</span>
-                    </span>
-                    <span className="text-[10.5px] text-slate-500 tabular-nums">
-                      {row.jumlahBulan} bulan belum bayar
-                      {row.ktlNominal > 0 ? ' + KTL' : ''}
-                    </span>
-                  </div>
-                  <span
-                    className={`font-mono font-bold tabular-nums shrink-0 ${
-                      row.jalur === 'SURAT_3_PLUS' ? 'text-rose-700' : 'text-amber-800'
-                    }`}
-                  >
-                    {formatRupiah(row.totalTagihan)}
-                  </span>
-                </div>
-              ))}
-              <Link
-                href="/keuangan?tab=tunggakan"
-                className="w-full py-2 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-900 text-xs font-bold flex items-center justify-between transition-colors"
-              >
-                <span>Buka Daftar Tunggakan &amp; Penagihan WA/Surat</span>
-                <ArrowUpRight className="w-3.5 h-3.5" />
-              </Link>
-            </div>
-          )}
-        </section>
-      </div>
-
-      {/* TOAST SARPRAS JIKA BARU KIRIM LAPORAN */}
-      {sarprasToast && (
-        <div className="p-3 rounded-xl siap-soft-box border text-xs flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 siap-text-accent shrink-0" />
-            <span>{sarprasToast}</span>
-          </div>
-          <Link href="/sarpras" className="font-bold siap-text-accent hover:underline whitespace-nowrap shrink-0">
-            Lihat Antrean &rarr;
-          </Link>
-        </div>
-      )}
-
-      {/* RINGKASAN DIVISI RINGKAS & INFORMATIF */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
-        {/* 1. KEUANGAN 4 DOMPET */}
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 flex flex-col justify-between gap-3">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Wallet className="w-4 h-4 siap-text-accent shrink-0" />
-              <h3 className="font-bold text-sm text-slate-900">Keuangan 4 Dompet (Tunai)</h3>
-            </div>
-            <Link
-              href="/keuangan"
-              className="text-xs font-semibold siap-text-accent hover:underline inline-flex items-center gap-0.5 shrink-0"
-            >
-              Loket <ArrowUpRight className="w-3.5 h-3.5" />
-            </Link>
-          </div>
-          <div className="grid grid-cols-2 gap-2 text-xs">
-            <div className="p-2.5 rounded-xl bg-sky-50/70 border border-sky-200">
-              <span className="text-[10.5px] font-semibold text-sky-900 block">1. Pendaftaran</span>
-              <strong className="text-xs sm:text-sm font-bold text-sky-950 tabular-nums">
-                {loading ? '...' : formatRupiah(stats.saldoPendaftaran)}
-              </strong>
-            </div>
-            <div className="p-2.5 rounded-xl siap-soft-box border">
-              <span className="text-[10.5px] font-semibold siap-text-accent block">2. Syahriyah</span>
-              <strong className="text-xs sm:text-sm font-bold text-slate-900 tabular-nums">
-                {loading ? '...' : formatRupiah(stats.saldoOperasional)}
-              </strong>
-            </div>
-            <div className="p-2.5 rounded-xl bg-amber-50/70 border border-amber-200">
-              <span className="text-[10.5px] font-semibold text-amber-900 block">3. Kas Umum</span>
-              <strong className="text-xs sm:text-sm font-bold text-amber-950 tabular-nums">
-                {loading ? '...' : formatRupiah(stats.saldoKasPondok)}
-              </strong>
-            </div>
-            <div className="p-2.5 rounded-xl bg-purple-50/70 border border-purple-200">
-              <span className="text-[10.5px] font-semibold text-purple-900 block">4. Dompet MDA</span>
-              <strong className="text-xs sm:text-sm font-bold text-purple-950 tabular-nums">
-                {loading ? '...' : formatRupiah(stats.saldoMda)}
-              </strong>
-            </div>
-          </div>
-          <div className="px-2.5 py-2 rounded-xl bg-sky-50/70 border border-sky-200 flex items-center justify-between gap-2 text-[11px]">
-            <span className="font-semibold text-sky-900">Pemasukan Transfer</span>
-            <strong className="font-bold text-sky-950 font-mono tabular-nums">
-              {loading ? '...' : formatRupiah(stats.transferNetAllTime)}
-            </strong>
-          </div>
-        </div>
-
-        {/* 2. ABSEN JAMAAH */}
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 flex flex-col justify-between gap-3">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <CalendarCheck className="w-4 h-4 text-sky-700 shrink-0" />
-              <h3 className="font-bold text-sm text-slate-900">Absen Sholat Jamaah</h3>
-            </div>
-            <Link
-              href="/absen-jamaah"
-              className="text-xs font-semibold siap-text-accent hover:underline inline-flex items-center gap-0.5 shrink-0"
-            >
-              Input <ArrowUpRight className="w-3.5 h-3.5" />
-            </Link>
-          </div>
-          <div className="grid grid-cols-4 gap-1.5 text-center text-xs">
-            <div className="p-2 rounded-xl siap-soft-box border">
-              <span className="text-[10px] text-slate-600 block">Hadir</span>
-              <strong className="text-sm font-bold siap-text-accent tabular-nums">
-                {loading ? '...' : jamaahToday.hadir}
-              </strong>
-            </div>
-            <div className="p-2 rounded-xl bg-rose-50 border border-rose-200">
-              <span className="text-[10px] text-rose-800 block">Alpha</span>
-              <strong className="text-sm font-bold text-rose-700 tabular-nums">
-                {loading ? '...' : jamaahToday.alpha}
-              </strong>
-            </div>
-            <div className="p-2 rounded-xl bg-slate-50 border border-slate-200">
-              <span className="text-[10px] text-slate-600 block">Izin</span>
-              <strong className="text-sm font-bold text-sky-700 tabular-nums">
-                {loading ? '...' : jamaahToday.izin}
-              </strong>
-            </div>
-            <div className="p-2 rounded-xl bg-slate-50 border border-slate-200">
-              <span className="text-[10px] text-slate-600 block">Sakit</span>
-              <strong className="text-sm font-bold text-amber-700 tabular-nums">
-                {loading ? '...' : jamaahToday.sakit}
-              </strong>
-            </div>
-          </div>
-          <p className="text-[11px] text-slate-500 tabular-nums">
-            Hari ini: {jamaahToday.total} input &bull; Bulan ini: <strong>{jamaahMonthly.hariTercatat} hari</strong> ({jamaahMonthly.alpha} alpha)
-          </p>
-        </div>
-
-        {/* 3. PERIZINAN & POSKESTREN */}
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 flex flex-col justify-between gap-3">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <DoorOpen className="w-4 h-4 text-amber-600 shrink-0" />
-              <h3 className="font-bold text-sm text-slate-900">Perizinan &amp; Poskestren</h3>
-            </div>
-            <div className="flex items-center gap-2 text-xs font-semibold shrink-0">
-              <Link href="/perizinan" className="siap-text-accent hover:underline">
-                Izin
-              </Link>
-              <span className="text-slate-300">|</span>
-              <Link href="/kesehatan" className="siap-text-accent hover:underline">
-                UKS
-              </Link>
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-2 text-xs">
-            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-              <span className="text-[10.5px] text-slate-600 block">Santri Pulang</span>
-              <strong className="text-base font-bold text-slate-900 tabular-nums">
-                {loading ? '...' : izinStats.sedangPulang}
-              </strong>
               <span
-                className={`text-[10px] block ${
-                  izinStats.terlambat > 0 ? 'text-rose-700 font-bold' : 'text-slate-500'
-                }`}
+                className={`w-12 h-12 sm:w-13 sm:h-13 rounded-full flex items-center justify-center transition-transform duration-150 group-hover:scale-105 ${PASTEL_CIRCLE_CLASSES[item.tone]}`}
               >
-                {izinStats.terlambat > 0 ? `${izinStats.terlambat} terlambat` : 'Semua tepat waktu'}
+                {renderQuickMenuIcon(item.iconKey, 'w-5 h-5 sm:w-[22px] sm:h-[22px]')}
               </span>
-            </div>
-            <div className="p-2.5 rounded-xl bg-rose-50/60 border border-rose-200">
-              <span className="text-[10.5px] text-rose-800 flex items-center gap-1">
-                <HeartPulse className="w-3 h-3 shrink-0" /> Rawat UKS / Rujuk
+              <span className="text-[11px] sm:text-xs font-medium text-slate-700 dark:text-slate-300 text-center leading-tight line-clamp-1">
+                {item.shortLabel}
               </span>
-              <strong className="text-base font-bold text-rose-900 tabular-nums">
-                {loading ? '...' : kesehatanStats.totalAktif}
-              </strong>
-              <span
-                className={`text-[10px] block ${
-                  kesehatanStats.peringatan3Hari > 0
-                    ? 'text-rose-700 font-bold'
-                    : 'text-rose-700'
-                }`}
-              >
-                {kesehatanStats.peringatan3Hari > 0
-                  ? `${kesehatanStats.peringatan3Hari} sakit ≥ 3 hari`
-                  : `${kesehatanStats.sembuhBulanIni} sembuh bulan ini`}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* 4. KEAMANAN & KETERTIBAN */}
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 flex flex-col justify-between gap-3">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <ShieldAlert className="w-4 h-4 text-rose-600 shrink-0" />
-              <h3 className="font-bold text-sm text-slate-900">Keamanan &amp; Ketertiban</h3>
-            </div>
-            <Link
-              href="/keamanan"
-              className="text-xs font-semibold siap-text-accent hover:underline inline-flex items-center gap-0.5 shrink-0"
-            >
-              Kelola <ArrowUpRight className="w-3.5 h-3.5" />
             </Link>
+          ))}
+        </div>
+      </section>
+
+      {/* BLOK 3: 4 Kartu Info Harian Penting (Grid 2×2 Kompak, tanpa Santri Aktif) */}
+      <section className="grid grid-cols-2 gap-3 sm:gap-4">
+        {/* 1. Jamaah */}
+        <Link
+          href="/absen-jamaah"
+          className="group rounded-2xl bg-white dark:bg-slate-900 border border-[#E2E8F0] dark:border-slate-800 hover:border-emerald-300 dark:hover:border-emerald-500/40 p-4 sm:p-5 transition-colors flex flex-col justify-between min-h-[126px]"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400">
+              Jamaah
+            </span>
+            <span className="w-8 h-8 rounded-full bg-sky-50 dark:bg-sky-500/15 text-sky-600 dark:text-sky-300 flex items-center justify-center shrink-0">
+              <CheckSquare className="w-4 h-4" />
+            </span>
           </div>
-          <div className="grid grid-cols-3 gap-2 text-center text-xs">
-            <div
-              className={`p-2 rounded-xl border ${
-                keamananStats.takzirBelumSelesai > 0
-                  ? 'bg-rose-50 border-rose-200 text-rose-800'
-                  : 'bg-slate-50 border-slate-200 text-slate-700'
+          <div className="mt-3">
+            {loading ? (
+              <div className="h-8 w-20 rounded-lg bg-slate-100 dark:bg-slate-800 animate-pulse" />
+            ) : (
+              <p className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-slate-100 tabular-nums tracking-tight">
+                {jamaahStats.persen}%
+              </p>
+            )}
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 tabular-nums truncate">
+              {jamaahStats.total > 0
+                ? `${jamaahStats.hadir}/${jamaahStats.total} hadir hari ini`
+                : 'Belum ada input hari ini'}
+            </p>
+          </div>
+        </Link>
+
+        {/* 2. Santri Pulang */}
+        <Link
+          href="/perizinan"
+          className="group rounded-2xl bg-white dark:bg-slate-900 border border-[#E2E8F0] dark:border-slate-800 hover:border-emerald-300 dark:hover:border-emerald-500/40 p-4 sm:p-5 transition-colors flex flex-col justify-between min-h-[126px]"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400">
+              Santri Pulang
+            </span>
+            <span className="w-8 h-8 rounded-full bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-300 flex items-center justify-center shrink-0">
+              <DoorOpen className="w-4 h-4" />
+            </span>
+          </div>
+          <div className="mt-3">
+            {loading ? (
+              <div className="h-8 w-16 rounded-lg bg-slate-100 dark:bg-slate-800 animate-pulse" />
+            ) : (
+              <p className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-slate-100 tabular-nums tracking-tight">
+                {izinStats.sedangPulang}
+              </p>
+            )}
+            <p
+              className={`mt-1 text-xs tabular-nums truncate ${
+                izinStats.terlambat > 0
+                  ? 'text-rose-600 dark:text-rose-400 font-medium'
+                  : 'text-slate-500 dark:text-slate-400'
               }`}
             >
-              <span className="text-[10px] block">Takzir Aktif</span>
-              <strong className="text-sm font-bold tabular-nums">
-                {loading ? '...' : keamananStats.takzirBelumSelesai}
-              </strong>
-            </div>
-            <div className="p-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900">
-              <span className="text-[10px] block">Ambang SP</span>
-              <strong className="text-sm font-bold tabular-nums">
-                {loading ? '...' : keamananStats.santriAmbangSp}
-              </strong>
-            </div>
-            <div className="p-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-700">
-              <span className="text-[10px] block">Sitaan</span>
-              <strong className="text-sm font-bold tabular-nums">
-                {loading ? '...' : keamananStats.barangDisita}
-              </strong>
-            </div>
+              {izinStats.terlambat > 0
+                ? `${izinStats.terlambat} terlambat kembali`
+                : 'Semua tepat jadwal'}
+            </p>
           </div>
-          <p className="text-[11px] text-slate-500 leading-snug break-words">
-            {keamananStats.topPoinList.length > 0
-              ? `Poin tertinggi: ${keamananStats.topPoinList[0].nama} (${keamananStats.topPoinList[0].totalPoin} poin)`
-              : `${keamananStats.kasusBulanIni} kasus tercatat bulan ini`}
-          </p>
-        </div>
+        </Link>
 
-        {/* 5. DAPUR & LAUNDRY */}
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 flex flex-col justify-between gap-3">
+        {/* 3. Progres Syahriyah -> SSO langsung ke keuangan.annur1.web.id/tunggakan */}
+        <a
+          href={KEUANGAN_TUNGGAKAN_URL}
+          rel="noopener noreferrer"
+          className="group rounded-2xl bg-white dark:bg-slate-900 border border-[#E2E8F0] dark:border-slate-800 hover:border-emerald-300 dark:hover:border-emerald-500/40 p-4 sm:p-5 transition-colors flex flex-col justify-between min-h-[126px]"
+        >
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Utensils className="w-4 h-4 text-amber-600 shrink-0" />
-              <h3 className="font-bold text-sm text-slate-900">Dapur &amp; Laundry</h3>
-            </div>
-            <div className="flex items-center gap-2 text-xs font-semibold shrink-0">
-              <Link href="/dapur" className="siap-text-accent hover:underline">
-                Dapur
-              </Link>
-              <span className="text-slate-300">|</span>
-              <Link href="/laundry" className="siap-text-accent hover:underline">
-                Laundry
-              </Link>
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-2 text-xs">
-            <div className="p-2.5 rounded-xl bg-amber-50/70 border border-amber-200 min-w-0">
-              <span className="text-[10.5px] font-semibold text-amber-900 block">Dapur Hari Ini</span>
-              <strong className="text-xs font-bold text-amber-950 block mt-0.5 leading-snug break-words">
-                Pagi: {loading ? '...' : dapurStats.pagiLabel}
-              </strong>
-              <span className="text-[10px] text-amber-800 block mt-0.5 leading-snug break-words">
-                Sore: {loading ? '...' : dapurStats.soreLabel}
-              </span>
-            </div>
-            <div className="p-2.5 rounded-xl bg-sky-50/70 border border-sky-200">
-              <span className="text-[10.5px] font-semibold text-sky-900 flex items-center gap-1">
-                <Shirt className="w-3 h-3" /> Laundry ({laundryStats.hariLabel})
-              </span>
-              <strong className="text-sm font-bold text-sky-950 tabular-nums block mt-0.5">
-                {loading
-                  ? '...'
-                  : laundryStats.isLibur
-                  ? 'Libur Jumat'
-                  : `${laundryStats.totalPotong} pcs`}
-              </strong>
-              <span className="text-[10px] text-sky-800 block">
-                {laundryStats.isLibur
-                  ? 'Buka kembali Sabtu'
-                  : `${laundryStats.kamarSetor}/${laundryStats.kamarTerjadwal} kamar setor`}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* 6. SARPRAS, KEGIATAN & LAPORAN */}
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 flex flex-col justify-between gap-3">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Package className="w-4 h-4 siap-text-accent shrink-0" />
-              <h3 className="font-bold text-sm text-slate-900">Sarpras &amp; Kegiatan</h3>
-            </div>
-            <div className="flex items-center gap-2 text-xs font-semibold shrink-0">
-              <Link href="/sarpras" className="siap-text-accent hover:underline">
-                Sarpras
-              </Link>
-              <span className="text-slate-300">|</span>
-              <Link href="/kegiatan" className="siap-text-accent hover:underline">
-                Agenda
-              </Link>
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-2 text-xs">
-            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 min-w-0">
-              <span className="text-[10.5px] text-slate-600 block">Laporan Sarpras</span>
-              <strong className="text-sm font-bold text-slate-900 tabular-nums block">
-                {loading ? '...' : sarprasStats.menunggu + sarprasStats.diproses} aktif
-              </strong>
-              <span
-                className={`text-[10px] block leading-snug break-words ${
-                  sarprasStats.daruratAktif > 0 ? 'text-rose-700 font-bold' : 'text-slate-500'
-                }`}
-              >
-                {sarprasStats.daruratAktif > 0
-                  ? `${sarprasStats.daruratAktif} darurat · ${sarprasStats.asetRusak} aset rusak`
-                  : `${sarprasStats.asetRusak} aset perlu perbaikan`}
-              </span>
-            </div>
-            <div className="p-2.5 rounded-xl bg-purple-50/70 border border-purple-200 min-w-0">
-              <span className="text-[10.5px] text-purple-900 flex items-center gap-1">
-                <Calendar className="w-3 h-3 shrink-0" /> Agenda Aktif
-              </span>
-              <strong className="text-sm font-bold text-purple-950 tabular-nums block">
-                {loading ? '...' : kegiatanStats.pekanIni} pekan ini
-              </strong>
-              <span className="text-[10px] text-purple-800 block leading-snug break-words">
-                {kegiatanStats.upcomingList[0]
-                  ? `${formatHariTanggalIndo(kegiatanStats.upcomingList[0].tanggal)}: ${kegiatanStats.upcomingList[0].judul}`
-                  : 'Belum ada agenda dekat'}
-              </span>
-            </div>
-          </div>
-          <Link
-            href="/laporan"
-            className="w-full py-2 px-3 rounded-xl siap-soft-box border text-xs font-bold flex items-center justify-between transition-colors hover:opacity-90"
-          >
-            <span className="inline-flex items-center gap-1.5">
-              <FileSpreadsheet className="w-3.5 h-3.5 siap-text-accent" />
-              Buka Pusat Laporan (PDF &amp; Excel)
+            <span className="text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400 truncate">
+              Progres Syahriyah
             </span>
-            <ArrowUpRight className="w-3.5 h-3.5" />
-          </Link>
-        </div>
-      </div>
+            <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 shrink-0">
+              Detail
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            </span>
+          </div>
+          <div className="mt-3">
+            {loading ? (
+              <div className="h-8 w-20 rounded-lg bg-slate-100 dark:bg-slate-800 animate-pulse" />
+            ) : (
+              <div className="flex items-baseline justify-between gap-2">
+                <p className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-slate-100 tabular-nums tracking-tight">
+                  {syahriyahStats.persen}%
+                </p>
+                <span className="w-7 h-7 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 hidden sm:flex items-center justify-center shrink-0">
+                  <Wallet className="w-3.5 h-3.5" />
+                </span>
+              </div>
+            )}
+            <div className="mt-2 h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-[#059669] transition-all duration-300"
+                style={{ width: `${Math.min(100, Math.max(0, syahriyahStats.persen))}%` }}
+              />
+            </div>
+            <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400 tabular-nums truncate">
+              Lunas {bulanLabel}
+            </p>
+          </div>
+        </a>
 
-      <SarprasQuickReportModal
-        isOpen={showSarprasReportModal}
-        onClose={() => setShowSarprasReportModal(false)}
-        inventarisList={sarprasInventaris}
-        existingLaporan={sarprasLaporan}
-        onSubmitted={(saved, meta) => {
-          setSarprasLaporan((prev) => [saved, ...prev]);
-          if (meta.updatedInventaris) {
-            setSarprasInventaris((prev) =>
-              prev.map((a) =>
-                a.id === meta.updatedInventaris?.id ? meta.updatedInventaris : a
-              )
-            );
-          }
-          setSarprasStats((prev) => ({
-            ...prev,
-            menunggu: prev.menunggu + 1,
-            daruratAktif: prev.daruratAktif + (saved.urgensi === 'darurat' ? 1 : 0),
-            asetRusak: meta.updatedInventaris
-              ? sarprasInventaris.filter((i) =>
-                  i.id === meta.updatedInventaris?.id
-                    ? meta.updatedInventaris.kondisi !== 'baik'
-                    : i.kondisi !== 'baik'
-                ).length
-              : prev.asetRusak,
-            recentActive: [saved, ...prev.recentActive].slice(0, 3),
-          }));
-          setSarprasToast(
-            `Laporan ${saved.kode_tiket} (${saved.ruangan}) berhasil dikirim ke Sie Sarpras!`
-          );
-        }}
-      />
+        {/* 4. Info Masak */}
+        <Link
+          href="/dapur"
+          className="group rounded-2xl bg-white dark:bg-slate-900 border border-[#E2E8F0] dark:border-slate-800 hover:border-emerald-300 dark:hover:border-emerald-500/40 p-4 sm:p-5 transition-colors flex flex-col justify-between min-h-[126px]"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400">
+              Info Masak
+            </span>
+            <span className="w-8 h-8 rounded-full bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-300 flex items-center justify-center shrink-0">
+              <Utensils className="w-4 h-4" />
+            </span>
+          </div>
+          <div className="mt-3">
+            {loading ? (
+              <div className="h-7 w-24 rounded-lg bg-slate-100 dark:bg-slate-800 animate-pulse" />
+            ) : (
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs sm:text-sm font-semibold ${masakBadgeClass}`}
+              >
+                {masakInfo.status === 'tepat_waktu' && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />}
+                {masakInfo.status === 'terlambat' && <AlertTriangle className="w-3.5 h-3.5 shrink-0" />}
+                {(masakInfo.status === 'sedang_masak' || masakInfo.status === 'belum_mulai') && (
+                  <Clock className="w-3.5 h-3.5 shrink-0" />
+                )}
+                {masakInfo.label}
+              </span>
+            )}
+            <p className="mt-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums truncate">
+              {masakInfo.detail}
+            </p>
+          </div>
+        </Link>
+      </section>
+
+      {/* BLOK 4: Perlu Tindakan Hari Ini (Maksimal 3 baris ringkas) */}
+      <section className="rounded-2xl bg-white dark:bg-slate-900 border border-[#E2E8F0] dark:border-slate-800 p-5 sm:p-6">
+        <h2 className="text-sm sm:text-base font-semibold text-slate-900 dark:text-slate-100 mb-3">
+          Perlu Tindakan Hari Ini
+        </h2>
+
+        {loading ? (
+          <div className="space-y-2.5">
+            <div className="h-12 rounded-xl bg-slate-100 dark:bg-slate-800 animate-pulse" />
+            <div className="h-12 rounded-xl bg-slate-100 dark:bg-slate-800 animate-pulse" />
+          </div>
+        ) : actionItems.length === 0 ? (
+          <div className="flex items-center gap-3 py-2 text-sm text-slate-600 dark:text-slate-300">
+            <span className="w-8 h-8 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 flex items-center justify-center shrink-0">
+              <CheckCircle2 className="w-4 h-4" />
+            </span>
+            <span>Semua terpantau aman hari ini.</span>
+          </div>
+        ) : (
+          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            {actionItems.map((item) => {
+              const Icon = item.icon;
+              const iconTone =
+                item.tone === 'rose'
+                  ? 'bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300'
+                  : item.tone === 'amber'
+                    ? 'bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300'
+                    : 'bg-sky-50 text-sky-600 dark:bg-sky-500/15 dark:text-sky-300';
+              return (
+                <Link
+                  key={item.id}
+                  href={item.href}
+                  className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-1 group"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${iconTone}`}>
+                      <Icon className="w-4 h-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-slate-800 dark:text-slate-100 truncate tabular-nums group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition-colors">
+                        {item.title}
+                      </p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                        {item.subtitle}
+                      </p>
+                    </div>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-slate-300 dark:text-slate-600 group-hover:text-emerald-600 shrink-0 transition-colors" />
+                </Link>
+              );
+            })}
+          </div>
+        )}
+      </section>
 
       {quickConfigOpen && (
         <QuickMenuConfigModal
           open={quickConfigOpen}
-          initialMenuIds={menuCepatIds}
+          initialMenuIds={menuCepatIds.slice(0, 8)}
           initialMobileHrefs={mobileNavHrefs}
           saving={savingQuickConfig}
           onClose={() => setQuickConfigOpen(false)}
           onSave={handleSaveQuickConfig}
         />
       )}
+
+      <ToastNotification
+        open={toast.open}
+        message={toast.message}
+        variant={toast.variant}
+        onClose={() => setToast((prev) => ({ ...prev, open: false }))}
+      />
     </div>
   );
 }

@@ -35,6 +35,7 @@ import {
   QUICK_MENU_CATALOG,
   type QuickMenuCatalogItem,
 } from '@/lib/pengaturan';
+import { CustomDropdown } from '@/components/ui';
 
 export function renderQuickMenuIcon(
   iconKey: QuickMenuCatalogItem['iconKey'],
@@ -117,7 +118,7 @@ export default function QuickMenuConfigModal({
         if (prev.length <= 2) return prev;
         return prev.filter((x) => x !== id);
       }
-      if (prev.length >= 12) return prev;
+      if (prev.length >= 8) return prev;
       return [...prev, id];
     });
   };
@@ -188,7 +189,7 @@ export default function QuickMenuConfigModal({
             }`}
           >
             <LayoutGrid className="w-4 h-4" />
-            Menu Cepat Beranda ({selectedMenuIds.length}/12)
+            Menu Cepat Beranda ({Math.min(selectedMenuIds.length, 8)}/8)
           </button>
           <button
             type="button"
@@ -313,17 +314,15 @@ export default function QuickMenuConfigModal({
                     <label className="block text-xs font-bold text-slate-700 mb-1.5">
                       Slot {slotIdx + 1} {slotIdx === 0 ? '(Utama)' : ''}
                     </label>
-                    <select
+                    <CustomDropdown
                       value={mobileSlots[slotIdx]}
-                      onChange={(e) => updateMobileSlot(slotIdx, e.target.value)}
-                      className="w-full px-3 py-2 text-xs sm:text-sm bg-white border border-slate-300 rounded-lg font-medium text-slate-800 siap-ring-focus"
-                    >
-                      {QUICK_MENU_CATALOG.map((opt) => (
-                        <option key={opt.href} value={opt.href}>
-                          {opt.label} ({opt.shortLabel})
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(nextHref) => updateMobileSlot(slotIdx, nextHref)}
+                      options={QUICK_MENU_CATALOG.map((opt) => ({
+                        value: opt.href,
+                        label: opt.label,
+                        description: opt.shortLabel,
+                      }))}
+                    />
                   </div>
                 ))}
               </div>

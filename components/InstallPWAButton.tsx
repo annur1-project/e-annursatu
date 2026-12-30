@@ -9,7 +9,7 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 interface InstallPWAButtonProps {
-  variant?: 'sidebar' | 'login' | 'compact';
+  variant?: 'sidebar' | 'sidebar-mini' | 'login' | 'compact';
   className?: string;
 }
 
@@ -85,16 +85,24 @@ export default function InstallPWAButton({
 
   const buttonClasses =
     variant === 'sidebar'
-      ? `w-full flex items-center justify-center gap-2 rounded-lg bg-white/15 hover:bg-white/25 text-white border border-white/25 px-3 py-2 text-xs font-semibold transition min-h-[40px] ${className}`
-      : variant === 'compact'
-        ? `inline-flex items-center gap-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white border border-white/25 px-2.5 py-1.5 text-xs font-semibold transition min-h-[36px] whitespace-nowrap shrink-0 ${className}`
-        : `w-full flex items-center justify-center gap-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 px-4 py-2.5 text-sm font-semibold transition min-h-[44px] ${className}`;
+      ? `w-full flex items-center justify-center gap-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30 px-3 py-2 text-xs font-semibold transition-colors min-h-[38px] cursor-pointer ${className}`
+      : variant === 'sidebar-mini'
+        ? `w-10 h-10 mx-auto flex items-center justify-center rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30 transition-colors cursor-pointer ${className}`
+        : variant === 'compact'
+          ? `inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30 px-2.5 py-1.5 text-xs font-semibold transition-colors min-h-[36px] whitespace-nowrap shrink-0 cursor-pointer ${className}`
+          : `w-full flex items-center justify-center gap-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:hover:bg-emerald-500/25 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30 px-4 py-2.5 text-sm font-semibold transition-colors min-h-[44px] cursor-pointer ${className}`;
 
   return (
     <>
-      <button type="button" onClick={handleInstallClick} className={buttonClasses}>
+      <button
+        type="button"
+        onClick={handleInstallClick}
+        title="Instal Aplikasi"
+        aria-label="Instal Aplikasi"
+        className={buttonClasses}
+      >
         <Download className="w-4 h-4 shrink-0" />
-        <span className="whitespace-nowrap">Instal Aplikasi</span>
+        {variant !== 'sidebar-mini' && <span className="whitespace-nowrap">Instal Aplikasi</span>}
       </button>
 
       {showIOSGuide && (

@@ -3,14 +3,14 @@
 
 :root {
   color-scheme: light;
-  --siap-primary: #047857;
+  --siap-primary: #059669;
   --siap-sidebar: #064e3b;
   --siap-bg: #f8fafc;
   --siap-surface: #ffffff;
   --siap-text: #0f172a;
-  --siap-radius: 12px;
+  --siap-radius: 16px;
   --siap-font: var(--font-jakarta), system-ui, -apple-system, sans-serif;
-  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+  --font-mono: var(--siap-font);
 
   /* Variabel turunan warna tema aktif */
   --siap-primary-hover: color-mix(in srgb, var(--siap-primary) 84%, #000000);
@@ -47,6 +47,14 @@ body {
   max-width: 100%;
   overflow-x: hidden;
   -webkit-tap-highlight-color: transparent;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 /* ========================================================================== */
@@ -110,16 +118,13 @@ body {
   background-color: var(--siap-primary);
 }
 
-/* Sidebar & mobile header follow customized sidebar theme */
-[data-siap-sidebar],
-[data-siap-mobile-header] {
-  background-color: var(--siap-sidebar);
+/* Sidebar & mobile header follow clean light/dark surface classes */
+[data-siap-nav-active="true"] {
+  background-color: var(--siap-primary-soft);
+  color: var(--siap-primary-text);
 }
 
-[data-siap-nav-active="true"] {
-  background-color: var(--siap-primary);
-  color: #ffffff;
-}
+
 
 /* Primary action accent tinting when custom theme is selected */
 [data-theme-custom-accent="true"] .bg-emerald-700,
