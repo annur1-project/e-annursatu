@@ -2239,62 +2239,131 @@ export default function KeamananPage() {
       </div>
 
       {/* HEADER UTAMA */}
-      <div className="print:hidden flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2 text-xs font-semibold text-emerald-800">
-            <ShieldAlert className="w-4 h-4 shrink-0" />
-            <span>Sie Keamanan &amp; Ketertiban Pondok</span>
+      <div className="print:hidden bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs space-y-3">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="flex items-start justify-between gap-3 min-w-0">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                <ShieldAlert className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <h1 className="text-lg sm:text-xl font-bold text-slate-900 truncate">
+                  Keamanan &amp; Poin
+                </h1>
+                <p className="text-xs text-slate-500 mt-0.5 truncate">
+                  Pelanggaran berpoin, takzir, sita barang &amp; SP
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleReload}
+              disabled={loading}
+              title="Muat Ulang"
+              aria-label="Muat Ulang"
+              className="md:hidden w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 flex items-center justify-center shrink-0 transition-colors disabled:opacity-50"
+            >
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            </button>
           </div>
-          <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight mt-0.5">
-            Keamanan, Poin &amp; Sita Barang
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Pencatatan pelanggaran berpoin otomatis, pantauan takzir, inventaris barang sitaan, dan cetak SP 1–3.
-          </p>
-        </div>
 
-        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={handleReload}
-            disabled={loading}
-            title="Muat Ulang"
-            aria-label="Muat Ulang"
-            className="w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 flex items-center justify-center shrink-0 transition-colors disabled:opacity-50"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-          </button>
+          <div className="grid grid-cols-2 md:flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleReload}
+              disabled={loading}
+              title="Muat Ulang"
+              aria-label="Muat Ulang"
+              className="hidden md:flex w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 items-center justify-center shrink-0 transition-colors disabled:opacity-50"
+            >
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            </button>
 
-          <button
-            type="button"
-            onClick={handleExportExcel}
-            className="min-h-[40px] px-3 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
-          >
-            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700" />
-            Ekspor Excel
-          </button>
+            <button
+              type="button"
+              onClick={handleExportExcel}
+              className="min-h-[38px] px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+            >
+              <FileSpreadsheet className="w-4 h-4 shrink-0" />
+              Ekspor Excel
+            </button>
 
-          {canEdit && (
-            <>
-              <button
-                type="button"
-                onClick={openCreateSitaModal}
-                className="min-h-[40px] px-3.5 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
-              >
-                <Package className="w-4 h-4" />
-                Sita Barang
-              </button>
-
+            {canEdit && (
               <button
                 type="button"
                 onClick={() => openCreatePelanggaranModal()}
-                className="min-h-[40px] px-4 py-2 bg-emerald-800 hover:bg-emerald-900 text-white rounded-xl text-xs font-bold shadow-xs flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                className="min-h-[38px] px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shadow-xs flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
               >
-                <Plus className="w-4 h-4" />
-                Catat Pelanggaran
+                <Plus className="w-4 h-4 shrink-0" />
+                Catat Kasus
               </button>
-            </>
-          )}
+            )}
+          </div>
+        </div>
+
+        {/* TAB NAVIGASI 4 KOLOM PAS 1 LAYAR */}
+        <div className="grid grid-cols-4 gap-1 p-1 bg-slate-100 rounded-xl w-full">
+          <button
+            type="button"
+            onClick={() => setActiveTab('pelanggaran')}
+            className={`min-h-[38px] px-1.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 sm:gap-1.5 transition-colors whitespace-nowrap truncate ${
+              activeTab === 'pelanggaran'
+                ? 'bg-white text-emerald-800 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <ShieldAlert className="w-3.5 h-3.5 shrink-0 hidden sm:block" />
+            <span className="truncate">Kasus</span>
+            {overdueIzinAlerts.length > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-bold tabular-nums leading-none">
+                {overdueIzinAlerts.length}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('poin')}
+            className={`min-h-[38px] px-1.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 sm:gap-1.5 transition-colors whitespace-nowrap truncate ${
+              activeTab === 'poin'
+                ? 'bg-white text-emerald-800 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <Award className="w-3.5 h-3.5 shrink-0 hidden sm:block" />
+            <span className="truncate">Poin/SP</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('sita')}
+            className={`min-h-[38px] px-1.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 sm:gap-1.5 transition-colors whitespace-nowrap truncate ${
+              activeTab === 'sita'
+                ? 'bg-white text-emerald-800 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <Package className="w-3.5 h-3.5 shrink-0 hidden sm:block" />
+            <span className="truncate">Sitaan</span>
+            {kpiStats.barangDisita > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full bg-amber-600 text-white text-[10px] font-bold tabular-nums leading-none">
+                {kpiStats.barangDisita}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('master')}
+            className={`min-h-[38px] px-1.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 sm:gap-1.5 transition-colors whitespace-nowrap truncate ${
+              activeTab === 'master'
+                ? 'bg-white text-emerald-800 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5 shrink-0 hidden sm:block" />
+            <span className="truncate">Master</span>
+          </button>
         </div>
       </div>
 
@@ -2329,136 +2398,23 @@ export default function KeamananPage() {
         </div>
       )}
 
-      {/* 4 KARTU KPI KEAMANAN */}
-      <div className="print:hidden grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div className="bg-white p-4 rounded-2xl border border-slate-200">
-          <span className="text-xs font-semibold text-slate-500 block">Kasus Bulan Ini</span>
-          <strong className="text-2xl font-extrabold text-slate-900 tabular-nums mt-1.5 block">
-            {loading ? '...' : kpiStats.kasusBulanIni}
-          </strong>
-          <span className="text-[11px] text-slate-500 mt-0.5 block">
-            Total {pelanggaranViewItems.length} catatan tersimpan
-          </span>
-        </div>
-
-        <div
-          className={`p-4 rounded-2xl border ${
-            kpiStats.takzirBelumSelesai > 0
-              ? 'bg-rose-50/70 border-rose-200'
-              : 'bg-white border-slate-200'
-          }`}
-        >
-          <span
-            className={`text-xs font-semibold block ${
-              kpiStats.takzirBelumSelesai > 0 ? 'text-rose-800' : 'text-slate-500'
-            }`}
-          >
-            Takzir Belum Selesai
-          </span>
-          <strong
-            className={`text-2xl font-extrabold tabular-nums mt-1.5 block ${
-              kpiStats.takzirBelumSelesai > 0 ? 'text-rose-700' : 'text-slate-900'
-            }`}
-          >
-            {loading ? '...' : kpiStats.takzirBelumSelesai}
-          </strong>
-          <span
-            className={`text-[11px] mt-0.5 block ${
-              kpiStats.takzirBelumSelesai > 0 ? 'text-rose-700 font-medium' : 'text-slate-500'
-            }`}
-          >
-            {kpiStats.takzirBelumSelesai > 0
-              ? 'Perlu pantauan penyelesaian sanksi'
-              : 'Semua takzir sudah tuntas'}
-          </span>
-        </div>
-
-        <div className="bg-white p-4 rounded-2xl border border-slate-200">
-          <span className="text-xs font-semibold text-slate-500 block">Barang Masih Disita</span>
-          <strong className="text-2xl font-extrabold text-amber-800 tabular-nums mt-1.5 block">
-            {loading ? '...' : kpiStats.barangDisita}
-          </strong>
-          <span className="text-[11px] text-slate-500 mt-0.5 block">
-            Tersimpan di Kantor Keamanan
-          </span>
-        </div>
-
-        <div className="bg-white p-4 rounded-2xl border border-slate-200">
-          <span className="text-xs font-semibold text-slate-500 block">Santri Ambang SP</span>
-          <strong className="text-2xl font-extrabold text-slate-900 tabular-nums mt-1.5 block">
-            {loading ? '...' : kpiStats.santriAmbangSp}
-          </strong>
-          <span className="text-[11px] text-slate-500 mt-0.5 block">
-            Akumulasi &ge; 25 poin (SP 1–3)
-          </span>
-        </div>
-      </div>
-
-      {/* TAB NAVIGASI (SCROLLABLE ON MOBILE) */}
-      <div className="print:hidden w-full overflow-x-auto pb-1">
-        <div className="inline-flex items-center gap-1 p-1 bg-slate-100 border border-slate-200 rounded-xl min-w-max">
-          <button
-            type="button"
-            onClick={() => setActiveTab('pelanggaran')}
-            className={`min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
-              activeTab === 'pelanggaran'
-                ? 'bg-white text-emerald-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <ShieldAlert className="w-3.5 h-3.5" />
-            Pelanggaran &amp; Takzir
-            {overdueIzinAlerts.length > 0 && (
-              <span className="ml-0.5 px-1.5 py-0.5 rounded-md bg-rose-600 text-white text-[10px] font-bold tabular-nums">
-                {overdueIzinAlerts.length}
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('poin')}
-            className={`min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
-              activeTab === 'poin'
-                ? 'bg-white text-emerald-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Award className="w-3.5 h-3.5" />
-            Poin &amp; Ambang SP
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('sita')}
-            className={`min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
-              activeTab === 'sita'
-                ? 'bg-white text-emerald-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Package className="w-3.5 h-3.5" />
-            Sita Barang
-            {kpiStats.barangDisita > 0 && (
-              <span className="ml-0.5 px-1.5 py-0.5 rounded-md bg-amber-600 text-white text-[10px] font-bold tabular-nums">
-                {kpiStats.barangDisita}
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('master')}
-            className={`min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
-              activeTab === 'master'
-                ? 'bg-white text-emerald-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5" />
-            Master Kategori &amp; Poin
-          </button>
-        </div>
+      {/* STRIP RINGKASAN 1 BARIS */}
+      <div className="print:hidden bg-white px-3.5 py-2.5 rounded-2xl border border-slate-200 shadow-xs flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs tabular-nums text-slate-600">
+        <span>
+          <strong className="text-slate-900">{loading ? '...' : kpiStats.kasusBulanIni}</strong> Kasus Bln Ini
+        </span>
+        <span aria-hidden="true" className="text-slate-300">&middot;</span>
+        <span className={kpiStats.takzirBelumSelesai > 0 ? 'text-rose-700 font-semibold' : ''}>
+          <strong>{loading ? '...' : kpiStats.takzirBelumSelesai}</strong> Takzir
+        </span>
+        <span aria-hidden="true" className="text-slate-300">&middot;</span>
+        <span className={kpiStats.barangDisita > 0 ? 'text-amber-700 font-semibold' : ''}>
+          <strong>{loading ? '...' : kpiStats.barangDisita}</strong> Sitaan
+        </span>
+        <span aria-hidden="true" className="text-slate-300">&middot;</span>
+        <span>
+          <strong className="text-slate-900">{loading ? '...' : kpiStats.santriAmbangSp}</strong> Ambang SP
+        </span>
       </div>
 
       {/* ================================================================= */}
@@ -2523,19 +2479,19 @@ export default function KeamananPage() {
           )}
 
           {/* FILTER BAR PELANGGARAN */}
-          <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5">
-            <div className="relative sm:col-span-2 lg:col-span-5 min-w-0">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <div className="bg-white p-3 rounded-2xl border border-slate-200 space-y-2 lg:space-y-0 lg:grid lg:grid-cols-12 lg:gap-2.5 lg:items-center">
+            <div className="relative lg:col-span-5 min-w-0">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
-                placeholder="Cari nama santri, NIS, pelanggaran, takzir, petugas..."
+                placeholder="Cari santri, NIS, kasus, takzir..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full min-h-[40px] pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                className="w-full min-h-[38px] pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
               />
             </div>
 
-            <div className="lg:col-span-2">
+            <div className="grid grid-cols-3 gap-2 lg:col-span-7">
               <CustomDropdown
                 size="sm"
                 value={filterTingkat}
@@ -2549,22 +2505,18 @@ export default function KeamananPage() {
                   { value: 'berat', label: 'Berat' },
                 ]}
               />
-            </div>
 
-            <div className="lg:col-span-3">
               <CustomDropdown
                 size="sm"
                 value={filterTakzir}
                 onChange={(val) => setFilterTakzir(val as 'semua' | StatusTakzir)}
                 options={[
-                  { value: 'semua', label: 'Semua Status Takzir' },
-                  { value: 'belum_selesai', label: 'Takzir Belum Selesai' },
-                  { value: 'selesai', label: 'Takzir Sudah Selesai' },
+                  { value: 'semua', label: 'Semua Takzir' },
+                  { value: 'belum_selesai', label: 'Belum Selesai' },
+                  { value: 'selesai', label: 'Selesai' },
                 ]}
               />
-            </div>
 
-            <div className="sm:col-span-2 lg:col-span-2">
               <CustomDropdown
                 size="sm"
                 align="right"
@@ -2858,7 +2810,7 @@ export default function KeamananPage() {
                             </button>
                           )}
 
-                          {waNum ? (
+                          {waNum && (
                             <a
                               href={`https://wa.me/${waNum}?text=${encodeURIComponent(waMsg)}`}
                               target="_blank"
@@ -2869,15 +2821,6 @@ export default function KeamananPage() {
                               <MessageCircle className="w-4 h-4" />
                               WA Wali
                             </a>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => handleCopyText(waMsg, 'Pesan WA Pelanggaran')}
-                              className="min-h-[40px] px-3 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold flex items-center justify-center gap-1.5"
-                            >
-                              <Copy className="w-4 h-4" />
-                              Salin WA
-                            </button>
                           )}
 
                           <button
@@ -3187,7 +3130,7 @@ export default function KeamananPage() {
                             Cetak SP-{spTarget}
                           </button>
 
-                          {waNum ? (
+                          {waNum && (
                             <a
                               href={`https://wa.me/${waNum}?text=${encodeURIComponent(waMsg)}`}
                               target="_blank"
@@ -3197,15 +3140,6 @@ export default function KeamananPage() {
                               <MessageCircle className="w-4 h-4" />
                               WA Wali
                             </a>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => handleCopyText(waMsg, 'Rekap Poin & SP')}
-                              className="min-h-[40px] px-3 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold flex items-center justify-center gap-1.5"
-                            >
-                              <Copy className="w-4 h-4" />
-                              Salin WA
-                            </button>
                           )}
 
                           <button
@@ -3504,7 +3438,7 @@ export default function KeamananPage() {
                               </button>
                             ))}
 
-                          {waNum ? (
+                          {waNum && (
                             <a
                               href={`https://wa.me/${waNum}?text=${encodeURIComponent(waMsg)}`}
                               target="_blank"
@@ -3515,15 +3449,6 @@ export default function KeamananPage() {
                               <MessageCircle className="w-4 h-4" />
                               WA Wali
                             </a>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => handleCopyText(waMsg, 'Info Sita Barang')}
-                              className="min-h-[40px] px-3 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold flex items-center justify-center gap-1.5"
-                            >
-                              <Copy className="w-4 h-4" />
-                              Salin WA
-                            </button>
                           )}
 
                           <button

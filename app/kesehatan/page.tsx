@@ -28,6 +28,8 @@ import {
   PackagePlus,
   Thermometer,
   Calendar,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { CustomDatePicker, CustomDropdown } from '@/components/ui';
 
@@ -385,6 +387,19 @@ function createLocalId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+function formatRibuanInput(raw: string | number): string {
+  const digits = String(raw ?? '').replace(/\D/g, '');
+  if (!digits) return '';
+  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+
+function parseRibuanInput(raw: string): number {
+  const digits = String(raw ?? '').replace(/\D/g, '');
+  return digits ? parseInt(digits, 10) : 0;
+}
+
+const KELUHAN_CHIPS = ['Demam', 'Flu/Batuk', 'Maag', 'Pusing', 'Luka'];
+
 export default function KesehatanPage() {
   const { canEditModule, pengurus } = useAuth();
   const canEdit = canEditModule('kesehatan');
@@ -400,6 +415,8 @@ export default function KesehatanPage() {
   const [obatLocalFallback, setObatLocalFallback] = useState<boolean>(false);
   const [penyuluhanLocalFallback, setPenyuluhanLocalFallback] = useState<boolean>(false);
   const [showSqlHelper, setShowSqlHelper] = useState<boolean>(false);
+  const [showInfoTooltip, setShowInfoTooltip] = useState<boolean>(false);
+  const [showDetailPeriksa, setShowDetailPeriksa] = useState<boolean>(false);
 
   const [pengaturan, setPengaturan] = useState<PengaturanRow>({
     nama_pesantren: 'Pondok Pesantren An-Nur 1 Bululawang',
@@ -819,7 +836,7 @@ export default function KesehatanPage() {
     setFormTglSembuh('');
     setFormTempatRujukan('');
     setFormCatatanRujukan('');
-    setFormBiaya('0');
+    setFormBiaya('');
     setFormPetugasText(pengurus?.nama_lengkap || '');
     setPetugasDropdownOpen(false);
     setFormObatItems([]);
@@ -827,6 +844,7 @@ export default function KesehatanPage() {
     setCustomObatName('');
     setCustomObatDosis('3x1 sesudah makan');
     setCustomObatQty('1');
+    setShowDetailPeriksa(false);
     setShowSakitModal(true);
   };
 
@@ -848,7 +866,7 @@ export default function KesehatanPage() {
     setFormTglSembuh(item.tgl_sembuh || todayStr || getLocalTodayStr());
     setFormTempatRujukan(item.meta.rj || '');
     setFormCatatanRujukan(item.meta.cr || '');
-    setFormBiaya(String(item.meta.by || 0));
+    setFormBiaya(item.meta.by > 0 ? formatRibuanInput(item.meta.by) : '');
     setFormPetugasText(item.meta.pt === 'Sie Kesehatan Pondok' ? '' : item.meta.pt);
     setPetugasDropdownOpen(false);
     setFormObatItems(item.meta.ob || []);
@@ -856,6 +874,15 @@ export default function KesehatanPage() {
     setCustomObatName('');
     setCustomObatDosis('3x1 sesudah makan');
     setCustomObatQty('1');
+    const hasDetails = Boolean(
+      item.meta.sh ||
+        item.meta.tn ||
+        item.diagnosa ||
+        item.tindakanTeks ||
+        (item.meta.by && item.meta.by > 0) ||
+        (item.meta.ob && item.meta.ob.length > 0)
+    );
+    setShowDetailPeriksa(hasDetails);
     setShowSakitModal(true);
   };
 
@@ -951,7 +978,7 @@ export default function KesehatanPage() {
         ob: formObatItems,
         rj: formStatus === 'dirujuk' ? formTempatRujukan.trim() : formTempatRujukan.trim(),
         cr: formCatatanRujukan.trim(),
-        by: Math.max(0, parseInt(formBiaya || '0', 10) || 0),
+        by: Math.max(0, parseRibuanInput(formBiaya)),
         pp: formPeriksaPoskestren,
         wl: editingSakit?.meta.wl || false,
         pt: petugasFinal,
@@ -1085,7 +1112,7 @@ export default function KesehatanPage() {
     setObatSatuan('tablet');
     setObatStok('20');
     setObatMin('5');
-    setObatHarga('0');
+    setObatHarga('');
     setObatKadaluarsa('');
     setObatKet('');
     setShowObatModal(true);
@@ -1099,7 +1126,7 @@ export default function KesehatanPage() {
     setObatSatuan(item.satuan);
     setObatStok(String(item.stok));
     setObatMin(String(item.stok_minimum));
-    setObatHarga(String(item.harga_satuan));
+    setObatHarga(item.harga_satuan > 0 ? formatRibuanInput(item.harga_satuan) : '');
     setObatKadaluarsa(item.kadaluarsa || '');
     setObatKet(item.keterangan || '');
     setShowObatModal(true);
@@ -1148,7 +1175,7 @@ export default function KesehatanPage() {
         satuan: obatSatuan.trim() || 'tablet',
         stok: Math.max(0, parseInt(obatStok || '0', 10) || 0),
         stok_minimum: Math.max(0, parseInt(obatMin || '5', 10) || 0),
-        harga_satuan: Math.max(0, parseInt(obatHarga || '0', 10) || 0),
+        harga_satuan: Math.max(0, parseRibuanInput(obatHarga)),
         kadaluarsa: obatKadaluarsa.trim(),
         keterangan: obatKet.trim(),
       };
@@ -1692,18 +1719,33 @@ export default function KesehatanPage() {
       )}
 
       {/* HEADER UTAMA */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs print:hidden">
-        <div className="flex items-start justify-between gap-3 min-w-0">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs print:hidden relative">
+        <div className="flex items-center justify-between gap-3 min-w-0">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
               <HeartPulse className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <h1 className="text-lg sm:text-xl font-bold text-slate-900 truncate">
-                Poskestren &amp; Kesehatan
-              </h1>
+              <div className="flex items-center gap-1.5 min-w-0">
+                <h1 className="text-lg sm:text-xl font-bold text-slate-900 truncate">
+                  Poskestren &amp; Kesehatan
+                </h1>
+                <button
+                  type="button"
+                  onClick={() => setShowInfoTooltip((v) => !v)}
+                  title="Info isolasi biaya"
+                  aria-label="Info isolasi biaya"
+                  className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                    showInfoTooltip
+                      ? 'bg-emerald-100 text-emerald-700'
+                      : 'bg-slate-100 text-slate-500 hover:bg-emerald-50 hover:text-emerald-700'
+                  }`}
+                >
+                  <Info className="w-3.5 h-3.5" />
+                </button>
+              </div>
               <p className="text-xs text-slate-500 mt-0.5 truncate">
-                Pantauan santri sakit, stok obat &amp; penyuluhan
+                Pantauan santri sakit, stok obat &amp; edukasi
               </p>
             </div>
           </div>
@@ -1734,9 +1776,9 @@ export default function KesehatanPage() {
           <button
             type="button"
             onClick={handleExportExcel}
-            className="flex-1 lg:flex-none px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+            className="flex-1 lg:flex-none px-3.5 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
           >
-            <FileSpreadsheet className="w-3.5 h-3.5" />
+            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
             Ekspor Excel
           </button>
 
@@ -1751,6 +1793,33 @@ export default function KesehatanPage() {
             </button>
           )}
         </div>
+
+        {showInfoTooltip && (
+          <div className="lg:absolute lg:top-full lg:left-5 lg:mt-2 lg:max-w-md z-20 bg-white border border-emerald-200 rounded-xl p-3 shadow-md text-xs text-slate-700 flex items-start justify-between gap-2">
+            <div className="space-y-1.5">
+              <p className="leading-relaxed">
+                Biaya berobat luar &amp; obat dicatat terisolasi di <strong>Poskestren</strong> (tidak masuk kas Keuangan Pondok).
+              </p>
+              {(obatLocalFallback || penyuluhanLocalFallback) && (
+                <button
+                  type="button"
+                  onClick={() => setShowSqlHelper((v) => !v)}
+                  className="text-emerald-700 font-semibold hover:underline text-[11px]"
+                >
+                  {showSqlHelper ? 'Tutup SQL Sync' : 'Sinkronisasi Tabel Obat & Penyuluhan'}
+                </button>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowInfoTooltip(false)}
+              className="text-slate-400 hover:text-slate-600 p-0.5 shrink-0"
+              aria-label="Tutup info"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
       </div>
 
       <TransparencyBanner
@@ -1767,28 +1836,8 @@ export default function KesehatanPage() {
         </div>
       )}
 
-      {/* INFO ISOLASI BIAYA */}
-      <div className="bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-600 print:hidden">
-        <div className="flex items-start sm:items-center gap-2">
-          <Info className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5 sm:mt-0" />
-          <span>
-            Biaya berobat luar &amp; obat dicatat terisolasi di modul <strong>Poskestren</strong>{' '}
-            (tidak masuk otomatis ke kas Keuangan Pondok).
-          </span>
-        </div>
-        {(obatLocalFallback || penyuluhanLocalFallback) && (
-          <button
-            type="button"
-            onClick={() => setShowSqlHelper((v) => !v)}
-            className="text-emerald-800 font-semibold hover:underline whitespace-nowrap shrink-0 self-start sm:self-auto"
-          >
-            {showSqlHelper ? 'Tutup SQL Sync' : 'Sinkronisasi Tabel Obat & Penyuluhan'}
-          </button>
-        )}
-      </div>
-
       {showSqlHelper && (
-        <div className="bg-white border border-slate-300 rounded-2xl p-4 space-y-2.5 text-xs print:hidden">
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-2.5 text-xs print:hidden">
           <div className="flex items-center justify-between gap-2">
             <div>
               <p className="font-bold text-slate-900">
@@ -1806,145 +1855,99 @@ export default function KesehatanPage() {
                 navigator.clipboard.writeText(OPTIONAL_TABLES_SQL);
                 showToast('info', 'SQL Disalin', 'Jalankan query di SQL Editor Supabase.');
               }}
-              className="px-3 py-1.5 bg-slate-900 text-white rounded-lg font-semibold flex items-center gap-1.5 shrink-0"
+              className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-semibold flex items-center gap-1.5 shrink-0"
             >
               <Copy className="w-3.5 h-3.5" />
               Salin SQL
             </button>
           </div>
-          <pre className="p-3 bg-slate-900 text-emerald-200 rounded-xl overflow-x-auto text-[11px] font-mono">
+          <pre className="p-3 bg-slate-50 border border-slate-200 text-slate-800 rounded-xl overflow-x-auto text-[11px] font-mono">
             {OPTIONAL_TABLES_SQL}
           </pre>
         </div>
       )}
 
-      {/* 4 KPI CARDS */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 print:hidden">
-        <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-xs">
-          <span className="text-[11px] sm:text-xs font-semibold text-slate-500 block">
-            Sedang Dirawat (UKS)
+      {/* SLIM 1-LINE KPI STRIP */}
+      <div className="bg-white border border-slate-200 rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs tabular-nums print:hidden">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-slate-600">
+          <span>
+            <strong className="text-sky-700 font-bold">{loading ? '...' : kpiStats.dirawatUks}</strong> UKS
           </span>
-          <strong className="text-xl sm:text-2xl font-extrabold text-sky-700 tabular-nums mt-1 block">
-            {loading ? '...' : kpiStats.dirawatUks}
-          </strong>
-          <span className="text-[11px] text-slate-500 leading-snug block mt-0.5">
-            Santri rawat pondok / Poskestren
+          <span className="text-slate-300">&middot;</span>
+          <span>
+            <strong className={`font-bold ${kpiStats.dirujuk > 0 ? 'text-rose-600' : 'text-slate-700'}`}>
+              {loading ? '...' : kpiStats.dirujuk}
+            </strong>{' '}
+            Rujukan
           </span>
-        </div>
-
-        <div
-          className={`p-3.5 sm:p-4 rounded-2xl border shadow-xs ${
-            kpiStats.dirujuk > 0 ? 'bg-rose-50/70 border-rose-300' : 'bg-white border-slate-200'
-          }`}
-        >
-          <span
-            className={`text-[11px] sm:text-xs font-semibold block ${
-              kpiStats.dirujuk > 0 ? 'text-rose-800' : 'text-slate-500'
-            }`}
-          >
-            Dirujuk / Pantauan Khusus
+          <span className="text-slate-300">&middot;</span>
+          <span>
+            <strong className="text-emerald-700 font-bold">{loading ? '...' : kpiStats.sembuhBulanIni}</strong> Sembuh
           </span>
-          <strong
-            className={`text-xl sm:text-2xl font-extrabold tabular-nums mt-1 block ${
-              kpiStats.dirujuk > 0 ? 'text-rose-700' : 'text-slate-800'
-            }`}
-          >
-            {loading ? '...' : kpiStats.dirujuk}
-          </strong>
-          <span
-            className={`text-[11px] leading-snug block mt-0.5 ${
-              kpiStats.dirujuk > 0 ? 'text-rose-700 font-medium' : 'text-slate-500'
-            }`}
-          >
-            {kpiStats.dirujuk > 0
-              ? 'Perlu pantauan & laporan WA wali'
-              : 'Tidak ada rujukan aktif'}
-          </span>
-        </div>
-
-        <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-xs">
-          <span className="text-[11px] sm:text-xs font-semibold text-slate-500 block">
-            Sembuh Bulan Ini
-          </span>
-          <strong className="text-xl sm:text-2xl font-extrabold text-emerald-700 tabular-nums mt-1 block">
-            {loading ? '...' : kpiStats.sembuhBulanIni}
-          </strong>
-          <span className="text-[11px] text-slate-500 leading-snug block mt-0.5">
-            Sudah kembali beraktivitas
-          </span>
-        </div>
-
-        <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-xs">
-          <span className="text-[11px] sm:text-xs font-semibold text-slate-500 block">
-            Biaya Berobat &amp; Stok Obat
-          </span>
-          <strong className="text-lg sm:text-xl font-extrabold text-slate-900 tabular-nums mt-1 block truncate">
+          <span className="text-slate-300">&middot;</span>
+          <span className="font-bold text-slate-900">
             {loading ? '...' : formatRupiah(kpiStats.totalBiaya)}
-          </strong>
-          <span
-            className={`text-[11px] tabular-nums leading-snug block mt-0.5 ${
-              kpiStats.obatMenipis > 0 ? 'text-amber-700 font-semibold' : 'text-slate-500'
-            }`}
-          >
-            {kpiStats.obatMenipis > 0
-              ? `${kpiStats.obatMenipis} jenis obat stok menipis`
-              : `${obatList.length} jenis obat terdata`}
           </span>
         </div>
+        {kpiStats.obatMenipis > 0 && (
+          <span className="text-[11px] font-semibold text-amber-700">
+            {kpiStats.obatMenipis} obat menipis
+          </span>
+        )}
       </div>
 
-      {/* TAB NAVIGASI (SCROLLABLE SINGLE-ROW DI HP/PWA) */}
-      <div className="flex items-center gap-1.5 overflow-x-auto bg-white p-1.5 sm:p-2 rounded-2xl border border-slate-200 shadow-xs print:hidden">
+      {/* TAB NAVIGASI 4 KOLOM PAS 1 LAYAR */}
+      <div className="grid grid-cols-4 gap-1.5 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-xs print:hidden">
         <button
           type="button"
           onClick={() => setActiveTab('pantauan')}
-          className={`px-3.5 py-2.5 sm:py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+          className={`px-2 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ${
             activeTab === 'pantauan'
-              ? 'bg-emerald-800 text-white'
+              ? 'bg-emerald-600 text-white shadow-xs'
               : 'text-slate-600 hover:bg-slate-100'
           }`}
         >
-          <Stethoscope className="w-3.5 h-3.5" />
-          1. Pantauan Sakit
+          <Stethoscope className="w-3.5 h-3.5 shrink-0 hidden sm:block" />
+          <span>Sakit</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab('obat')}
-          className={`px-3.5 py-2.5 sm:py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+          className={`px-2 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ${
             activeTab === 'obat'
-              ? 'bg-emerald-800 text-white'
+              ? 'bg-emerald-600 text-white shadow-xs'
               : 'text-slate-600 hover:bg-slate-100'
           }`}
         >
-          <Pill className="w-3.5 h-3.5" />
-          2. Stok Obat ({obatList.length})
+          <Pill className="w-3.5 h-3.5 shrink-0 hidden sm:block" />
+          <span>Obat</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab('penyuluhan')}
-          className={`px-3.5 py-2.5 sm:py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+          className={`px-2 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ${
             activeTab === 'penyuluhan'
-              ? 'bg-emerald-800 text-white'
+              ? 'bg-emerald-600 text-white shadow-xs'
               : 'text-slate-600 hover:bg-slate-100'
           }`}
         >
-          <Megaphone className="w-3.5 h-3.5" />
-          3. Penyuluhan ({penyuluhanList.length})
+          <Megaphone className="w-3.5 h-3.5 shrink-0 hidden sm:block" />
+          <span>Edukasi</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab('rekap')}
-          className={`px-3.5 py-2.5 sm:py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+          className={`px-2 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ${
             activeTab === 'rekap'
-              ? 'bg-emerald-800 text-white'
+              ? 'bg-emerald-600 text-white shadow-xs'
               : 'text-slate-600 hover:bg-slate-100'
           }`}
         >
-          <FileText className="w-3.5 h-3.5" />
-          4. Rekap &amp; Laporan
+          <FileText className="w-3.5 h-3.5 shrink-0 hidden sm:block" />
+          <span>Rekap</span>
         </button>
       </div>
 
@@ -2099,7 +2102,7 @@ export default function KesehatanPage() {
                       {(item.meta.ob.length > 0 || item.meta.by > 0 || item.meta.sh || item.meta.tn) && (
                         <div className="col-span-2 pt-1.5 border-t border-slate-200/70 space-y-0.5 text-[11px]">
                           {(item.meta.sh || item.meta.tn) && (
-                            <div className="font-mono text-slate-600 tabular-nums">
+                            <div className="text-slate-600 tabular-nums">
                               {item.meta.sh ? `Suhu ${item.meta.sh}°C` : ''}
                               {item.meta.sh && item.meta.tn ? ' · ' : ''}
                               {item.meta.tn ? `TD ${item.meta.tn}` : ''}
@@ -2111,7 +2114,7 @@ export default function KesehatanPage() {
                             </div>
                           )}
                           {item.meta.by > 0 && (
-                            <div className="font-mono font-semibold text-amber-800 tabular-nums">
+                            <div className="font-semibold text-amber-800 tabular-nums">
                               Biaya Berobat: {formatRupiah(item.meta.by)}
                             </div>
                           )}
@@ -2124,108 +2127,87 @@ export default function KesehatanPage() {
                       )}
                     </div>
 
-                    {/* Grid Aksi Mobile Ramah Sentuh */}
-                    <div className="grid grid-cols-2 gap-2 text-xs">
-                      {canEdit && (
-                        <button
-                          type="button"
-                          onClick={() => openEditSakitModal(item)}
-                          className="min-h-[40px] px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl font-semibold text-center"
-                        >
-                          Periksa / Update
-                        </button>
-                      )}
-
-                      {item.status !== 'sembuh' && canEdit ? (
-                        <button
-                          type="button"
-                          onClick={() => handleMarkSembuh(item)}
-                          disabled={saving}
-                          className="min-h-[40px] px-3 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl font-semibold flex items-center justify-center gap-1.5"
-                        >
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          Sembuh
-                        </button>
-                      ) : (
+                    {/* Aksi Mobile Ringkas & Rapi */}
+                    <div className="space-y-2 text-xs">
+                      <div className={`grid gap-2 ${canEdit ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                        {canEdit && (
+                          <button
+                            type="button"
+                            onClick={() => openEditSakitModal(item)}
+                            className="min-h-[38px] px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl font-semibold text-center"
+                          >
+                            Periksa / Update
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => setPrintTarget(item)}
-                          className={`min-h-[40px] px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl font-semibold flex items-center justify-center gap-1.5 ${
-                            !canEdit ? 'col-span-2' : ''
-                          }`}
+                          className="min-h-[38px] px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl font-semibold flex items-center justify-center gap-1.5"
                         >
                           <Printer className="w-3.5 h-3.5" />
                           Cetak Surat
                         </button>
-                      )}
+                      </div>
 
-                      {waDigits && (
-                        <a
-                          href={`https://wa.me/${waDigits}?text=${encodeURIComponent(waMsg)}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          onClick={() => handleMarkWaliNotified(item)}
-                          className={`min-h-[40px] px-3 py-2 rounded-xl font-bold flex items-center justify-center gap-1.5 ${
-                            item.status === 'dirujuk'
-                              ? 'bg-rose-600 hover:bg-rose-700 text-white'
-                              : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200'
-                          }`}
+                      <div className="flex items-center gap-1.5">
+                        {waDigits && (
+                          <a
+                            href={`https://wa.me/${waDigits}?text=${encodeURIComponent(waMsg)}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            onClick={() => handleMarkWaliNotified(item)}
+                            className={`flex-1 min-h-[36px] px-2.5 py-1.5 rounded-xl font-semibold flex items-center justify-center gap-1 whitespace-nowrap ${
+                              item.status === 'dirujuk'
+                                ? 'bg-rose-600 hover:bg-rose-700 text-white'
+                                : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                            }`}
+                          >
+                            <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                            WA Wali
+                          </a>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard.writeText(waMsg);
+                            handleMarkWaliNotified(item);
+                            showToast(
+                              'info',
+                              'Teks WA Disalin',
+                              'Pesan terformat untuk wali santri siap ditempel di WhatsApp.'
+                            );
+                          }}
+                          className="flex-1 min-h-[36px] px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-semibold flex items-center justify-center gap-1 whitespace-nowrap"
                         >
-                          <MessageCircle className="w-3.5 h-3.5" />
-                          WA Wali
-                        </a>
-                      )}
+                          <Copy className="w-3.5 h-3.5 shrink-0" />
+                          Salin WA
+                        </button>
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          navigator.clipboard.writeText(waMsg);
-                          handleMarkWaliNotified(item);
-                          showToast(
-                            'info',
-                            'Teks WA Disalin',
-                            'Pesan terformat untuk wali santri siap ditempel di WhatsApp.'
-                          );
-                        }}
-                        className={`min-h-[40px] px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-semibold flex items-center justify-center gap-1.5 ${
-                          waDigits ? '' : 'col-span-2'
-                        }`}
-                      >
-                        <Copy className="w-3.5 h-3.5" />
-                        Salin Teks WA
-                      </button>
+                        {item.status !== 'sembuh' && canEdit && (
+                          <button
+                            type="button"
+                            onClick={() => handleMarkSembuh(item)}
+                            disabled={saving}
+                            className="flex-1 min-h-[36px] px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl font-semibold flex items-center justify-center gap-1 whitespace-nowrap"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                            Sembuh
+                          </button>
+                        )}
 
-                      {item.status !== 'sembuh' && canEdit && (
-                        <Link
-                          href={`/perizinan?santri_id=${item.santri_id}&kategori=sakit`}
-                          className="min-h-[40px] px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-xl font-semibold flex items-center justify-center text-center"
-                        >
-                          Izin Pulang Sakit
-                        </Link>
-                      )}
-
-                      {canEdit && (
-                        <div className={`flex items-center gap-2 ${item.status === 'sembuh' ? 'col-span-2 justify-end' : ''}`}>
-                          {item.status !== 'sembuh' && (
-                            <button
-                              type="button"
-                              onClick={() => setPrintTarget(item)}
-                              className="flex-1 min-h-[40px] px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl font-semibold flex items-center justify-center gap-1.5"
-                            >
-                              <Printer className="w-3.5 h-3.5" />
-                              Surat
-                            </button>
-                          )}
+                        {canEdit && (
                           <button
                             type="button"
                             onClick={() => setDeleteTarget(item)}
                             title="Hapus catatan sakit"
-                            className="min-h-[40px] min-w-[40px] px-3 bg-slate-100 hover:bg-rose-50 text-slate-500 hover:text-rose-600 rounded-xl flex items-center justify-center"
+                            aria-label="Hapus catatan sakit"
+                            className="w-9 h-9 bg-slate-100 hover:bg-rose-50 text-slate-500 hover:text-rose-600 rounded-xl flex items-center justify-center shrink-0"
                           >
-                            <Trash2 className="w-4 h-4" />
+                            <Trash2 className="w-3.5 h-3.5" />
                           </button>
-                        </div>
-                      )}
+                        )}
+                      </div>
                     </div>
                   </div>
                 );
@@ -3089,122 +3071,111 @@ export default function KesehatanPage() {
         </div>
       )}
 
-      {/* MODAL CATAT / PERIKSA SANTRI SAKIT */}
+      {/* MODAL CATAT / PERIKSA SANTRI SAKIT (RINGKAS 10 DETIK) */}
       {showSakitModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 print:hidden">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden">
-            <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-6 py-4 shrink-0 bg-white">
+        <div className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-xs flex items-center justify-center p-4 print:hidden">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-lg w-full max-h-[90vh] flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-3.5 shrink-0 bg-white">
               <div>
                 <h2 className="text-base font-bold text-slate-900">
-                  {editingSakit
-                    ? 'Perbarui Pemeriksaan & Kondisi Santri'
-                    : 'Catat Santri Sakit / Pemeriksaan Poskestren'}
+                  {editingSakit ? 'Periksa / Update Santri' : 'Catat Santri Sakit'}
                 </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Layanan Sie Kesehatan &amp; Poskestren Pondok Pesantren An-Nur 1
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Petugas: <span className="font-semibold text-slate-700">{formPetugasText || pengurus?.nama_lengkap || 'Sie Kesehatan Pondok'}</span>
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowSakitModal(false)}
-                className="p-1 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100"
+                className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <form onSubmit={handleSaveSakit} className="flex flex-col flex-1 min-h-0 text-xs">
-              <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4">
-                {/* 1. PILIH SANTRI (UNIFIED SEARCHABLE COMBOBOX) */}
-                <div className="space-y-1.5 relative">
-                  <label className="font-bold text-slate-700 block">
-                    1. Cari &amp; Pilih Santri
-                  </label>
-                  {selectedFormSantri ? (
-                    <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 bg-emerald-50/80 border border-emerald-600 rounded-xl">
-                      <div className="min-w-0">
-                        <div className="font-bold text-emerald-950 truncate">
-                          {selectedFormSantri.nama_lengkap}
+              <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3.5">
+                {/* 1. SANTRI + TANGGAL */}
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-start">
+                  <div className="sm:col-span-7 relative">
+                    <label className="font-bold text-slate-700 block mb-1">Santri *</label>
+                    {selectedFormSantri ? (
+                      <div className="flex items-center justify-between gap-2 px-3 py-2 bg-emerald-50 border border-emerald-500 rounded-xl">
+                        <div className="min-w-0">
+                          <div className="font-bold text-emerald-950 truncate">
+                            {selectedFormSantri.nama_lengkap}
+                          </div>
+                          <div className="text-[11px] text-emerald-800 tabular-nums">
+                            {selectedFormSantri.kamar} &middot; {selectedFormSantri.nis}
+                          </div>
                         </div>
-                        <div className="text-[11px] text-emerald-800 mt-0.5 tabular-nums">
-                          Kamar <strong>{selectedFormSantri.kamar}</strong> &middot; NIS{' '}
-                          <span className="font-mono">{selectedFormSantri.nis}</span>
-                        </div>
+                        {!editingSakit && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFormSantriId('');
+                              setSantriSearch('');
+                              setSantriDropdownOpen(true);
+                            }}
+                            className="p-1 bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-300 rounded-lg shrink-0"
+                            title="Ganti santri"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </div>
-                      {!editingSakit && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setFormSantriId('');
-                            setSantriSearch('');
+                    ) : (
+                      <div className="relative">
+                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          type="text"
+                          placeholder="Cari nama, NIS, kamar..."
+                          value={santriSearch}
+                          onFocus={() => setSantriDropdownOpen(true)}
+                          onBlur={() => setTimeout(() => setSantriDropdownOpen(false), 160)}
+                          onChange={(e) => {
+                            setSantriSearch(e.target.value);
                             setSantriDropdownOpen(true);
                           }}
-                          className="px-2.5 py-1 bg-white hover:bg-emerald-100 text-emerald-900 border border-emerald-300 rounded-lg font-semibold text-[11px] shrink-0 flex items-center gap-1"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                          Ganti
-                        </button>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="relative">
-                      <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      <input
-                        type="text"
-                        placeholder="Ketik nama, NIS, atau kamar santri..."
-                        value={santriSearch}
-                        onFocus={() => setSantriDropdownOpen(true)}
-                        onBlur={() => setTimeout(() => setSantriDropdownOpen(false), 160)}
-                        onChange={(e) => {
-                          setSantriSearch(e.target.value);
-                          setSantriDropdownOpen(true);
-                        }}
-                        className="w-full pl-10 pr-24 py-2.5 bg-white border border-slate-300 rounded-xl font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                      />
-                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] text-slate-400 tabular-nums pointer-events-none">
-                        {selectableSantri.length} santri
-                      </span>
-
-                      {santriDropdownOpen && (
-                        <div className="absolute left-0 right-0 top-full mt-1.5 z-30 bg-white border border-slate-200 rounded-xl shadow-xl max-h-60 overflow-y-auto divide-y divide-slate-100">
-                          {selectableSantri.length === 0 ? (
-                            <div className="px-4 py-3 text-slate-400 text-center">
-                              Santri tidak ditemukan untuk kata kunci &ldquo;{santriSearch}&rdquo;
-                            </div>
-                          ) : (
-                            selectableSantri.slice(0, 60).map((s) => (
-                              <button
-                                key={s.id}
-                                type="button"
-                                onMouseDown={(e) => {
-                                  e.preventDefault();
-                                  setFormSantriId(s.id);
-                                  setSantriSearch(s.nama_lengkap);
-                                  setSantriDropdownOpen(false);
-                                }}
-                                className="w-full px-3.5 py-2.5 text-left hover:bg-emerald-50 flex items-center justify-between gap-3 transition-colors"
-                              >
-                                <div className="min-w-0">
-                                  <div className="font-semibold text-slate-900 truncate">
-                                    {s.nama_lengkap}
+                          className="w-full pl-9 pr-3 py-2 bg-white border border-slate-200 rounded-xl font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                        />
+                        {santriDropdownOpen && (
+                          <div className="absolute left-0 right-0 top-full mt-1.5 z-30 bg-white border border-slate-200 rounded-xl shadow-xl max-h-52 overflow-y-auto divide-y divide-slate-100">
+                            {selectableSantri.length === 0 ? (
+                              <div className="px-3 py-3 text-slate-400 text-center">
+                                Santri tidak ditemukan
+                              </div>
+                            ) : (
+                              selectableSantri.slice(0, 50).map((s) => (
+                                <button
+                                  key={s.id}
+                                  type="button"
+                                  onMouseDown={(e) => {
+                                    e.preventDefault();
+                                    setFormSantriId(s.id);
+                                    setSantriSearch(s.nama_lengkap);
+                                    setSantriDropdownOpen(false);
+                                  }}
+                                  className="w-full px-3 py-2 text-left hover:bg-emerald-50 flex items-center justify-between gap-2 transition-colors"
+                                >
+                                  <div className="min-w-0">
+                                    <div className="font-semibold text-slate-900 truncate">
+                                      {s.nama_lengkap}
+                                    </div>
+                                    <div className="text-[11px] text-slate-500">Kamar {s.kamar}</div>
                                   </div>
-                                  <div className="text-[11px] text-slate-500">Kamar {s.kamar}</div>
-                                </div>
-                                <span className="text-[11px] font-mono text-slate-500 bg-slate-100 px-2 py-0.5 rounded shrink-0">
-                                  {s.nis}
-                                </span>
-                              </button>
-                            ))
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                {/* TANGGAL, LOKASI & PETUGAS */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
+                                  <span className="text-[11px] tabular-nums text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded shrink-0">
+                                    {s.nis}
+                                  </span>
+                                </button>
+                              ))
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                  <div className="sm:col-span-5">
                     <CustomDatePicker
                       size="sm"
                       label="Tanggal Sakit"
@@ -3212,301 +3183,71 @@ export default function KesehatanPage() {
                       onChange={setFormTglSakit}
                     />
                   </div>
-
-                  <div>
-                    <CustomDropdown
-                      size="sm"
-                      label="Lokasi Rawat"
-                      value={formLokasi}
-                      onChange={(val) => setFormLokasi(val as LokasiPerawatan)}
-                      options={[
-                        { value: 'Poskestren', label: 'Poskestren (UKS)' },
-                        { value: 'Kamar', label: 'Istirahat di Kamar' },
-                        { value: 'Klinik / Puskesmas', label: 'Klinik / Puskesmas' },
-                        { value: 'Rumah Sakit', label: 'Rumah Sakit' },
-                      ]}
-                    />
-                  </div>
-
-                  <div className="relative">
-                    <label className="font-bold text-slate-700 block mb-1">
-                      Petugas Sie Kesehatan
-                    </label>
-                    <div className="relative">
-                      <UserCheck className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      <input
-                        type="text"
-                        placeholder="Ketik nama pengurus..."
-                        value={formPetugasText}
-                        onFocus={() => setPetugasDropdownOpen(true)}
-                        onBlur={() => setTimeout(() => setPetugasDropdownOpen(false), 160)}
-                        onChange={(e) => {
-                          setFormPetugasText(e.target.value);
-                          setPetugasDropdownOpen(true);
-                        }}
-                        className="w-full pl-9 pr-7 py-2 bg-white border border-slate-300 rounded-xl font-semibold text-slate-800 placeholder:text-slate-400 placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                      />
-                      {formPetugasText && (
-                        <button
-                          type="button"
-                          onMouseDown={(e) => {
-                            e.preventDefault();
-                            setFormPetugasText('');
-                            setPetugasDropdownOpen(true);
-                          }}
-                          className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                      {petugasDropdownOpen && (
-                        <div className="absolute left-0 right-0 top-full mt-1.5 z-30 bg-white border border-slate-200 rounded-xl shadow-xl max-h-44 overflow-y-auto divide-y divide-slate-100">
-                          {selectablePengurus.length === 0 ? (
-                            <button
-                              type="button"
-                              onMouseDown={(e) => {
-                                e.preventDefault();
-                                setPetugasDropdownOpen(false);
-                              }}
-                              className="w-full px-3 py-2 text-left text-slate-600 hover:bg-slate-50"
-                            >
-                              {formPetugasText.trim()
-                                ? `Gunakan nama: "${formPetugasText.trim()}"`
-                                : 'Belum ada daftar pengurus'}
-                            </button>
-                          ) : (
-                            selectablePengurus.map((p) => (
-                              <button
-                                key={p.id}
-                                type="button"
-                                onMouseDown={(e) => {
-                                  e.preventDefault();
-                                  setFormPetugasText(p.nama_lengkap);
-                                  setPetugasDropdownOpen(false);
-                                }}
-                                className="w-full px-3 py-2 text-left hover:bg-emerald-50 text-slate-800 font-medium"
-                              >
-                                {p.nama_lengkap}
-                              </button>
-                            ))
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  </div>
                 </div>
 
-                {/* KELUHAN, DIAGNOSA & TANDA VITAL */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="font-bold text-slate-700 block mb-1">Keluhan Utama</label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="Contoh: Demam tinggi, pusing, gatal kulit..."
-                      value={formKeluhan}
-                      onChange={(e) => setFormKeluhan(e.target.value)}
-                      className="w-full px-3.5 py-2 bg-white border border-slate-300 rounded-xl"
-                    />
-                  </div>
-                  <div>
-                    <label className="font-bold text-slate-700 block mb-1">
-                      Diagnosa / Hasil Periksa Poskestren
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="Contoh: ISPA ringan / Observasi demam..."
-                      value={formDiagnosa}
-                      onChange={(e) => setFormDiagnosa(e.target.value)}
-                      className="w-full px-3.5 py-2 bg-white border border-slate-300 rounded-xl"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="font-bold text-slate-700 flex items-center gap-1 mb-1">
-                      <Thermometer className="w-3.5 h-3.5 text-slate-400" />
-                      Suhu Tubuh (°C)
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="38.2"
-                      value={formSuhu}
-                      onChange={(e) => setFormSuhu(e.target.value)}
-                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-mono"
-                    />
-                  </div>
-                  <div>
-                    <label className="font-bold text-slate-700 block mb-1">Tensi Darah</label>
-                    <input
-                      type="text"
-                      placeholder="110/70"
-                      value={formTensi}
-                      onChange={(e) => setFormTensi(e.target.value)}
-                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-mono"
-                    />
-                  </div>
-                  <div>
-                    <label className="font-bold text-slate-700 block mb-1">
-                      Biaya Berobat Luar (Rp)
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      value={formBiaya}
-                      onChange={(e) => setFormBiaya(e.target.value)}
-                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-mono"
-                    />
-                  </div>
-                </div>
-
-                {/* PEMBERIAN OBAT POSKESTREN */}
-                <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-2.5">
-                  <div className="font-bold text-slate-800 flex items-center justify-between">
-                    <span>Pemberian Obat (Otomatis Potong Stok Poskestren)</span>
-                    <span className="text-[11px] font-normal text-slate-500">
-                      {formObatItems.length} item dipilih
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-                    <div className="sm:col-span-5">
-                      {obatList.length > 0 ? (
-                        <CustomDropdown
-                          size="sm"
-                          searchable={obatList.length > 8}
-                          placeholder="Pilih dari Stok Poskestren"
-                          value={selectedObatIdToAdd}
-                          onChange={setSelectedObatIdToAdd}
-                          options={[
-                            { value: '', label: 'Pilih dari Stok Poskestren' },
-                            ...obatList.map((o) => ({
-                              value: o.id,
-                              label: `${o.nama_obat} (Sisa ${o.stok} ${o.satuan})`,
-                              disabled: o.stok <= 0,
-                            })),
-                          ]}
-                        />
-                      ) : (
-                        <input
-                          type="text"
-                          placeholder="Nama obat diberikan..."
-                          value={customObatName}
-                          onChange={(e) => setCustomObatName(e.target.value)}
-                          className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl"
-                        />
-                      )}
-                    </div>
-                    <div className="sm:col-span-4">
-                      <input
-                        type="text"
-                        placeholder="Aturan pakai (3x1)"
-                        value={customObatDosis}
-                        onChange={(e) => setCustomObatDosis(e.target.value)}
-                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl"
-                      />
-                    </div>
-                    <div className="sm:col-span-1">
-                      <input
-                        type="number"
-                        min={1}
-                        value={customObatQty}
-                        onChange={(e) => setCustomObatQty(e.target.value)}
-                        className="w-full px-2 py-2 bg-white border border-slate-300 rounded-xl font-mono text-center"
-                      />
-                    </div>
-                    <div className="sm:col-span-2">
-                      <button
-                        type="button"
-                        onClick={handleAddObatToForm}
-                        className="w-full py-2 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-xl"
-                      >
-                        + Obat
-                      </button>
-                    </div>
-                  </div>
-
-                  {obatList.length > 0 && (
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        placeholder="Atau ketik nama obat di luar katalog lalu klik + Obat..."
-                        value={customObatName}
-                        onChange={(e) => {
-                          setCustomObatName(e.target.value);
-                          setSelectedObatIdToAdd('');
-                        }}
-                        className="flex-1 px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-[11px]"
-                      />
-                    </div>
-                  )}
-
-                  {formObatItems.length > 0 && (
-                    <div className="divide-y divide-slate-200 bg-white border border-slate-200 rounded-xl">
-                      {formObatItems.map((ob, idx) => (
-                        <div
-                          key={`${ob.nama}-${idx}`}
-                          className="px-3 py-2 flex items-center justify-between gap-2 text-[11px]"
-                        >
-                          <div>
-                            <strong className="text-slate-900">{ob.nama}</strong> &middot;{' '}
-                            <span className="font-mono">{ob.qty}x</span> &middot;{' '}
-                            <span className="text-slate-600">{ob.dosis}</span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setFormObatItems((prev) => prev.filter((_, i) => i !== idx))
-                            }
-                            className="text-rose-600 hover:underline font-semibold"
-                          >
-                            Hapus
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                <div>
-                  <label className="font-bold text-slate-700 block mb-1">
-                    Tindakan / Arahan Poskestren
-                  </label>
-                  <textarea
-                    rows={2}
-                    placeholder="Contoh: Kompres hangat, istirahat 1 hari dari kegiatan sekolah, pantau suhu malam..."
-                    value={formTindakanText}
-                    onChange={(e) => setFormTindakanText(e.target.value)}
-                    className="w-full px-3.5 py-2 bg-white border border-slate-300 rounded-xl"
-                  />
-                </div>
-
-                {/* STATUS PENANGANAN & RUJUKAN */}
+                {/* 2. KELUHAN UTAMA + QUICK CHIPS */}
                 <div className="space-y-2">
-                  <label className="font-bold text-slate-700 block">Status Kondisi Saat Ini</label>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <label className="font-bold text-slate-700 block">Keluhan Utama *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Contoh: Demam, flu, pusing..."
+                    value={formKeluhan}
+                    onChange={(e) => setFormKeluhan(e.target.value)}
+                    className="w-full px-3.5 py-2 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                  />
+                  <div className="flex flex-wrap gap-1.5">
+                    {KELUHAN_CHIPS.map((chip) => {
+                      const active = formKeluhan.toLowerCase().includes(chip.toLowerCase());
+                      return (
+                        <button
+                          key={chip}
+                          type="button"
+                          onClick={() => {
+                            if (!formKeluhan.trim()) {
+                              setFormKeluhan(chip);
+                            } else if (!active) {
+                              setFormKeluhan(`${formKeluhan.trim()}, ${chip}`);
+                            }
+                          }}
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
+                            active
+                              ? 'bg-emerald-600 text-white border-emerald-600'
+                              : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200'
+                          }`}
+                        >
+                          {chip}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 3. STATUS KONDISI (3 PILL BUTTONS) */}
+                <div className="space-y-2">
+                  <label className="font-bold text-slate-700 block">Status Kondisi</label>
+                  <div className="grid grid-cols-3 gap-2">
                     <button
                       type="button"
                       onClick={() => setFormStatus('rawat_uks')}
-                      className={`p-3 rounded-xl border text-left transition-colors ${
+                      className={`py-2 px-3 rounded-xl border text-center font-bold transition-colors ${
                         formStatus === 'rawat_uks'
-                          ? 'bg-sky-50 border-sky-600 text-sky-950 font-bold'
-                          : 'bg-slate-50 border-slate-200 text-slate-700'
+                          ? 'bg-sky-50 border-sky-500 text-sky-900'
+                          : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
                       }`}
                     >
-                      Dirawat UKS / Pondok
+                      UKS
                     </button>
                     <button
                       type="button"
                       onClick={() => setFormStatus('dirujuk')}
-                      className={`p-3 rounded-xl border text-left transition-colors ${
+                      className={`py-2 px-3 rounded-xl border text-center font-bold transition-colors ${
                         formStatus === 'dirujuk'
-                          ? 'bg-rose-50 border-rose-600 text-rose-950 font-bold'
-                          : 'bg-slate-50 border-slate-200 text-slate-700'
+                          ? 'bg-rose-50 border-rose-500 text-rose-900'
+                          : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
                       }`}
                     >
-                      Dirujuk / Pantauan Wali
+                      Rujuk
                     </button>
                     <button
                       type="button"
@@ -3514,82 +3255,257 @@ export default function KesehatanPage() {
                         setFormStatus('sembuh');
                         if (!formTglSembuh) setFormTglSembuh(todayStr || getLocalTodayStr());
                       }}
-                      className={`p-3 rounded-xl border text-left transition-colors ${
+                      className={`py-2 px-3 rounded-xl border text-center font-bold transition-colors ${
                         formStatus === 'sembuh'
-                          ? 'bg-emerald-50 border-emerald-600 text-emerald-950 font-bold'
-                          : 'bg-slate-50 border-slate-200 text-slate-700'
+                          ? 'bg-emerald-50 border-emerald-500 text-emerald-900'
+                          : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
                       }`}
                     >
-                      Sudah Sembuh
+                      Sembuh
                     </button>
                   </div>
                 </div>
 
+                {formStatus === 'sembuh' && (
+                  <CustomDatePicker
+                    size="sm"
+                    label="Tanggal Sembuh"
+                    value={formTglSembuh}
+                    onChange={setFormTglSembuh}
+                  />
+                )}
+
                 {formStatus === 'dirujuk' && (
-                  <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <div>
-                      <label className="font-bold text-rose-900 block mb-1">
-                        Tujuan Rujukan (Klinik / RS / Pulang)
-                      </label>
+                      <label className="font-bold text-rose-900 block mb-1">Tujuan Rujukan</label>
                       <input
                         type="text"
-                        placeholder="Contoh: Puskesmas Bululawang / RS Mitra Delima"
+                        placeholder="Puskesmas / RS / Pulang"
                         value={formTempatRujukan}
                         onChange={(e) => setFormTempatRujukan(e.target.value)}
-                        className="w-full px-3 py-2 bg-white border border-rose-300 rounded-xl"
+                        className="w-full px-3 py-2 bg-white border border-rose-200 rounded-xl"
                       />
                     </div>
                     <div>
-                      <label className="font-bold text-rose-900 block mb-1">
-                        Alasan Rujukan / Pesan ke Wali
-                      </label>
+                      <label className="font-bold text-rose-900 block mb-1">Catatan Rujukan</label>
                       <input
                         type="text"
-                        placeholder="Sudah lewat batas kendali Poskestren..."
+                        placeholder="Alasan / pesan wali..."
                         value={formCatatanRujukan}
                         onChange={(e) => setFormCatatanRujukan(e.target.value)}
-                        className="w-full px-3 py-2 bg-white border border-rose-300 rounded-xl"
+                        className="w-full px-3 py-2 bg-white border border-rose-200 rounded-xl"
                       />
                     </div>
                   </div>
                 )}
 
-                {formStatus === 'sembuh' && (
-                  <div className="sm:w-56">
-                    <CustomDatePicker
-                      size="sm"
-                      label="Tanggal Sembuh"
-                      value={formTglSembuh}
-                      onChange={setFormTglSembuh}
-                    />
-                  </div>
-                )}
-
-                <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={formPeriksaPoskestren}
-                    onChange={(e) => setFormPeriksaPoskestren(e.target.checked)}
-                    className="rounded border-slate-300 text-emerald-700 focus:ring-emerald-600"
+                {/* 4. LOKASI RAWAT */}
+                <div>
+                  <CustomDropdown
+                    size="sm"
+                    label="Lokasi Rawat"
+                    value={formLokasi}
+                    onChange={(val) => setFormLokasi(val as LokasiPerawatan)}
+                    options={[
+                      { value: 'Poskestren', label: 'Poskestren (UKS)' },
+                      { value: 'Kamar', label: 'Istirahat di Kamar' },
+                      { value: 'Klinik / Puskesmas', label: 'Klinik / Puskesmas' },
+                      { value: 'Rumah Sakit', label: 'Rumah Sakit' },
+                    ]}
                   />
-                  <span>Sudah diperiksa &amp; ditangani di Poskestren</span>
-                </label>
+                </div>
+
+                {/* ACCORDION: DETAIL PERIKSA & OBAT (OPSIONAL) */}
+                <div className="border border-slate-200 rounded-xl overflow-hidden bg-slate-50/50">
+                  <button
+                    type="button"
+                    onClick={() => setShowDetailPeriksa((v) => !v)}
+                    className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left font-bold text-slate-700 hover:bg-slate-100/70 transition-colors"
+                  >
+                    <span>
+                      Detail Periksa &amp; Obat (Opsional)
+                      {formObatItems.length > 0 && (
+                        <span className="ml-1.5 text-[11px] font-semibold text-emerald-700 tabular-nums">
+                          ({formObatItems.length} obat)
+                        </span>
+                      )}
+                    </span>
+                    {showDetailPeriksa ? (
+                      <ChevronUp className="w-4 h-4 text-slate-500 shrink-0" />
+                    ) : (
+                      <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" />
+                    )}
+                  </button>
+
+                  {showDetailPeriksa && (
+                    <div className="p-3.5 pt-1 space-y-3 border-t border-slate-200 bg-white">
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="font-semibold text-slate-600 flex items-center gap-1 mb-1">
+                            <Thermometer className="w-3.5 h-3.5 text-slate-400" />
+                            Suhu (°C)
+                          </label>
+                          <input
+                            type="text"
+                            placeholder="38.2"
+                            value={formSuhu}
+                            onChange={(e) => setFormSuhu(e.target.value)}
+                            className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl tabular-nums"
+                          />
+                        </div>
+                        <div>
+                          <label className="font-semibold text-slate-600 block mb-1">Tensi Darah</label>
+                          <input
+                            type="text"
+                            placeholder="110/70"
+                            value={formTensi}
+                            onChange={(e) => setFormTensi(e.target.value)}
+                            className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl tabular-nums"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="font-semibold text-slate-600 block mb-1">
+                          Diagnosa / Tindakan
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="Contoh: ISPA ringan, kompres hangat & istirahat"
+                          value={formDiagnosa}
+                          onChange={(e) => setFormDiagnosa(e.target.value)}
+                          className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="font-semibold text-slate-600 block mb-1">
+                          Biaya Berobat Luar
+                        </label>
+                        <div className="relative">
+                          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-semibold pointer-events-none">
+                            Rp
+                          </span>
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            placeholder="0"
+                            value={formBiaya}
+                            onChange={(e) => setFormBiaya(formatRibuanInput(e.target.value))}
+                            className="w-full pl-9 pr-3 py-2 bg-white border border-slate-200 rounded-xl tabular-nums font-semibold"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Pemberian Obat 1 baris ringkas */}
+                      <div className="space-y-2">
+                        <label className="font-semibold text-slate-600 block">
+                          Pemberian Obat (Otomatis Potong Stok)
+                        </label>
+                        <div className="flex items-center gap-1.5">
+                          <div className="flex-1 min-w-0">
+                            {obatList.length > 0 ? (
+                              <CustomDropdown
+                                size="sm"
+                                searchable={obatList.length > 8}
+                                placeholder="Pilih obat..."
+                                value={selectedObatIdToAdd}
+                                onChange={setSelectedObatIdToAdd}
+                                options={[
+                                  { value: '', label: 'Pilih obat...' },
+                                  ...obatList.map((o) => ({
+                                    value: o.id,
+                                    label: `${o.nama_obat} (${o.stok})`,
+                                    disabled: o.stok <= 0,
+                                  })),
+                                ]}
+                              />
+                            ) : (
+                              <input
+                                type="text"
+                                placeholder="Nama obat..."
+                                value={customObatName}
+                                onChange={(e) => setCustomObatName(e.target.value)}
+                                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl"
+                              />
+                            )}
+                          </div>
+                          <input
+                            type="number"
+                            min={1}
+                            value={customObatQty}
+                            onChange={(e) => setCustomObatQty(e.target.value)}
+                            aria-label="Jumlah obat"
+                            className="w-14 px-2 py-2 bg-white border border-slate-200 rounded-xl tabular-nums text-center shrink-0"
+                          />
+                          <button
+                            type="button"
+                            onClick={handleAddObatToForm}
+                            aria-label="Tambah obat"
+                            className="w-9 h-9 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl flex items-center justify-center shrink-0"
+                          >
+                            <Plus className="w-4 h-4" />
+                          </button>
+                        </div>
+
+                        {obatList.length > 0 && (
+                          <input
+                            type="text"
+                            placeholder="Atau ketik obat manual lalu tekan +"
+                            value={customObatName}
+                            onChange={(e) => {
+                              setCustomObatName(e.target.value);
+                              setSelectedObatIdToAdd('');
+                            }}
+                            className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-[11px]"
+                          />
+                        )}
+
+                        {formObatItems.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5 pt-0.5">
+                            {formObatItems.map((ob, idx) => (
+                              <span
+                                key={`${ob.nama}-${idx}`}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-full text-[11px] font-semibold"
+                              >
+                                <span className="tabular-nums">
+                                  {ob.nama} ({ob.qty}x)
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setFormObatItems((prev) => prev.filter((_, i) => i !== idx))
+                                  }
+                                  className="text-emerald-700 hover:text-rose-600"
+                                  aria-label={`Hapus ${ob.nama}`}
+                                >
+                                  <X className="w-3 h-3" />
+                                </button>
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
 
-              <div className="px-6 py-4 border-t border-slate-200 bg-slate-50/70 flex items-center justify-end gap-2 shrink-0">
+              <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50/70 flex items-center justify-end gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => setShowSakitModal(false)}
-                  className="px-4 py-2 bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold rounded-xl"
+                  className="px-4 py-2 bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold rounded-xl"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="px-5 py-2 bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-300 text-white font-bold rounded-xl shadow-xs"
+                  className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white font-bold rounded-xl shadow-xs"
                 >
-                  {saving ? 'Menyimpan...' : editingSakit ? 'Simpan Perubahan' : 'Simpan Catatan Sakit'}
+                  {saving ? 'Menyimpan...' : editingSakit ? 'Simpan Perubahan' : 'Simpan'}
                 </button>
               </div>
             </form>
@@ -3674,14 +3590,20 @@ export default function KesehatanPage() {
                     />
                   </div>
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">Harga Satuan (Rp)</label>
-                    <input
-                      type="number"
-                      min={0}
-                      value={obatHarga}
-                      onChange={(e) => setObatHarga(e.target.value)}
-                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl tabular-nums"
-                    />
+                    <label className="font-bold text-slate-700 block mb-1">Harga Satuan</label>
+                    <div className="relative">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-semibold pointer-events-none">
+                        Rp
+                      </span>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        placeholder="0"
+                        value={obatHarga}
+                        onChange={(e) => setObatHarga(formatRibuanInput(e.target.value))}
+                        className="w-full pl-9 pr-3 py-2 bg-white border border-slate-200 rounded-xl tabular-nums font-semibold"
+                      />
+                    </div>
                   </div>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

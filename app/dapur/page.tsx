@@ -36,6 +36,8 @@ import {
   ShieldAlert,
   ArrowRightLeft,
   Moon,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { CustomDatePicker, CustomDropdown } from '@/components/ui';
 import { useAuth, TransparencyBanner } from '@/lib/auth';
@@ -162,6 +164,12 @@ function getWibHhMmSsNow(): string {
   }
 }
 
+function formatRibuanInput(raw: string | number): string {
+  const digits = String(raw ?? '').replace(/\D/g, '');
+  if (!digits) return '';
+  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+
 export default function DapurPage() {
   const { canEditModule, pengurus } = useAuth();
   const canEditDapur = canEditModule('dapur');
@@ -174,6 +182,10 @@ export default function DapurPage() {
   } | null>(null);
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('timer');
+  const [activeTimerShift, setActiveTimerShift] = useState<DapurShift>('pagi');
+  const [activeKasBuku, setActiveKasBuku] = useState<'buku1' | 'buku2'>('buku1');
+  const [showTimerStats, setShowTimerStats] = useState<boolean>(false);
+  const [showTimerHistory, setShowTimerHistory] = useState<boolean>(false);
   const [todayStr, setTodayStr] = useState<string>('');
   const [selectedDate, setSelectedDate] = useState<string>('');
   const [selectedMonth, setSelectedMonth] = useState<string>('');
@@ -229,7 +241,7 @@ export default function DapurPage() {
   const [showBuku1Modal, setShowBuku1Modal] = useState<boolean>(false);
   const [buku1Tipe, setBuku1Tipe] = useState<'jatah_harian' | 'belanja_pagi' | 'belanja_sore'>('jatah_harian');
   const [buku1Tanggal, setBuku1Tanggal] = useState<string>('');
-  const [buku1Nominal, setBuku1Nominal] = useState<string>(String(DEFAULT_JATAH_MASAK_HARIAN));
+  const [buku1Nominal, setBuku1Nominal] = useState<string>(formatRibuanInput(DEFAULT_JATAH_MASAK_HARIAN));
   const [buku1Uraian, setBuku1Uraian] = useState<string>('');
   const [buku1Pj, setBuku1Pj] = useState<string>('');
   const [buku1Catatan, setBuku1Catatan] = useState<string>('');
@@ -1488,7 +1500,7 @@ export default function DapurPage() {
     }
     setBuku1Tipe(tipe);
     setBuku1Tanggal(selectedDate || todayStr);
-    setBuku1Nominal(tipe === 'jatah_harian' ? String(DEFAULT_JATAH_MASAK_HARIAN) : '');
+    setBuku1Nominal(tipe === 'jatah_harian' ? formatRibuanInput(DEFAULT_JATAH_MASAK_HARIAN) : '');
     setBuku1Uraian(
       tipe === 'jatah_harian'
         ? `Jatah Belanja Masak Harian (${formatTanggalPendek(selectedDate || todayStr)})`
@@ -1671,7 +1683,7 @@ export default function DapurPage() {
       return;
     }
     const defaultAmount = Math.min(bukuMasakSummary.kekurangan, jualanMalamSummary.saldoAkhir);
-    setSubsidiNominal(String(defaultAmount));
+    setSubsidiNominal(formatRibuanInput(defaultAmount));
     setSubsidiCatatan(`Tutup kekurangan Dompet Belanja Masak (${formatTanggalPendek(selectedDate || todayStr)})`);
     setShowSubsidiModal(true);
   };
@@ -2088,112 +2100,134 @@ export default function DapurPage() {
             </p>
           </div>
 
-          {/* Live Stopwatch & Timestamp Display */}
-          <div className="p-4 rounded-xl bg-slate-900 text-white space-y-2.5">
-            {isRunning && sesi?.started_at ? (
-              <>
-                <div className="flex items-center justify-between text-[11px] text-slate-300">
-                  <span>Durasi Berjalan (Real-Time)</span>
-                  <span className="tabular-nums">Mulai {formatTimeClock(sesi.started_at)} WIB</span>
-                </div>
-                <div className="text-3xl sm:text-4xl font-extrabold tracking-tight font-mono tabular-nums text-amber-400">
-                  {formatElapsedHms(elapsedSec)}
-                </div>
-                <div className="text-xs font-medium tabular-nums">
-                  {isTodaySelected ? (
-                    diffToDeadlineSec >= 0 ? (
-                      <span className="text-emerald-300">
-                        Sisa {Math.floor(diffToDeadlineSec / 60)} menit sebelum batas {targetLabel} WIB
-                      </span>
-                    ) : (
-                      <span className="text-rose-400 font-semibold">
-                        Melewati batas {targetLabel} WIB (+
-                        {Math.max(1, Math.ceil(Math.abs(diffToDeadlineSec) / 60))} menit)
-                      </span>
-                    )
-                  ) : (
-                    <span className="text-slate-300">
-                      Sesi aktif tanggal {formatTanggalPendek(selectedDate)}
-                    </span>
-                  )}
-                </div>
-              </>
-            ) : isDone && sesi ? (
-              <>
-                <div className="grid grid-cols-3 gap-2 text-xs">
-                  <div>
-                    <span className="text-[10px] uppercase tracking-wider text-slate-400 block">
-                      Mulai Klik
-                    </span>
-                    <strong className="font-mono text-sm sm:text-base tabular-nums text-white mt-0.5 block">
-                      {formatTimeClock(sesi.started_at)}
-                    </strong>
-                  </div>
-                  <div>
-                    <span className="text-[10px] uppercase tracking-wider text-slate-400 block">
-                      Matang / Selesai
-                    </span>
-                    <strong
-                      className={`font-mono text-sm sm:text-base tabular-nums mt-0.5 block ${
-                        sesi.status_waktu === 'tepat_waktu' ? 'text-emerald-400' : 'text-rose-400'
+          {/* Live Stopwatch & Timestamp Display (Light Pastel Card) */}
+          {(() => {
+            const isOverdueNow = isTodaySelected && nowMs > 0 && diffToDeadlineSec < 0;
+            const toneClasses = isRunning
+              ? isOverdueNow
+                ? 'bg-rose-50 border border-rose-200 text-rose-950'
+                : 'bg-emerald-50 border border-emerald-200 text-emerald-950'
+              : isDone && sesi
+              ? sesi.status_waktu === 'tepat_waktu'
+                ? 'bg-emerald-50 border border-emerald-200 text-emerald-950'
+                : 'bg-rose-50 border border-rose-200 text-rose-950'
+              : 'bg-rose-50/80 border border-rose-200 text-rose-950';
+            return (
+              <div className={`p-4 rounded-xl space-y-2.5 ${toneClasses}`}>
+                {isRunning && sesi?.started_at ? (
+                  <>
+                    <div className="flex items-center justify-between text-[11px] font-medium opacity-80">
+                      <span>Durasi Berjalan</span>
+                      <span className="tabular-nums">Mulai {formatTimeClock(sesi.started_at)} WIB</span>
+                    </div>
+                    <div
+                      className={`text-3xl sm:text-4xl font-extrabold tracking-tight tabular-nums ${
+                        isOverdueNow ? 'text-rose-700' : 'text-emerald-700'
                       }`}
                     >
-                      {formatTimeClock(sesi.finished_at)}
-                    </strong>
-                  </div>
-                  <div>
-                    <span className="text-[10px] uppercase tracking-wider text-slate-400 block">
-                      Total Durasi
-                    </span>
-                    <strong className="font-mono text-sm sm:text-base tabular-nums text-amber-300 mt-0.5 block">
-                      {sesi.durasi_menit} mnt
-                    </strong>
-                  </div>
-                </div>
-                <div className="pt-2 border-t border-slate-800 text-xs flex flex-wrap items-center justify-between gap-2 tabular-nums">
-                  <span className="text-slate-300">
-                    Target matang: <strong className="text-white">{targetLabel} WIB</strong>
-                  </span>
-                  <span
-                    className={`font-bold ${
-                      sesi.status_waktu === 'tepat_waktu' ? 'text-emerald-400' : 'text-rose-400'
-                    }`}
-                  >
-                    {sesi.status_waktu === 'tepat_waktu'
-                      ? sesi.selisih_menit < 0
-                        ? `Tepat Waktu (${Math.abs(sesi.selisih_menit)} mnt lebih awal)`
-                        : 'Tepat Waktu (Pas 00 mnt)'
-                      : `Terlambat +${sesi.selisih_menit} menit`}
-                  </span>
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="flex items-center justify-between text-[11px] text-slate-300">
-                  <span>Status Waktu Masak</span>
-                  <span className="tabular-nums">Batas {targetLabel} WIB</span>
-                </div>
-                <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-slate-400">
-                  00:00:00
-                </div>
-                <div className="text-xs text-slate-300 tabular-nums">
-                  {isTodaySelected && nowMs > 0 ? (
-                    diffToDeadlineSec >= 0 ? (
-                      <span>
-                        Klik <strong>Mulai Memasak</strong> untuk mengunci jam mulai sekarang.
+                      {formatElapsedHms(elapsedSec)}
+                    </div>
+                    <div className="text-xs font-medium tabular-nums">
+                      {isTodaySelected ? (
+                        diffToDeadlineSec >= 0 ? (
+                          <span className="text-emerald-800">
+                            Sisa {Math.floor(diffToDeadlineSec / 60)} menit sebelum batas {targetLabel} WIB
+                          </span>
+                        ) : (
+                          <span className="text-rose-700 font-semibold">
+                            Melewati batas {targetLabel} WIB (+
+                            {Math.max(1, Math.ceil(Math.abs(diffToDeadlineSec) / 60))} menit)
+                          </span>
+                        )
+                      ) : (
+                        <span className="opacity-80">
+                          Sesi aktif tanggal {formatTanggalPendek(selectedDate)}
+                        </span>
+                      )}
+                    </div>
+                  </>
+                ) : isDone && sesi ? (
+                  <>
+                    <div className="grid grid-cols-3 gap-2 text-xs">
+                      <div>
+                        <span className="text-[10px] uppercase tracking-wider opacity-70 block">
+                          Mulai
+                        </span>
+                        <strong className="text-sm sm:text-base tabular-nums mt-0.5 block">
+                          {formatTimeClock(sesi.started_at)}
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="text-[10px] uppercase tracking-wider opacity-70 block">
+                          Matang
+                        </span>
+                        <strong
+                          className={`text-sm sm:text-base tabular-nums mt-0.5 block ${
+                            sesi.status_waktu === 'tepat_waktu' ? 'text-emerald-700' : 'text-rose-700'
+                          }`}
+                        >
+                          {formatTimeClock(sesi.finished_at)}
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="text-[10px] uppercase tracking-wider opacity-70 block">
+                          Durasi
+                        </span>
+                        <strong className="text-sm sm:text-base tabular-nums mt-0.5 block">
+                          {sesi.durasi_menit} mnt
+                        </strong>
+                      </div>
+                    </div>
+                    <div
+                      className={`pt-2 border-t text-xs flex flex-wrap items-center justify-between gap-2 tabular-nums ${
+                        sesi.status_waktu === 'tepat_waktu' ? 'border-emerald-200' : 'border-rose-200'
+                      }`}
+                    >
+                      <span className="opacity-80">
+                        Target: <strong>{targetLabel} WIB</strong>
                       </span>
-                    ) : (
-                      <span className="text-rose-400">
-                        Saat ini sudah melewati {targetLabel} WIB — klik Mulai jika masih memasak.
+                      <span
+                        className={`font-bold ${
+                          sesi.status_waktu === 'tepat_waktu' ? 'text-emerald-700' : 'text-rose-700'
+                        }`}
+                      >
+                        {sesi.status_waktu === 'tepat_waktu'
+                          ? sesi.selisih_menit < 0
+                            ? `Tepat Waktu (${Math.abs(sesi.selisih_menit)} mnt lebih awal)`
+                            : 'Tepat Waktu'
+                          : `Terlambat +${sesi.selisih_menit} mnt`}
                       </span>
-                    )
-                  ) : (
-                    <span>Klik tombol Mulai saat kompor/masakan mulai dikerjakan.</span>
-                  )}
-                </div>
-              </>
-            )}
-          </div>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="flex items-center justify-between text-[11px] font-medium text-rose-800/80">
+                      <span>Belum Dimulai</span>
+                      <span className="tabular-nums">Batas {targetLabel} WIB</span>
+                    </div>
+                    <div className="text-3xl sm:text-4xl font-extrabold tabular-nums text-rose-700">
+                      00:00:00
+                    </div>
+                    <div className="text-xs text-rose-800/90 tabular-nums">
+                      {isTodaySelected && nowMs > 0 ? (
+                        diffToDeadlineSec >= 0 ? (
+                          <span>
+                            Klik <strong>Mulai Memasak</strong> untuk mengunci jam mulai.
+                          </span>
+                        ) : (
+                          <span className="font-semibold text-rose-700">
+                            Sudah melewati {targetLabel} WIB — klik Mulai jika masih memasak.
+                          </span>
+                        )
+                      ) : (
+                        <span>Klik Mulai saat kompor mulai dikerjakan.</span>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+            );
+          })()}
         </div>
 
         {/* Action Buttons */}
@@ -2292,111 +2326,49 @@ export default function DapurPage() {
         </div>
       )}
 
-      {/* HEADER BAR */}
-      <div className="print:hidden bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
-              <Utensils className="w-3.5 h-3.5" />
-              Sie Konsumsi &amp; Dapur Pondok
-            </span>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-slate-900 text-white font-mono tabular-nums">
-              <Clock className="w-3 h-3 text-emerald-400" />
-              {nowMs > 0 ? `${formatTimeClock(new Date(nowMs).toISOString())} WIB` : '--:--:-- WIB'}
-            </span>
+      {/* HEADER BAR RINGKAS & TERANG */}
+      <div className="print:hidden bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+            <Utensils className="w-5 h-5" />
           </div>
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-            Dapur &amp; Masak Pondok
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-500">
-            Timer masak real-time (Pagi maks 05:45 &bull; Sore maks 16:45), jadwal menu, analisis absen petugas &amp; kas dapur.
-          </p>
-        </div>
-
-        <div className="w-full lg:w-auto flex flex-col gap-2">
-          <div className="w-full flex items-center justify-between gap-1.5">
-            <button
-              type="button"
-              onClick={() => selectedDate && setSelectedDate(addDaysIso(selectedDate, -1))}
-              aria-label="Hari sebelumnya"
-              className="h-9 w-9 flex items-center justify-center rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 shrink-0"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <div className="flex-1 min-w-[140px]">
-              <CustomDatePicker
-                size="sm"
-                max={todayStr || undefined}
-                value={selectedDate}
-                onChange={(raw) => {
-                  const clamped = todayStr && raw > todayStr ? todayStr : raw;
-                  setSelectedDate(clamped);
-                  if (clamped) setSelectedMonth(clamped.slice(0, 7));
-                }}
-              />
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-lg sm:text-xl font-bold text-slate-900 truncate">
+                Dapur &amp; Masak
+              </h1>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 tabular-nums whitespace-nowrap">
+                <Clock className="w-3 h-3" />
+                {nowMs > 0 ? `${formatTimeClock(new Date(nowMs).toISOString())} WIB` : '--:--:-- WIB'}
+              </span>
             </div>
-            <button
-              type="button"
-              disabled={Boolean(todayStr && selectedDate >= todayStr)}
-              onClick={() => {
-                if (!selectedDate) return;
-                const next = addDaysIso(selectedDate, 1);
-                if (todayStr && next > todayStr) return;
-                setSelectedDate(next);
-                setSelectedMonth(next.slice(0, 7));
-              }}
-              aria-label="Hari berikutnya"
-              className="h-9 w-9 flex items-center justify-center rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-600 shrink-0"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-            {todayStr && selectedDate !== todayStr && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedDate(todayStr);
-                  setSelectedMonth(todayStr.slice(0, 7));
-                }}
-                className="px-2.5 h-9 text-[11px] font-semibold bg-emerald-600 text-white rounded-xl whitespace-nowrap shrink-0"
-              >
-                Hari Ini
-              </button>
-            )}
-          </div>
-
-          {/* Baris 2: Input Bulan & Ikon Refresh */}
-          <div className="flex items-center gap-2 w-full">
-            <input
-              type="month"
-              value={selectedMonth}
-              onChange={(e) => setSelectedMonth(e.target.value)}
-              aria-label="Periode bulan analitik"
-              className="flex-1 min-w-0 h-9 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 tabular-nums"
-            />
-
-            <button
-              type="button"
-              onClick={loadAllData}
-              disabled={loading}
-              title="Muat Ulang"
-              aria-label="Muat Ulang"
-              className="w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 flex items-center justify-center shrink-0 transition-colors disabled:opacity-50"
-            >
-              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-            </button>
+            <p className="text-xs text-slate-500 mt-0.5 truncate">
+              Timer masak (05:45 &bull; 16:45), menu, absen &amp; kas
+            </p>
           </div>
         </div>
+
+        <button
+          type="button"
+          onClick={loadAllData}
+          disabled={loading}
+          title="Muat Ulang"
+          aria-label="Muat Ulang"
+          className="w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 flex items-center justify-center shrink-0 transition-colors disabled:opacity-50"
+        >
+          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+        </button>
       </div>
 
       {todayStr && selectedDate && selectedDate !== todayStr && (
         <div
-          className={`print:hidden rounded-2xl border p-3.5 flex items-start sm:items-center justify-between gap-3 text-xs ${
+          className={`print:hidden rounded-2xl border p-3 flex items-start sm:items-center justify-between gap-3 text-xs ${
             isSuperAdmin
               ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
               : 'bg-amber-50 border-amber-200 text-amber-950'
           }`}
         >
-          <div className="flex items-start sm:items-center gap-2.5">
+          <div className="flex items-start sm:items-center gap-2">
             {isSuperAdmin ? (
               <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5 sm:mt-0" />
             ) : (
@@ -2405,12 +2377,12 @@ export default function DapurPage() {
             <span>
               {isSuperAdmin ? (
                 <>
-                  <strong>Mode Admin Utama (Input Susulan Aktif):</strong> Anda dapat mengisi dan menyimpan sesi masak, absen petugas, serta transaksi kas untuk{' '}
+                  <strong>Mode Admin Utama:</strong> Input susulan aktif untuk{' '}
                   <strong>{formatHariTanggalIndo(selectedDate)}</strong>.
                 </>
               ) : (
                 <>
-                  <strong>Mode Arsip / Lihat Saja ({formatHariTanggalIndo(selectedDate)}):</strong> Akun non-admin hanya dapat mengisi operasional harian pada hari berjalan. Hubungi Admin Utama (Pengasuh / Kepala Pondok) untuk input data susulan.
+                  <strong>Mode Lihat Saja ({formatHariTanggalIndo(selectedDate)}):</strong> Pengisian hanya untuk hari berjalan.
                 </>
               )}
             </span>
@@ -2418,152 +2390,80 @@ export default function DapurPage() {
         </div>
       )}
 
-      {/* TOP 4 KPI STRIP */}
-      <div className="print:hidden grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        {/* KPI 1: Persentase Ketepatan Waktu */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-col justify-between">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-slate-500">
-              Ketepatan Masak ({formatMonthLabel(selectedMonth)})
-            </span>
-            <Clock className="w-4 h-4 text-emerald-600 shrink-0" />
-          </div>
-          <div className="mt-2.5">
-            <strong
-              className={`text-2xl font-extrabold tabular-nums ${
-                timelinessStats.persenTepatWaktu === null
-                  ? 'text-slate-400'
-                  : timelinessStats.persenTepatWaktu >= 80
-                  ? 'text-emerald-700'
-                  : timelinessStats.persenTepatWaktu >= 60
-                  ? 'text-amber-600'
-                  : 'text-rose-700'
-              }`}
-            >
-              {loading
-                ? '...'
-                : timelinessStats.persenTepatWaktu !== null
-                ? `${timelinessStats.persenTepatWaktu}%`
-                : 'Belum Ada'}
-            </strong>
-            <p className="text-[11px] text-slate-500 mt-1 tabular-nums">
-              Pagi: {timelinessStats.persenPagi !== null ? `${timelinessStats.persenPagi}%` : '-'} &bull; Sore:{' '}
-              {timelinessStats.persenSore !== null ? `${timelinessStats.persenSore}%` : '-'}
-            </p>
-          </div>
-        </div>
-
-        {/* KPI 2: Status Hari Terpilih */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-col justify-between">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-slate-500">
-              Progres Masak ({formatTanggalPendek(selectedDate)})
-            </span>
-            <Utensils className="w-4 h-4 text-amber-600 shrink-0" />
-          </div>
-          <div className="mt-2.5 space-y-1 text-xs">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-slate-600">Pagi (05:45):</span>
-              <strong
-                className={`tabular-nums ${
-                  activeSesiPagi?.status_waktu === 'tepat_waktu'
-                    ? 'text-emerald-700'
-                    : activeSesiPagi?.status_waktu === 'terlambat'
-                    ? 'text-rose-700'
-                    : activeSesiPagi?.status_waktu === 'sedang_masak'
-                    ? 'text-amber-600'
-                    : 'text-slate-500'
-                }`}
-              >
-                {activeSesiPagi?.status_waktu === 'tepat_waktu'
-                  ? 'Tepat Waktu'
-                  : activeSesiPagi?.status_waktu === 'terlambat'
-                  ? `Telat +${activeSesiPagi.selisih_menit}m`
-                  : activeSesiPagi?.status_waktu === 'sedang_masak'
-                  ? 'Memasak...'
-                  : 'Belum'}
-              </strong>
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-slate-600">Sore (16:45):</span>
-              <strong
-                className={`tabular-nums ${
-                  activeSesiSore?.status_waktu === 'tepat_waktu'
-                    ? 'text-emerald-700'
-                    : activeSesiSore?.status_waktu === 'terlambat'
-                    ? 'text-rose-700'
-                    : activeSesiSore?.status_waktu === 'sedang_masak'
-                    ? 'text-amber-600'
-                    : 'text-slate-500'
-                }`}
-              >
-                {activeSesiSore?.status_waktu === 'tepat_waktu'
-                  ? 'Tepat Waktu'
-                  : activeSesiSore?.status_waktu === 'terlambat'
-                  ? `Telat +${activeSesiSore.selisih_menit}m`
-                  : activeSesiSore?.status_waktu === 'sedang_masak'
-                  ? 'Memasak...'
-                  : 'Belum'}
-              </strong>
-            </div>
-          </div>
-        </div>
-
-        {/* KPI 3: Kehadiran Petugas */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-col justify-between">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-slate-500">Kehadiran Petugas</span>
-            <Users className="w-4 h-4 text-sky-600 shrink-0" />
-          </div>
-          <div className="mt-2.5">
-            <strong className="text-2xl font-extrabold text-slate-900 tabular-nums">
-              {loading
-                ? '...'
-                : analisisOtomatis.rataHadirKeseluruhan !== null
-                ? `${analisisOtomatis.rataHadirKeseluruhan}%`
-                : 'Belum Ada'}
-            </strong>
-            <p className="text-[11px] text-slate-500 mt-1 tabular-nums">
-              Pagi: {analisisOtomatis.rataHadirPagi !== null ? `${analisisOtomatis.rataHadirPagi}%` : '-'} &bull; Sore:{' '}
-              {analisisOtomatis.rataHadirSore !== null ? `${analisisOtomatis.rataHadirSore}%` : '-'}
-              {analisisOtomatis.perluPembinaanList.length > 0 && (
-                <span className="text-rose-600 font-semibold">
-                  {' '}
-                  &bull; {analisisOtomatis.perluPembinaanList.length} pembinaan
-                </span>
-              )}
-            </p>
-          </div>
-        </div>
-
-        {/* KPI 4: Saldo 2 Buku Keuangan Dapur */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-col justify-between">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-slate-500">Dompet Belanja Masak</span>
-            <Wallet className="w-4 h-4 text-emerald-600 shrink-0" />
-          </div>
-          <div className="mt-2.5">
-            <strong
-              className={`text-base sm:text-xl font-extrabold tabular-nums block ${
-                bukuMasakSummary.isMinus ? 'text-rose-700' : 'text-slate-900'
-              }`}
-            >
-              {loading ? '...' : formatRupiah(bukuMasakSummary.saldoAkhir)}
-            </strong>
-            <p className="text-[11px] text-slate-500 mt-1 tabular-nums truncate">
-              Kas Jualan Malam: {formatRupiah(jualanMalamSummary.saldoAkhir)}
-            </p>
-          </div>
-        </div>
+      {/* SLIM 1-LINE KPI STRIP */}
+      <div className="print:hidden bg-white border border-slate-200 rounded-2xl px-4 py-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs tabular-nums text-slate-600">
+        <span>
+          Pagi:{' '}
+          <strong
+            className={
+              activeSesiPagi?.status_waktu === 'tepat_waktu'
+                ? 'text-emerald-700'
+                : activeSesiPagi?.status_waktu === 'terlambat'
+                ? 'text-rose-600'
+                : activeSesiPagi?.status_waktu === 'sedang_masak'
+                ? 'text-amber-600'
+                : 'text-slate-700'
+            }
+          >
+            {activeSesiPagi?.status_waktu === 'tepat_waktu'
+              ? 'Tepat'
+              : activeSesiPagi?.status_waktu === 'terlambat'
+              ? `Telat +${activeSesiPagi.selisih_menit}m`
+              : activeSesiPagi?.status_waktu === 'sedang_masak'
+              ? 'Masak'
+              : 'Belum'}
+          </strong>
+        </span>
+        <span className="text-slate-300">&middot;</span>
+        <span>
+          Sore:{' '}
+          <strong
+            className={
+              activeSesiSore?.status_waktu === 'tepat_waktu'
+                ? 'text-emerald-700'
+                : activeSesiSore?.status_waktu === 'terlambat'
+                ? 'text-rose-600'
+                : activeSesiSore?.status_waktu === 'sedang_masak'
+                ? 'text-amber-600'
+                : 'text-slate-700'
+            }
+          >
+            {activeSesiSore?.status_waktu === 'tepat_waktu'
+              ? 'Tepat'
+              : activeSesiSore?.status_waktu === 'terlambat'
+              ? `Telat +${activeSesiSore.selisih_menit}m`
+              : activeSesiSore?.status_waktu === 'sedang_masak'
+              ? 'Masak'
+              : 'Belum'}
+          </strong>
+        </span>
+        <span className="text-slate-300">&middot;</span>
+        <span>
+          Hadir:{' '}
+          <strong className="text-slate-900">
+            {loading
+              ? '...'
+              : analisisOtomatis.rataHadirKeseluruhan !== null
+              ? `${analisisOtomatis.rataHadirKeseluruhan}%`
+              : '-'}
+          </strong>
+        </span>
+        <span className="text-slate-300">&middot;</span>
+        <span>
+          Buku 1:{' '}
+          <strong className={bukuMasakSummary.isMinus ? 'text-rose-600' : 'text-emerald-700'}>
+            {loading ? '...' : formatRupiah(bukuMasakSummary.saldoAkhir)}
+          </strong>
+        </span>
       </div>
 
-      {/* TAB NAVIGATION */}
-      <div className="print:hidden bg-white border border-slate-200 rounded-2xl p-1.5 flex items-center gap-1 overflow-x-auto">
+      {/* TAB NAVIGATION 4 KOLOM PAS 1 LAYAR */}
+      <div className="print:hidden bg-white border border-slate-200 rounded-2xl p-1.5 grid grid-cols-4 gap-1.5">
         {[
-          { id: 'timer' as const, label: 'Kontrol Masak & Timer', icon: Clock },
-          { id: 'menu' as const, label: 'Jadwal Harian Menu', icon: Utensils },
-          { id: 'absen' as const, label: 'Absen & Analisis Petugas', icon: BarChart3 },
-          { id: 'kas' as const, label: 'Keuangan Dapur (2 Buku)', icon: Wallet },
+          { id: 'timer' as const, label: 'Timer', icon: Clock },
+          { id: 'menu' as const, label: 'Menu', icon: Utensils },
+          { id: 'absen' as const, label: 'Absen', icon: BarChart3 },
+          { id: 'kas' as const, label: 'Kas', icon: Wallet },
         ].map((tab) => {
           const Icon = tab.icon;
           const active = activeTab === tab.id;
@@ -2572,13 +2472,13 @@ export default function DapurPage() {
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`flex-1 min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-2 whitespace-nowrap shrink-0 ${
+              className={`min-h-[40px] px-2 py-2 rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap ${
                 active
-                  ? 'bg-emerald-700 text-white shadow-xs'
+                  ? 'bg-emerald-600 text-white shadow-xs'
                   : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
               }`}
             >
-              <Icon className="w-4 h-4 shrink-0" />
+              <Icon className="w-3.5 h-3.5 shrink-0 hidden sm:block" />
               {tab.label}
             </button>
           );
@@ -2589,35 +2489,139 @@ export default function DapurPage() {
       {/* TAB 1: KONTROL MASAK REAL-TIME & KETEPATAN WAKTU          */}
       {/* ========================================================= */}
       {activeTab === 'timer' && (
-        <div className="space-y-5">
-          {/* 2 Hero Shift Cards */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {renderShiftTimerCard('pagi', activeSesiPagi, activeMenuPagi)}
-            {renderShiftTimerCard('sore', activeSesiSore, activeMenuSore)}
-          </div>
-
-          {/* Panel Persentase Ketepatan Waktu Memasak */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="font-bold text-sm sm:text-base text-slate-900 flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                  Rekap Persentase Ketepatan Waktu Memasak ({formatMonthLabel(selectedMonth)})
-                </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Akumulasi kedisiplinan jam matang terhadap target Pagi ≤ 05:45 WIB dan Sore ≤ 16:45 WIB.
-                </p>
+        <div className="space-y-4">
+          {/* Date Picker + Shift Toggle Bar */}
+          <div className="bg-white border border-slate-200 rounded-2xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => selectedDate && setSelectedDate(addDaysIso(selectedDate, -1))}
+                aria-label="Hari sebelumnya"
+                className="h-9 w-9 flex items-center justify-center rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 shrink-0"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <div className="flex-1 sm:w-44">
+                <CustomDatePicker
+                  size="sm"
+                  max={todayStr || undefined}
+                  value={selectedDate}
+                  onChange={(raw) => {
+                    const clamped = todayStr && raw > todayStr ? todayStr : raw;
+                    setSelectedDate(clamped);
+                    if (clamped) setSelectedMonth(clamped.slice(0, 7));
+                  }}
+                />
               </div>
               <button
                 type="button"
-                onClick={handleExportSesiExcel}
-                disabled={sesiList.length === 0}
-                className="min-h-[38px] px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                disabled={Boolean(todayStr && selectedDate >= todayStr)}
+                onClick={() => {
+                  if (!selectedDate) return;
+                  const next = addDaysIso(selectedDate, 1);
+                  if (todayStr && next > todayStr) return;
+                  setSelectedDate(next);
+                  setSelectedMonth(next.slice(0, 7));
+                }}
+                aria-label="Hari berikutnya"
+                className="h-9 w-9 flex items-center justify-center rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-600 shrink-0"
               >
-                <FileSpreadsheet className="w-3.5 h-3.5" />
-                Export Excel
+                <ChevronRight className="w-4 h-4" />
+              </button>
+              {todayStr && selectedDate !== todayStr && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedDate(todayStr);
+                    setSelectedMonth(todayStr.slice(0, 7));
+                  }}
+                  className="px-2.5 h-9 text-[11px] font-semibold bg-emerald-600 text-white rounded-xl whitespace-nowrap shrink-0"
+                >
+                  Hari Ini
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl">
+              <button
+                type="button"
+                onClick={() => setActiveTimerShift('pagi')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
+                  activeTimerShift === 'pagi'
+                    ? 'bg-white text-emerald-700 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Sun className="w-3.5 h-3.5" />
+                Shift Pagi
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTimerShift('sore')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
+                  activeTimerShift === 'sore'
+                    ? 'bg-white text-emerald-700 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Sunset className="w-3.5 h-3.5" />
+                Shift Sore
               </button>
             </div>
+          </div>
+
+          {/* 1 Active Shift Card */}
+          {activeTimerShift === 'pagi'
+            ? renderShiftTimerCard('pagi', activeSesiPagi, activeMenuPagi)
+            : renderShiftTimerCard('sore', activeSesiSore, activeMenuSore)}
+
+          {/* Accordion: Rekap Persentase Ketepatan Waktu Memasak */}
+          <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setShowTimerStats((v) => !v)}
+              className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-slate-50 transition-colors"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span className="font-bold text-sm text-slate-900 truncate">
+                  Rekap Ketepatan Waktu ({formatMonthLabel(selectedMonth)})
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="text-xs font-bold text-emerald-700 tabular-nums">
+                  {timelinessStats.persenTepatWaktu !== null
+                    ? `${timelinessStats.persenTepatWaktu}%`
+                    : '-'}
+                </span>
+                {showTimerStats ? (
+                  <ChevronUp className="w-4 h-4 text-slate-500" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 text-slate-500" />
+                )}
+              </div>
+            </button>
+
+            {showTimerStats && (
+              <div className="px-4 pb-4 pt-3 border-t border-slate-100 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <input
+                    type="month"
+                    value={selectedMonth}
+                    onChange={(e) => setSelectedMonth(e.target.value)}
+                    aria-label="Periode bulan analitik"
+                    className="h-9 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 tabular-nums"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleExportSesiExcel}
+                    disabled={sesiList.length === 0}
+                    className="min-h-[36px] px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5" />
+                    Export Excel
+                  </button>
+                </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
@@ -2711,42 +2715,70 @@ export default function DapurPage() {
                 </div>
               </div>
             </div>
+              </div>
+            )}
           </div>
 
-          {/* Riwayat Sesi Masak */}
+          {/* Accordion: Riwayat Sesi Masak */}
           <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
-            <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-              <h3 className="font-bold text-sm text-slate-900">
+            <button
+              type="button"
+              onClick={() => setShowTimerHistory((v) => !v)}
+              className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-slate-50 transition-colors"
+            >
+              <span className="font-bold text-sm text-slate-900 truncate">
                 Riwayat Waktu Memasak ({formatMonthLabel(selectedMonth)})
-              </h3>
-              <div className="grid grid-cols-2 gap-2 w-full sm:w-[290px]">
-                <CustomDropdown
-                  size="sm"
-                  value={riwayatFilterShift}
-                  onChange={(val) => setRiwayatFilterShift(val as 'semua' | DapurShift)}
-                  options={[
-                    { value: 'semua', label: 'Semua Shift' },
-                    { value: 'pagi', label: 'Shift Pagi' },
-                    { value: 'sore', label: 'Shift Sore' },
-                  ]}
-                />
-                <CustomDropdown
-                  size="sm"
-                  align="right"
-                  value={riwayatFilterStatus}
-                  onChange={(val) =>
-                    setRiwayatFilterStatus(
-                      val as 'semua' | 'tepat_waktu' | 'terlambat'
-                    )
-                  }
-                  options={[
-                    { value: 'semua', label: 'Semua Status' },
-                    { value: 'tepat_waktu', label: 'Tepat Waktu' },
-                    { value: 'terlambat', label: 'Terlambat' },
-                  ]}
-                />
+              </span>
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="text-xs font-semibold text-slate-500 tabular-nums">
+                  {riwayatSesiFiltered.length} sesi
+                </span>
+                {showTimerHistory ? (
+                  <ChevronUp className="w-4 h-4 text-slate-500" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 text-slate-500" />
+                )}
               </div>
-            </div>
+            </button>
+
+            {showTimerHistory && (
+              <>
+                <div className="px-4 py-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2.5 bg-slate-50/60">
+                  <input
+                    type="month"
+                    value={selectedMonth}
+                    onChange={(e) => setSelectedMonth(e.target.value)}
+                    aria-label="Periode bulan riwayat"
+                    className="h-9 px-3 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 tabular-nums"
+                  />
+                  <div className="grid grid-cols-2 gap-2 w-full sm:w-[270px]">
+                    <CustomDropdown
+                      size="sm"
+                      value={riwayatFilterShift}
+                      onChange={(val) => setRiwayatFilterShift(val as 'semua' | DapurShift)}
+                      options={[
+                        { value: 'semua', label: 'Semua Shift' },
+                        { value: 'pagi', label: 'Shift Pagi' },
+                        { value: 'sore', label: 'Shift Sore' },
+                      ]}
+                    />
+                    <CustomDropdown
+                      size="sm"
+                      align="right"
+                      value={riwayatFilterStatus}
+                      onChange={(val) =>
+                        setRiwayatFilterStatus(
+                          val as 'semua' | 'tepat_waktu' | 'terlambat'
+                        )
+                      }
+                      options={[
+                        { value: 'semua', label: 'Semua Status' },
+                        { value: 'tepat_waktu', label: 'Tepat Waktu' },
+                        { value: 'terlambat', label: 'Terlambat' },
+                      ]}
+                    />
+                  </div>
+                </div>
 
             {riwayatSesiFiltered.length === 0 ? (
               <div className="p-8 text-center space-y-2">
@@ -2797,13 +2829,13 @@ export default function DapurPage() {
                               <p className="text-[11px] text-slate-500">PJ: {s.petugas_pj}</p>
                             )}
                           </td>
-                          <td className="px-4 py-3 font-mono tabular-nums text-slate-700 whitespace-nowrap">
+                          <td className="px-4 py-3 tabular-nums text-slate-700 whitespace-nowrap">
                             {formatTimeClock(s.started_at)}
                           </td>
-                          <td className="px-4 py-3 font-mono tabular-nums text-slate-700 whitespace-nowrap">
+                          <td className="px-4 py-3 tabular-nums text-slate-700 whitespace-nowrap">
                             {s.finished_at ? formatTimeClock(s.finished_at) : '-'}
                           </td>
-                          <td className="px-4 py-3 text-right font-mono tabular-nums font-semibold text-slate-800 whitespace-nowrap">
+                          <td className="px-4 py-3 text-right tabular-nums font-semibold text-slate-800 whitespace-nowrap">
                             {s.finished_at ? `${s.durasi_menit} mnt` : '-'}
                           </td>
                           <td className="px-4 py-3 whitespace-nowrap">
@@ -2866,7 +2898,7 @@ export default function DapurPage() {
                         </span>
                       </div>
                       <p className="text-slate-700 font-medium">{s.menu_ringkas || 'Menu belum diisi'}</p>
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-slate-500 font-mono tabular-nums">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-slate-500 tabular-nums">
                         <span>
                           Mulai {formatTimeClock(s.started_at, false)} &rarr; Selesai{' '}
                           {s.finished_at ? formatTimeClock(s.finished_at, false) : '-'} ({s.durasi_menit} mnt)
@@ -2875,7 +2907,7 @@ export default function DapurPage() {
                           <button
                             type="button"
                             onClick={() => openEditSesiModal(s)}
-                            className="min-h-[36px] px-3 py-1 bg-slate-100 text-slate-700 rounded-lg font-semibold font-sans"
+                            className="min-h-[36px] px-3 py-1 bg-slate-100 text-slate-700 rounded-lg font-semibold"
                           >
                             {isSuperAdmin ? 'Edit' : 'Catatan'}
                           </button>
@@ -2884,6 +2916,8 @@ export default function DapurPage() {
                     </div>
                   ))}
                 </div>
+              </>
+            )}
               </>
             )}
           </div>
@@ -2908,6 +2942,43 @@ export default function DapurPage() {
                 </p>
               </div>
               <div className="print:hidden space-y-2 w-full md:w-auto md:min-w-[320px]">
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => selectedDate && setSelectedDate(addDaysIso(selectedDate, -1))}
+                    aria-label="Hari sebelumnya"
+                    className="h-9 w-9 flex items-center justify-center rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 shrink-0"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <div className="flex-1 min-w-[140px]">
+                    <CustomDatePicker
+                      size="sm"
+                      max={todayStr || undefined}
+                      value={selectedDate}
+                      onChange={(raw) => {
+                        const clamped = todayStr && raw > todayStr ? todayStr : raw;
+                        setSelectedDate(clamped);
+                        if (clamped) setSelectedMonth(clamped.slice(0, 7));
+                      }}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    disabled={Boolean(todayStr && selectedDate >= todayStr)}
+                    onClick={() => {
+                      if (!selectedDate) return;
+                      const next = addDaysIso(selectedDate, 1);
+                      if (todayStr && next > todayStr) return;
+                      setSelectedDate(next);
+                      setSelectedMonth(next.slice(0, 7));
+                    }}
+                    aria-label="Hari berikutnya"
+                    className="h-9 w-9 flex items-center justify-center rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-600 shrink-0"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
                 <div className={`grid gap-2 w-full ${canOperateDapur ? 'grid-cols-2' : 'grid-cols-1'}`}>
                   {canOperateDapur && (
                     <button
@@ -2932,9 +3003,9 @@ export default function DapurPage() {
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="w-full min-h-[38px] px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap"
+                  className="w-full min-h-[38px] px-3 py-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap"
                 >
-                  <Printer className="w-3.5 h-3.5 shrink-0" />
+                  <Printer className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
                   Cetak Jadwal
                 </button>
               </div>
@@ -3133,19 +3204,29 @@ export default function DapurPage() {
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <span className="min-h-[38px] px-3 py-1.5 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0">
+                <div className="w-40">
+                  <CustomDatePicker
+                    size="sm"
+                    max={todayStr || undefined}
+                    value={selectedDate}
+                    onChange={(raw) => {
+                      const clamped = todayStr && raw > todayStr ? todayStr : raw;
+                      setSelectedDate(clamped);
+                      if (clamped) setSelectedMonth(clamped.slice(0, 7));
+                    }}
+                  />
+                </div>
+                <input
+                  type="month"
+                  value={selectedMonth}
+                  onChange={(e) => setSelectedMonth(e.target.value)}
+                  aria-label="Periode bulan absen"
+                  className="h-9 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 tabular-nums"
+                />
+                <span className="min-h-[36px] px-3 py-1.5 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0">
                   <Users className="w-3.5 h-3.5" />
-                  {petugasList.length} Petugas Sie Dapur Aktif
+                  {petugasList.length} Petugas
                 </span>
-                <button
-                  type="button"
-                  onClick={loadAllData}
-                  disabled={loading}
-                  className="min-h-[38px] px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-                  Sinkron Pengurus
-                </button>
               </div>
             </div>
 
@@ -3731,387 +3812,424 @@ export default function DapurPage() {
       {/* TAB 4: KEUANGAN DAPUR (2 PEMBUKUAN TERHUBUNG)             */}
       {/* ========================================================= */}
       {activeTab === 'kas' && (
-        <div className="space-y-6">
-          {/* RINGKASAN 2 PEMBUKUAN TERHUBUNG */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-            {/* KARTU BUKU 1: DOMPET BELANJA MASAK HARIAN */}
-            <div className="bg-white border border-slate-200 rounded-2xl p-5 flex flex-col justify-between gap-4">
-              <div className="space-y-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
-                      Buku 1 &bull; Anggaran Pondok
-                    </span>
-                    <h2 className="text-lg font-extrabold text-slate-900 mt-0.5">
-                      Dompet Belanja Masak Harian
-                    </h2>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                      Sisa jatah belanja tidak hangus dan otomatis mengendap menambah saldo hari berikutnya (tidak dipindah ke kas jualan).
-                    </p>
-                  </div>
-                  <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0">
-                    <Wallet className="w-5 h-5" />
-                  </div>
-                </div>
+        <div className="space-y-4">
+          {/* Bar Toggle Buku 1 / Buku 2 + Periode Bulan */}
+          <div className="bg-white border border-slate-200 rounded-2xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl flex-1 sm:max-w-md">
+              <button
+                type="button"
+                onClick={() => setActiveKasBuku('buku1')}
+                className={`px-3 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ${
+                  activeKasBuku === 'buku1'
+                    ? 'bg-white text-emerald-700 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Wallet className="w-3.5 h-3.5 shrink-0" />
+                Buku 1 (Belanja)
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveKasBuku('buku2')}
+                className={`px-3 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ${
+                  activeKasBuku === 'buku2'
+                    ? 'bg-white text-indigo-700 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Moon className="w-3.5 h-3.5 shrink-0" />
+                Buku 2 (Malam)
+              </button>
+            </div>
+            <input
+              type="month"
+              value={selectedMonth}
+              onChange={(e) => setSelectedMonth(e.target.value)}
+              aria-label="Periode bulan kas"
+              className="h-9 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 tabular-nums shrink-0"
+            />
+          </div>
 
-                <div
-                  className={`p-4 rounded-xl border ${
-                    bukuMasakSummary.isMinus
-                      ? 'bg-rose-50 border-rose-300'
-                      : 'bg-emerald-50/60 border-emerald-200'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-slate-600">
-                      Saldo Tersedia (Carry-Forward)
-                    </span>
-                    {bukuMasakSummary.isMinus ? (
-                      <span className="text-[11px] font-bold text-rose-700">
-                        Kurang / Minus
+          {activeKasBuku === 'buku1' ? (
+            <div className="space-y-4">
+              {/* KARTU BUKU 1: DOMPET BELANJA MASAK HARIAN */}
+              <div className="bg-white border border-slate-200 rounded-2xl p-5 flex flex-col justify-between gap-4">
+                <div className="space-y-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
+                        Buku 1 &bull; Anggaran Pondok
                       </span>
-                    ) : (
-                      <span className="text-[11px] font-bold text-emerald-700">
-                        Sisa Mengendap Aman
-                      </span>
-                    )}
+                      <h2 className="text-lg font-extrabold text-slate-900 mt-0.5">
+                        Dompet Belanja Masak Harian
+                      </h2>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Sisa jatah belanja otomatis mengendap menambah saldo hari berikutnya.
+                      </p>
+                    </div>
+                    <div className="w-10 h-10 rounded-full bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+                      <Wallet className="w-5 h-5" />
+                    </div>
                   </div>
-                  <strong
-                    className={`text-2xl sm:text-3xl font-extrabold font-mono tabular-nums block mt-1 ${
-                      bukuMasakSummary.isMinus ? 'text-rose-700' : 'text-emerald-800'
+
+                  <div
+                    className={`p-4 rounded-xl border ${
+                      bukuMasakSummary.isMinus
+                        ? 'bg-rose-50 border-rose-200'
+                        : 'bg-emerald-50/70 border-emerald-200'
                     }`}
                   >
-                    {formatRupiah(bukuMasakSummary.saldoAkhir)}
-                  </strong>
-                  <div className="grid grid-cols-3 gap-2 mt-3 pt-3 border-t border-slate-200/70 text-[11px] tabular-nums">
-                    <div>
-                      <span className="text-slate-500 block">Jatah Hari Ini</span>
-                      <strong className="text-slate-900 font-mono">
-                        {formatRupiah(bukuMasakSummary.jatahHariIni)}
-                      </strong>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-slate-600">
+                        Saldo Tersedia (Carry-Forward)
+                      </span>
+                      {bukuMasakSummary.isMinus ? (
+                        <span className="text-[11px] font-bold text-rose-700">
+                          Kurang / Minus
+                        </span>
+                      ) : (
+                        <span className="text-[11px] font-bold text-emerald-700">
+                          Sisa Mengendap Aman
+                        </span>
+                      )}
                     </div>
-                    <div>
-                      <span className="text-slate-500 block">Belanja Hari Ini</span>
-                      <strong className="text-rose-700 font-mono">
-                        {formatRupiah(bukuMasakSummary.belanjaHariIni)}
-                      </strong>
-                    </div>
-                    <div>
-                      <span className="text-slate-500 block">Subsidi Masuk</span>
-                      <strong className="text-indigo-700 font-mono">
-                        {formatRupiah(bukuMasakSummary.totalSubsidiMasuk)}
-                      </strong>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {canOperateSelectedDate && (
-                <div className="space-y-2 w-full">
-                  <button
-                    type="button"
-                    onClick={() => openBuku1Modal('jatah_harian')}
-                    className="w-full min-h-[44px] px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap"
-                  >
-                    <Plus className="w-4 h-4 shrink-0" />
-                    Terima Jatah Harian
-                  </button>
-                  <div className="grid grid-cols-2 gap-2 w-full">
-                    <button
-                      type="button"
-                      onClick={() => openBuku1Modal('belanja_pagi')}
-                      className="w-full min-h-[44px] px-3.5 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap"
+                    <strong
+                      className={`text-2xl sm:text-3xl font-extrabold tabular-nums block mt-1 ${
+                        bukuMasakSummary.isMinus ? 'text-rose-700' : 'text-emerald-800'
+                      }`}
                     >
-                      <Sun className="w-3.5 h-3.5 shrink-0" />
-                      Belanja Pagi
-                    </button>
+                      {formatRupiah(bukuMasakSummary.saldoAkhir)}
+                    </strong>
+                    <div className="grid grid-cols-3 gap-2 mt-3 pt-3 border-t border-slate-200/70 text-[11px] tabular-nums">
+                      <div>
+                        <span className="text-slate-500 block">Jatah Hari Ini</span>
+                        <strong className="text-slate-900">
+                          {formatRupiah(bukuMasakSummary.jatahHariIni)}
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="text-slate-500 block">Belanja Hari Ini</span>
+                        <strong className="text-rose-700">
+                          {formatRupiah(bukuMasakSummary.belanjaHariIni)}
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="text-slate-500 block">Subsidi Masuk</span>
+                        <strong className="text-indigo-700">
+                          {formatRupiah(bukuMasakSummary.totalSubsidiMasuk)}
+                        </strong>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {canOperateSelectedDate && (
+                  <div className="space-y-2 w-full">
                     <button
                       type="button"
-                      onClick={() => openBuku1Modal('belanja_sore')}
-                      className="w-full min-h-[44px] px-3.5 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-200 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap"
-                    >
-                      <Sunset className="w-3.5 h-3.5 shrink-0" />
-                      Belanja Sore
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* KARTU BUKU 2: DOMPET KAS JUALAN MALAM DAPUR */}
-            <div className="bg-white border border-slate-200 rounded-2xl p-5 flex flex-col justify-between gap-4">
-              <div className="space-y-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-700">
-                      Buku 2 &bull; Usaha Jualan Malam
-                    </span>
-                    <h2 className="text-lg font-extrabold text-slate-900 mt-0.5">
-                      Dompet Kas Jualan Malam Dapur
-                    </h2>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                      Dana jualan malam HANYA boleh ditarik untuk menutup kekurangan apabila Dompet Belanja Masak Harian minus.
-                    </p>
-                  </div>
-                  <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-200 flex items-center justify-center shrink-0">
-                    <Moon className="w-5 h-5" />
-                  </div>
-                </div>
-
-                <div className="p-4 rounded-xl border bg-indigo-50/50 border-indigo-200">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-slate-600">
-                      Saldo Kas Jualan Malam
-                    </span>
-                    <span className="text-[11px] font-bold text-indigo-800 tabular-nums">
-                      Laba Bersih: {formatRupiah(jualanMalamSummary.labaBersihTotal)}
-                    </span>
-                  </div>
-                  <strong className="text-2xl sm:text-3xl font-extrabold font-mono tabular-nums text-indigo-950 block mt-1">
-                    {formatRupiah(jualanMalamSummary.saldoAkhir)}
-                  </strong>
-                  <div className="grid grid-cols-3 gap-2 mt-3 pt-3 border-t border-indigo-200/60 text-[11px] tabular-nums">
-                    <div>
-                      <span className="text-slate-500 block">Total Omzet</span>
-                      <strong className="text-emerald-700 font-mono">
-                        {formatRupiah(jualanMalamSummary.totalOmzet)}
-                      </strong>
-                    </div>
-                    <div>
-                      <span className="text-slate-500 block">Total Modal</span>
-                      <strong className="text-rose-700 font-mono">
-                        {formatRupiah(jualanMalamSummary.totalModal)}
-                      </strong>
-                    </div>
-                    <div>
-                      <span className="text-slate-500 block">Subsidi Keluar</span>
-                      <strong className="text-amber-700 font-mono">
-                        {formatRupiah(jualanMalamSummary.totalSubsidiKeluar)}
-                      </strong>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {canOperateSelectedDate && (
-                <div className="space-y-2">
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => openBuku2Modal('omzet_jualan')}
-                      className="flex-1 min-h-[44px] px-3.5 py-2 bg-indigo-700 hover:bg-indigo-800 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap"
+                      onClick={() => openBuku1Modal('jatah_harian')}
+                      className="w-full min-h-[42px] px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap"
                     >
                       <Plus className="w-4 h-4 shrink-0" />
-                      Catat Omzet Malam
+                      Terima Jatah Harian
                     </button>
+                    <div className="grid grid-cols-2 gap-2 w-full">
+                      <button
+                        type="button"
+                        onClick={() => openBuku1Modal('belanja_pagi')}
+                        className="w-full min-h-[40px] px-3.5 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap"
+                      >
+                        <Sun className="w-3.5 h-3.5 shrink-0" />
+                        Belanja Pagi
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openBuku1Modal('belanja_sore')}
+                        className="w-full min-h-[40px] px-3.5 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-200 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap"
+                      >
+                        <Sunset className="w-3.5 h-3.5 shrink-0" />
+                        Belanja Sore
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Riwayat Buku 1 */}
+              <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+                <div className="p-4 border-b border-slate-200 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <h3 className="font-bold text-sm text-slate-900">
+                      Mutasi Buku 1 ({formatMonthLabel(selectedMonth)})
+                    </h3>
+                    <p className="text-[11px] text-slate-500">
+                      Jatah harian, belanja pagi/sore &amp; subsidi masuk.
+                    </p>
+                  </div>
+                  <span className="text-xs font-bold text-emerald-700 tabular-nums whitespace-nowrap shrink-0">
+                    {bukuMasakDisplay.length} entri
+                  </span>
+                </div>
+
+                {bukuMasakDisplay.length === 0 ? (
+                  <div className="p-8 text-center text-xs text-slate-500">
+                    Belum ada catatan Buku 1 pada periode ini.
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-100 max-h-[460px] overflow-y-auto">
+                    {bukuMasakDisplay.map((item) => (
+                      <div key={item.id} className="p-3.5 flex items-start justify-between gap-3 text-xs">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-[11px] text-slate-500 tabular-nums">
+                              {formatTanggalPendek(item.tanggal)}
+                            </span>
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                item.tipe === 'jatah_harian'
+                                  ? 'bg-emerald-50 text-emerald-700'
+                                  : item.tipe === 'subsidi_jualan_malam'
+                                  ? 'bg-indigo-50 text-indigo-700'
+                                  : item.tipe === 'belanja_pagi'
+                                  ? 'bg-amber-50 text-amber-800'
+                                  : 'bg-rose-50 text-rose-700'
+                              }`}
+                            >
+                              {item.tipe === 'jatah_harian'
+                                ? 'Jatah Harian'
+                                : item.tipe === 'subsidi_jualan_malam'
+                                ? 'Subsidi Malam'
+                                : item.tipe === 'belanja_pagi'
+                                ? 'Belanja Pagi'
+                                : 'Belanja Sore'}
+                            </span>
+                          </div>
+                          <p className="font-semibold text-slate-900 mt-1">{item.uraian}</p>
+                          <p className="text-[11px] text-slate-500">
+                            PJ: {item.penanggung_jawab || '-'}
+                            {item.catatan ? ` · ${item.catatan}` : ''}
+                          </p>
+                        </div>
+                        <div className="text-right shrink-0 flex items-start gap-2">
+                          <div>
+                            <strong
+                              className={`tabular-nums block ${
+                                item.arah === 'masuk' ? 'text-emerald-700' : 'text-rose-700'
+                              }`}
+                            >
+                              {item.arah === 'masuk' ? '+' : '-'} {formatRupiah(item.nominal)}
+                            </strong>
+                            <span className="text-[10px] text-slate-500 tabular-nums">
+                              Saldo {formatRupiah(item.saldoBerjalan)}
+                            </span>
+                          </div>
+                          {canOperateDapur && (isSuperAdmin || !todayStr || item.tanggal === todayStr) && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDeleteDialog({
+                                  kind: 'buku_masak',
+                                  id: item.id,
+                                  label: `${item.uraian} (${formatRupiah(item.nominal)})`,
+                                })
+                              }
+                              className="p-1 text-slate-400 hover:text-rose-600 rounded"
+                              aria-label="Hapus entri Buku 1"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {/* KARTU BUKU 2: DOMPET KAS JUALAN MALAM DAPUR */}
+              <div className="bg-white border border-slate-200 rounded-2xl p-5 flex flex-col justify-between gap-4">
+                <div className="space-y-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-700">
+                        Buku 2 &bull; Usaha Jualan Malam
+                      </span>
+                      <h2 className="text-lg font-extrabold text-slate-900 mt-0.5">
+                        Dompet Kas Jualan Malam Dapur
+                      </h2>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Hanya ditarik sebagai subsidi bila Dompet Belanja Masak Harian minus.
+                      </p>
+                    </div>
+                    <div className="w-10 h-10 rounded-full bg-indigo-50 text-indigo-700 flex items-center justify-center shrink-0">
+                      <Moon className="w-5 h-5" />
+                    </div>
+                  </div>
+
+                  <div className="p-4 rounded-xl border bg-indigo-50/60 border-indigo-200">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-slate-600">
+                        Saldo Kas Jualan Malam
+                      </span>
+                      <span className="text-[11px] font-bold text-indigo-800 tabular-nums">
+                        Laba: {formatRupiah(jualanMalamSummary.labaBersihTotal)}
+                      </span>
+                    </div>
+                    <strong className="text-2xl sm:text-3xl font-extrabold tabular-nums text-indigo-950 block mt-1">
+                      {formatRupiah(jualanMalamSummary.saldoAkhir)}
+                    </strong>
+                    <div className="grid grid-cols-3 gap-2 mt-3 pt-3 border-t border-indigo-200/60 text-[11px] tabular-nums">
+                      <div>
+                        <span className="text-slate-500 block">Total Omzet</span>
+                        <strong className="text-emerald-700">
+                          {formatRupiah(jualanMalamSummary.totalOmzet)}
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="text-slate-500 block">Total Modal</span>
+                        <strong className="text-rose-700">
+                          {formatRupiah(jualanMalamSummary.totalModal)}
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="text-slate-500 block">Subsidi Keluar</span>
+                        <strong className="text-amber-700">
+                          {formatRupiah(jualanMalamSummary.totalSubsidiKeluar)}
+                        </strong>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {canOperateSelectedDate && (
+                  <div className="space-y-2">
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => openBuku2Modal('omzet_jualan')}
+                        className="min-h-[42px] px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap"
+                      >
+                        <Plus className="w-4 h-4 shrink-0" />
+                        Catat Omzet
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openBuku2Modal('modal_belanja')}
+                        className="min-h-[42px] px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap"
+                      >
+                        <TrendingDown className="w-4 h-4 shrink-0" />
+                        Modal / Belanja
+                      </button>
+                    </div>
                     <button
                       type="button"
-                      onClick={() => openBuku2Modal('modal_belanja')}
-                      className="flex-1 min-h-[44px] px-3.5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap"
+                      onClick={openSubsidiModal}
+                      disabled={!bukuMasakSummary.isMinus || jualanMalamSummary.saldoAkhir <= 0}
+                      className={`w-full min-h-[42px] px-4 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-colors ${
+                        bukuMasakSummary.isMinus && jualanMalamSummary.saldoAkhir > 0
+                          ? 'bg-amber-500 hover:bg-amber-600 text-slate-950'
+                          : 'bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-200'
+                      }`}
                     >
-                      <TrendingDown className="w-4 h-4 shrink-0" />
-                      Belanja / Modal Malam
+                      <ArrowRightLeft className="w-4 h-4 shrink-0" />
+                      {bukuMasakSummary.isMinus
+                        ? `Tutup Kekurangan ${formatRupiah(bukuMasakSummary.kekurangan)}`
+                        : 'Tutup Kekurangan (Nonaktif — Buku 1 Aman)'}
                     </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={openSubsidiModal}
-                    disabled={!bukuMasakSummary.isMinus || jualanMalamSummary.saldoAkhir <= 0}
-                    className={`w-full min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-colors ${
-                      bukuMasakSummary.isMinus && jualanMalamSummary.saldoAkhir > 0
-                        ? 'bg-amber-500 hover:bg-amber-600 text-slate-950'
-                        : 'bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-200'
-                    }`}
-                  >
-                    <ArrowRightLeft className="w-4 h-4 shrink-0" />
-                    {bukuMasakSummary.isMinus
-                      ? `Tutup Kekurangan ${formatRupiah(bukuMasakSummary.kekurangan)} dari Kas Jualan Malam`
-                      : 'Tutup Kekurangan dari Kas Jualan Malam (Nonaktif — Buku 1 Tidak Minus)'}
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* TABEL RIWAYAT 2 BUKU TERHUBUNG */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-            {/* Riwayat Buku 1 */}
-            <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
-              <div className="p-4 border-b border-slate-200 flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <h3 className="font-bold text-sm text-slate-900">
-                    Mutasi Buku 1 &mdash; Belanja Masak ({formatMonthLabel(selectedMonth)})
-                  </h3>
-                  <p className="text-[11px] text-slate-500">
-                    Jatah harian masuk, belanja pagi/sore, dan subsidi penutup kekurangan.
-                  </p>
-                </div>
-                <span className="text-xs font-mono font-bold text-emerald-700 tabular-nums whitespace-nowrap shrink-0">
-                  {bukuMasakDisplay.length} entri
-                </span>
+                )}
               </div>
 
-              {bukuMasakDisplay.length === 0 ? (
-                <div className="p-8 text-center text-xs text-slate-500">
-                  Belum ada catatan Buku 1 pada periode ini. Klik <strong>Terima Jatah Harian</strong> untuk memulai.
+              {/* Riwayat Buku 2 */}
+              <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+                <div className="p-4 border-b border-slate-200 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <h3 className="font-bold text-sm text-slate-900">
+                      Mutasi Buku 2 ({formatMonthLabel(selectedMonth)})
+                    </h3>
+                    <p className="text-[11px] text-slate-500">
+                      Omzet jualan malam, belanja modal &amp; subsidi keluar.
+                    </p>
+                  </div>
+                  <span className="text-xs font-bold text-indigo-700 tabular-nums whitespace-nowrap shrink-0">
+                    {jualanMalamDisplay.length} entri
+                  </span>
                 </div>
-              ) : (
-                <div className="divide-y divide-slate-100 max-h-[420px] overflow-y-auto">
-                  {bukuMasakDisplay.map((item) => (
-                    <div key={item.id} className="p-3.5 flex items-start justify-between gap-3 text-xs">
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-mono text-[11px] text-slate-500 tabular-nums">
-                            {formatTanggalPendek(item.tanggal)}
-                          </span>
-                          <span
-                            className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                              item.tipe === 'jatah_harian'
-                                ? 'bg-emerald-50 text-emerald-700'
-                                : item.tipe === 'subsidi_jualan_malam'
-                                ? 'bg-indigo-50 text-indigo-700'
-                                : item.tipe === 'belanja_pagi'
-                                ? 'bg-amber-50 text-amber-800'
-                                : 'bg-rose-50 text-rose-700'
-                            }`}
-                          >
-                            {item.tipe === 'jatah_harian'
-                              ? 'Jatah Harian'
-                              : item.tipe === 'subsidi_jualan_malam'
-                              ? 'Subsidi Jualan Malam'
-                              : item.tipe === 'belanja_pagi'
-                              ? 'Belanja Pagi'
-                              : 'Belanja Sore'}
-                          </span>
-                        </div>
-                        <p className="font-semibold text-slate-900 mt-1">{item.uraian}</p>
-                        <p className="text-[11px] text-slate-500">
-                          PJ: {item.penanggung_jawab || '-'}
-                          {item.catatan ? ` · ${item.catatan}` : ''}
-                        </p>
-                      </div>
-                      <div className="text-right shrink-0 flex items-start gap-2">
-                        <div>
-                          <strong
-                            className={`font-mono tabular-nums block ${
-                              item.arah === 'masuk' ? 'text-emerald-700' : 'text-rose-700'
-                            }`}
-                          >
-                            {item.arah === 'masuk' ? '+' : '-'} {formatRupiah(item.nominal)}
-                          </strong>
-                          <span className="text-[10px] text-slate-500 font-mono tabular-nums">
-                            Saldo {formatRupiah(item.saldoBerjalan)}
-                          </span>
-                        </div>
-                        {canOperateDapur && (isSuperAdmin || !todayStr || item.tanggal === todayStr) && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setDeleteDialog({
-                                kind: 'buku_masak',
-                                id: item.id,
-                                label: `${item.uraian} (${formatRupiah(item.nominal)})`,
-                              })
-                            }
-                            className="p-1 text-slate-400 hover:text-rose-600 rounded"
-                            aria-label="Hapus entri Buku 1"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
 
-            {/* Riwayat Buku 2 */}
-            <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
-              <div className="p-4 border-b border-slate-200 flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <h3 className="font-bold text-sm text-slate-900">
-                    Mutasi Buku 2 &mdash; Kas Jualan Malam ({formatMonthLabel(selectedMonth)})
-                  </h3>
-                  <p className="text-[11px] text-slate-500">
-                    Omzet penjualan malam, belanja modal, dan penarikan subsidi jika Buku 1 minus.
-                  </p>
-                </div>
-                <span className="text-xs font-mono font-bold text-indigo-700 tabular-nums whitespace-nowrap shrink-0">
-                  {jualanMalamDisplay.length} entri
-                </span>
-              </div>
-
-              {jualanMalamDisplay.length === 0 ? (
-                <div className="p-8 text-center text-xs text-slate-500">
-                  Belum ada catatan Buku 2 pada periode ini. Klik <strong>Catat Omzet Malam</strong> untuk memulai.
-                </div>
-              ) : (
-                <div className="divide-y divide-slate-100 max-h-[420px] overflow-y-auto">
-                  {jualanMalamDisplay.map((item) => (
-                    <div key={item.id} className="p-3.5 flex items-start justify-between gap-3 text-xs">
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-mono text-[11px] text-slate-500 tabular-nums">
-                            {formatTanggalPendek(item.tanggal)}
-                          </span>
-                          <span
-                            className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                              item.tipe === 'omzet_jualan'
-                                ? 'bg-emerald-50 text-emerald-700'
+                {jualanMalamDisplay.length === 0 ? (
+                  <div className="p-8 text-center text-xs text-slate-500">
+                    Belum ada catatan Buku 2 pada periode ini.
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-100 max-h-[460px] overflow-y-auto">
+                    {jualanMalamDisplay.map((item) => (
+                      <div key={item.id} className="p-3.5 flex items-start justify-between gap-3 text-xs">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-[11px] text-slate-500 tabular-nums">
+                              {formatTanggalPendek(item.tanggal)}
+                            </span>
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                item.tipe === 'omzet_jualan'
+                                  ? 'bg-emerald-50 text-emerald-700'
+                                  : item.tipe === 'subsidi_ke_masak'
+                                  ? 'bg-amber-50 text-amber-800'
+                                  : 'bg-rose-50 text-rose-700'
+                              }`}
+                            >
+                              {item.tipe === 'omzet_jualan'
+                                ? 'Omzet Malam'
                                 : item.tipe === 'subsidi_ke_masak'
-                                ? 'bg-amber-50 text-amber-800'
-                                : 'bg-rose-50 text-rose-700'
-                            }`}
-                          >
-                            {item.tipe === 'omzet_jualan'
-                              ? 'Omzet Malam'
-                              : item.tipe === 'subsidi_ke_masak'
-                              ? 'Subsidi ke Buku 1'
-                              : 'Modal / Belanja'}
-                          </span>
+                                ? 'Subsidi ke Buku 1'
+                                : 'Modal / Belanja'}
+                            </span>
+                          </div>
+                          <p className="font-semibold text-slate-900 mt-1">{item.uraian}</p>
+                          <p className="text-[11px] text-slate-500">
+                            PJ: {item.penanggung_jawab || '-'}
+                            {item.catatan ? ` · ${item.catatan}` : ''}
+                          </p>
                         </div>
-                        <p className="font-semibold text-slate-900 mt-1">{item.uraian}</p>
-                        <p className="text-[11px] text-slate-500">
-                          PJ: {item.penanggung_jawab || '-'}
-                          {item.catatan ? ` · ${item.catatan}` : ''}
-                        </p>
-                      </div>
-                      <div className="text-right shrink-0 flex items-start gap-2">
-                        <div>
-                          <strong
-                            className={`font-mono tabular-nums block ${
-                              item.arah === 'masuk' ? 'text-emerald-700' : 'text-rose-700'
-                            }`}
-                          >
-                            {item.arah === 'masuk' ? '+' : '-'} {formatRupiah(item.nominal)}
-                          </strong>
-                          <span className="text-[10px] text-slate-500 font-mono tabular-nums">
-                            Saldo {formatRupiah(item.saldoBerjalan)}
-                          </span>
+                        <div className="text-right shrink-0 flex items-start gap-2">
+                          <div>
+                            <strong
+                              className={`tabular-nums block ${
+                                item.arah === 'masuk' ? 'text-emerald-700' : 'text-rose-700'
+                              }`}
+                            >
+                              {item.arah === 'masuk' ? '+' : '-'} {formatRupiah(item.nominal)}
+                            </strong>
+                            <span className="text-[10px] text-slate-500 tabular-nums">
+                              Saldo {formatRupiah(item.saldoBerjalan)}
+                            </span>
+                          </div>
+                          {canOperateDapur && (isSuperAdmin || !todayStr || item.tanggal === todayStr) && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDeleteDialog({
+                                  kind: 'jualan_malam',
+                                  id: item.id,
+                                  label: `${item.uraian} (${formatRupiah(item.nominal)})`,
+                                })
+                              }
+                              className="p-1 text-slate-400 hover:text-rose-600 rounded"
+                              aria-label="Hapus entri Buku 2"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                         </div>
-                        {canOperateDapur && (isSuperAdmin || !todayStr || item.tanggal === todayStr) && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setDeleteDialog({
-                                kind: 'jualan_malam',
-                                id: item.id,
-                                label: `${item.uraian} (${formatRupiah(item.nominal)})`,
-                              })
-                            }
-                            className="p-1 text-slate-400 hover:text-rose-600 rounded"
-                            aria-label="Hapus entri Buku 2"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
                       </div>
-                    </div>
-                  ))}
-                </div>
-              )}
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
-          </div>
+          )}
 
           {/* ARSIP BUKU KAS DAPUR UMUM (JIKA ADA DATA LAMA) */}
           {(kasList.length > 0 || canOperateSelectedDate) && (
@@ -4122,7 +4240,7 @@ export default function DapurPage() {
                     Catatan Kas Dapur Umum / Arsip
                   </h3>
                   <p className="text-[11px] text-slate-500">
-                    Saldo arsip kas umum: <strong className="font-mono">{formatRupiah(kasAllChrono.saldoAkhir)}</strong>
+                    Saldo arsip kas umum: <strong className="tabular-nums">{formatRupiah(kasAllChrono.saldoAkhir)}</strong>
                   </p>
                 </div>
 
@@ -4728,15 +4846,21 @@ export default function DapurPage() {
                 />
               </div>
               <div>
-                <label className="font-semibold text-slate-700 block mb-1">Nominal (Rp) *</label>
-                <input
-                  type="number"
-                  required
-                  min={1}
-                  value={buku1Nominal}
-                  onChange={(e) => setBuku1Nominal(e.target.value)}
-                  className="w-full min-h-[40px] px-3 py-2 border border-slate-200 rounded-xl tabular-nums"
-                />
+                <label className="font-semibold text-slate-700 block mb-1">Nominal *</label>
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-semibold pointer-events-none">
+                    Rp
+                  </span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    required
+                    placeholder="0"
+                    value={buku1Nominal}
+                    onChange={(e) => setBuku1Nominal(formatRibuanInput(e.target.value))}
+                    className="w-full min-h-[40px] pl-9 pr-3 py-2 border border-slate-200 rounded-xl tabular-nums font-semibold"
+                  />
+                </div>
               </div>
             </div>
             <div>
@@ -4829,15 +4953,21 @@ export default function DapurPage() {
                 />
               </div>
               <div>
-                <label className="font-semibold text-slate-700 block mb-1">Nominal (Rp) *</label>
-                <input
-                  type="number"
-                  required
-                  min={1}
-                  value={buku2Nominal}
-                  onChange={(e) => setBuku2Nominal(e.target.value)}
-                  className="w-full min-h-[40px] px-3 py-2 border border-slate-200 rounded-xl font-mono tabular-nums"
-                />
+                <label className="font-semibold text-slate-700 block mb-1">Nominal *</label>
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-semibold pointer-events-none">
+                    Rp
+                  </span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    required
+                    placeholder="0"
+                    value={buku2Nominal}
+                    onChange={(e) => setBuku2Nominal(formatRibuanInput(e.target.value))}
+                    className="w-full min-h-[40px] pl-9 pr-3 py-2 border border-slate-200 rounded-xl tabular-nums font-semibold"
+                  />
+                </div>
               </div>
             </div>
             <div>
@@ -4914,13 +5044,13 @@ export default function DapurPage() {
             <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-1.5">
               <div className="flex justify-between">
                 <span className="text-slate-600">Kekurangan Buku 1 (Belanja Masak):</span>
-                <strong className="font-mono text-rose-700">
+                <strong className="tabular-nums text-rose-700">
                   -{formatRupiah(bukuMasakSummary.kekurangan)}
                 </strong>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-600">Saldo Buku 2 (Kas Jualan Malam):</span>
-                <strong className="font-mono text-indigo-800">
+                <strong className="tabular-nums text-indigo-800">
                   {formatRupiah(jualanMalamSummary.saldoAkhir)}
                 </strong>
               </div>
@@ -4928,17 +5058,22 @@ export default function DapurPage() {
 
             <div>
               <label className="font-semibold text-slate-700 block mb-1">
-                Nominal Subsidi Penutup (Rp) *
+                Nominal Subsidi Penutup *
               </label>
-              <input
-                type="number"
-                required
-                min={1}
-                max={jualanMalamSummary.saldoAkhir}
-                value={subsidiNominal}
-                onChange={(e) => setSubsidiNominal(e.target.value)}
-                className="w-full min-h-[40px] px-3 py-2 border border-slate-200 rounded-xl font-mono tabular-nums font-bold"
-              />
+              <div className="relative">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-semibold pointer-events-none">
+                  Rp
+                </span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  required
+                  placeholder="0"
+                  value={subsidiNominal}
+                  onChange={(e) => setSubsidiNominal(formatRibuanInput(e.target.value))}
+                  className="w-full min-h-[40px] pl-9 pr-3 py-2 border border-slate-200 rounded-xl tabular-nums font-bold"
+                />
+              </div>
             </div>
 
             <div>

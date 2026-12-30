@@ -1472,7 +1472,7 @@ export default function PerizinanPage() {
             </button>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="grid grid-cols-2 lg:flex items-center gap-2 w-full lg:w-auto shrink-0">
             <button
               type="button"
               onClick={handleReload}
@@ -1486,18 +1486,18 @@ export default function PerizinanPage() {
             <button
               type="button"
               onClick={handleExportExcel}
-              className="flex-1 lg:flex-none px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+              className="min-h-[38px] px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
             >
-              <FileSpreadsheet className="w-4 h-4" />
+              <FileSpreadsheet className="w-4 h-4 shrink-0" />
               Ekspor Excel
             </button>
             {canEdit && (
               <button
                 type="button"
                 onClick={openCreateModal}
-                className="flex-1 lg:flex-none px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 shadow-xs transition-colors"
+                className="min-h-[38px] px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5 whitespace-nowrap shadow-xs transition-colors"
               >
-                <Plus className="w-4 h-4" />
+                <Plus className="w-4 h-4 shrink-0" />
                 Buat Izin Baru
               </button>
             )}
@@ -1505,30 +1505,30 @@ export default function PerizinanPage() {
         </div>
 
         {/* BILAH TAB */}
-        <div className="grid grid-cols-2 sm:inline-flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl w-full sm:w-fit">
+        <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-xl w-full sm:w-fit">
           <button
             type="button"
             onClick={() => setActiveTab('daftar')}
-            className={`px-3 sm:px-4 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ${
+            className={`min-h-[38px] px-3 sm:px-5 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ${
               activeTab === 'daftar'
-                ? 'bg-emerald-800 text-white shadow-xs'
+                ? 'bg-emerald-700 text-white shadow-xs'
                 : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
             }`}
           >
             <UserCheck className="w-4 h-4 shrink-0" />
-            <span className="truncate">1. Daftar &amp; Kontrol ({kpiStats.sedangPulang})</span>
+            <span>Daftar Izin</span>
           </button>
           <button
             type="button"
             onClick={() => setActiveTab('rekap')}
-            className={`px-3 sm:px-4 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ${
+            className={`min-h-[38px] px-3 sm:px-5 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ${
               activeTab === 'rekap'
-                ? 'bg-emerald-800 text-white shadow-xs'
+                ? 'bg-emerald-700 text-white shadow-xs'
                 : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
             }`}
           >
             <Calendar className="w-4 h-4 shrink-0" />
-            <span className="truncate">2. Rekap Infaq &amp; Denda</span>
+            <span>Rekap Infaq</span>
           </button>
         </div>
       </div>
@@ -1554,104 +1554,83 @@ export default function PerizinanPage() {
         </div>
       )}
 
-      {/* 4 KPI METRIC CARDS */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 print:hidden">
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
-          <span className="text-xs font-semibold text-slate-500 block">Sedang Pulang</span>
-          <strong className="text-2xl font-bold text-sky-700 tabular-nums block mt-1">
-            {loading ? '...' : kpiStats.sedangPulang}
-          </strong>
-          <span className="text-[11px] text-slate-500">Santri berada di rumah</span>
-        </div>
-
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
-          <span className="text-xs font-semibold text-slate-500 block">Melewati Batas / Terlambat</span>
-          <strong className="text-2xl font-bold text-rose-700 tabular-nums block mt-1">
-            {loading ? '...' : kpiStats.terlambat}
-          </strong>
-          <span className="text-[11px] text-rose-600">
-            Denda belum bayar: {formatRupiah(kpiStats.totalDendaBelumBayar)}
-          </span>
-        </div>
-
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
-          <span className="text-xs font-semibold text-slate-500 block">Sudah Kembali</span>
-          <strong className="text-2xl font-bold text-emerald-800 tabular-nums block mt-1">
-            {loading ? '...' : kpiStats.sudahKembali}
-          </strong>
-          <span className="text-[11px] text-slate-500">Total izin selesai tercatat</span>
-        </div>
-
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
-          <span className="text-xs font-semibold text-slate-500 block">Infaq &amp; Denda Tercatat</span>
-          <strong className="text-xl font-bold text-slate-900 tabular-nums block mt-1 truncate">
-            {loading ? '...' : formatRupiah(kpiStats.totalPenerimaan)}
-          </strong>
-          <span className="text-[11px] text-slate-500 tabular-nums">
-            Infaq {formatRupiah(kpiStats.totalInfaq)} &middot; Denda lunas{' '}
-            {formatRupiah(kpiStats.totalDendaLunas)}
-          </span>
-        </div>
-      </div>
-
-      {/* FILTER BAR */}
-      <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-xs grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 items-center print:hidden">
-        <div className="relative sm:col-span-2 lg:col-span-4 min-w-0">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
-            placeholder="Cari Nama, NIS, Penjemput..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full min-h-[40px] pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
-          />
-        </div>
-
-        <div className="lg:col-span-3">
-          <CustomDropdown
-            size="sm"
-            value={filterStatus}
-            onChange={(val) => setFilterStatus(val as FilterStatus)}
-            options={[
-              { value: 'semua', label: `Semua Status (${viewItems.length})` },
-              { value: 'sedang_pulang', label: `Sedang Pulang (${kpiStats.sedangPulang})` },
-              { value: 'terlambat', label: `Terlambat (${kpiStats.terlambat})` },
-              { value: 'kembali', label: `Sudah Kembali (${kpiStats.sudahKembali})` },
-            ]}
-          />
-        </div>
-
-        <div className="lg:col-span-3">
-          <CustomDropdown
-            size="sm"
-            value={filterJenis}
-            onChange={(val) => setFilterJenis(val as 'semua' | JenisIzin)}
-            options={[
-              { value: 'semua', label: 'Semua Jenis Izin' },
-              { value: 'tidak_menginap', label: 'Tidak Menginap (Rp 5.000)' },
-              { value: 'menginap', label: 'Menginap (Rp 10.000)' },
-            ]}
-          />
-        </div>
-
-        <div className="sm:col-span-2 lg:col-span-2">
-          <CustomDropdown
-            size="sm"
-            align="right"
-            searchable={kamarOptions.length > 8}
-            value={filterKamar}
-            onChange={setFilterKamar}
-            options={[
-              { value: 'SEMUA', label: 'Semua Kamar' },
-              ...kamarOptions.map((km) => ({ value: km, label: `Kamar ${km}` })),
-            ]}
-          />
-        </div>
-      </div>
-
       {/* TAB 1: DAFTAR & KONTROL KEPULANGAN */}
       {activeTab === 'daftar' && (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden print:hidden">
+        <div className="space-y-3 print:hidden">
+          {/* STRIP ANGKA RINGKAS 1 BARIS */}
+          <div className="bg-white px-3.5 py-2.5 rounded-2xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-slate-600">
+              <span>
+                <strong className="text-sky-700 font-bold">{loading ? '...' : kpiStats.sedangPulang}</strong> Pulang
+              </span>
+              <span aria-hidden="true" className="text-slate-300">&middot;</span>
+              <span>
+                <strong className="text-rose-700 font-bold">{loading ? '...' : kpiStats.terlambat}</strong> Terlambat
+              </span>
+              <span aria-hidden="true" className="text-slate-300">&middot;</span>
+              <span>
+                <strong className="text-emerald-700 font-bold">{loading ? '...' : kpiStats.sudahKembali}</strong> Kembali
+              </span>
+            </div>
+            {kpiStats.totalDendaBelumBayar > 0 && (
+              <span className="text-[11px] font-semibold text-rose-700 whitespace-nowrap">
+                Tunggak denda {formatRupiah(kpiStats.totalDendaBelumBayar)}
+              </span>
+            )}
+          </div>
+
+          {/* FILTER BAR KOMPAK */}
+          <div className="bg-white p-3 rounded-2xl border border-slate-200 shadow-xs space-y-2 lg:space-y-0 lg:grid lg:grid-cols-12 lg:gap-2.5 lg:items-center">
+            <div className="relative lg:col-span-4 min-w-0">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                placeholder="Cari Nama, NIS, Penjemput..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full min-h-[38px] pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
+              />
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 lg:col-span-8 lg:grid-cols-3">
+              <CustomDropdown
+                size="sm"
+                value={filterStatus}
+                onChange={(val) => setFilterStatus(val as FilterStatus)}
+                options={[
+                  { value: 'semua', label: `Semua (${viewItems.length})` },
+                  { value: 'sedang_pulang', label: `Pulang (${kpiStats.sedangPulang})` },
+                  { value: 'terlambat', label: `Telat (${kpiStats.terlambat})` },
+                  { value: 'kembali', label: `Kembali (${kpiStats.sudahKembali})` },
+                ]}
+              />
+
+              <CustomDropdown
+                size="sm"
+                value={filterJenis}
+                onChange={(val) => setFilterJenis(val as 'semua' | JenisIzin)}
+                options={[
+                  { value: 'semua', label: 'Semua Jenis' },
+                  { value: 'tidak_menginap', label: 'Harian (5rb)' },
+                  { value: 'menginap', label: 'Menginap (10rb)' },
+                ]}
+              />
+
+              <CustomDropdown
+                size="sm"
+                align="right"
+                searchable={kamarOptions.length > 8}
+                value={filterKamar}
+                onChange={setFilterKamar}
+                options={[
+                  { value: 'SEMUA', label: 'Semua Kamar' },
+                  ...kamarOptions.map((km) => ({ value: km, label: `Kamar ${km}` })),
+                ]}
+              />
+            </div>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
           {/* TAMPILAN MOBILE / HP / PWA */}
           <div className="md:hidden divide-y divide-slate-100">
             {loading ? (
@@ -2119,6 +2098,7 @@ export default function PerizinanPage() {
                 )}
               </tbody>
             </table>
+            </div>
           </div>
         </div>
       )}
@@ -2210,7 +2190,7 @@ export default function PerizinanPage() {
                           Kamar {item.santri?.kamar || '-'} &middot; {item.meta.ns || '-'}
                         </div>
                       </div>
-                      <span className="font-mono font-bold text-slate-900 tabular-nums shrink-0">
+                      <span className="font-bold text-slate-900 tabular-nums shrink-0">
                         {formatRupiah(item.infaq_nominal)}
                       </span>
                     </div>

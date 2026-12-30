@@ -367,48 +367,72 @@ export default function KebersihanPage() {
     }
   };
 
-  const handleCopyPreviousSchedule = async () => {
-    if (!canEdit) return;
-    const prevSlots = jadwalList.filter(
-      (item) => item.mode === mode && item.sesi === sesi && item.tanggal < selectedDate
-    );
-    if (prevSlots.length === 0) {
-      showToast('error', 'Belum ada data pembagian tugas sebelumnya untuk disalin.');
+  const handleCopyScheduleWa = async () => {
+    if (currentSlotItems.length === 0) {
+      showToast('error', 'Belum ada jadwal piket pada tanggal & sesi ini untuk disalin.');
       return;
     }
-    const latestPrevDate = prevSlots.reduce(
-      (acc, cur) => (cur.tanggal > acc ? cur.tanggal : acc),
-      prevSlots[0].tanggal
-    );
-    const sourceRows = prevSlots.filter((item) => item.tanggal === latestPrevDate);
 
-    setSaving(true);
-    try {
-      const rowsToInsert = sourceRows.map((src) => ({
-        tanggal: selectedDate,
-        mode,
-        sesi,
-        area_id: src.area_id,
-        area_nama: src.area_nama,
-        santri_id: src.santri_id || null,
-        santri_nama: src.santri_nama || null,
-        kamar: src.kamar || null,
-        status: 'tidak_terlaksana' as KebersihanStatus,
-        catatan: '',
-        dicatat_oleh: pengurus?.nama_lengkap || '',
-      }));
+    const sesiHeading =
+      mode === 'roan_jumat'
+        ? "RO'AN JUM'AT PAGI"
+        : sesi === 'pagi'
+        ? 'PAGI'
+        : 'SORE';
 
-      const { error } = await supabase.from('kebersihan_jadwal').insert(rowsToInsert);
-      if (error) throw error;
-      showToast(
-        'success',
-        `Berhasil menyalin ${rowsToInsert.length} pembagian tugas dari ${formatTanggalIndoKebersihan(latestPrevDate)}.`
+    const grouped = new Map<string, KebersihanJadwalItem[]>();
+    for (const area of activeAreas) {
+      const items = currentSlotItems.filter(
+        (i) => i.area_id === area.id || i.area_nama === area.nama_area
       );
-      await fetchAll();
-    } catch (err) {
-      showToast('error', err instanceof Error ? err.message : 'Gagal menyalin jadwal sebelumnya.');
-    } finally {
-      setSaving(false);
+      if (items.length > 0) {
+        grouped.set(area.nama_area, items);
+      }
+    }
+    for (const item of currentSlotItems) {
+      const areaName = item.area_nama || 'Area Lainnya';
+      const alreadyIncluded = Array.from(grouped.values()).some((list) =>
+        list.some((x) => x.id === item.id)
+      );
+      if (!alreadyIncluded) {
+        const existing = grouped.get(areaName) || [];
+        existing.push(item);
+        grouped.set(areaName, existing);
+      }
+    }
+
+    const sections = Array.from(grouped.entries()).map(([areaName, items]) => {
+      const lines = items.map((item) => {
+        if (item.mode === 'roan_jumat') {
+          return `- Kamar ${item.kamar || '-'}`;
+        }
+        return `- ${item.santri_nama || '-'} (Kamar ${item.kamar || '-'})`;
+      });
+      return `*${areaName}*\n${lines.join('\n')}`;
+    });
+
+    const text = [
+      `*JADWAL PIKET ${sesiHeading}*`,
+      formatTanggalIndoKebersihan(selectedDate),
+      '',
+      sections.join('\n\n'),
+      '',
+      'Mohon ketua kamar membantu mengondisikan anggotanya.',
+    ].join('\n');
+
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast('success', 'Jadwal berhasil disalin!');
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+      showToast('success', 'Jadwal berhasil disalin!');
     }
   };
 
@@ -587,37 +611,34 @@ export default function KebersihanPage() {
               </div>
             </div>
 
-            {/* Ringkasan Cepat + Tombol Salin */}
-            <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-4 text-xs sm:text-sm text-slate-600 tabular-nums">
+            {/* Ringkasan Cepat + Tombol Salin Jadwal WA */}
+            <div className="pt-3 border-t border-slate-100 space-y-2.5">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm text-slate-600 tabular-nums">
                 <span>
                   Total Plotting: <strong className="text-slate-900">{slotStats.total}</strong>
                 </span>
-                <span aria-hidden="true">·</span>
+                <span aria-hidden="true" className="text-slate-300">&middot;</span>
                 <span className="siap-text-accent font-semibold">
                   Terlaksana: {slotStats.terlaksana}
                 </span>
-                <span aria-hidden="true">·</span>
+                <span aria-hidden="true" className="text-slate-300">&middot;</span>
                 <span className="text-rose-700 font-semibold">
                   Tidak Terlaksana: {slotStats.tidak}
                 </span>
-                <span aria-hidden="true">·</span>
+                <span aria-hidden="true" className="text-slate-300">&middot;</span>
                 <span>
                   Capaian: <strong className="text-slate-900">{slotStats.persen}%</strong>
                 </span>
               </div>
 
-              {canEdit && (
-                <button
-                  type="button"
-                  onClick={() => void handleCopyPreviousSchedule()}
-                  disabled={saving}
-                  className="inline-flex items-center gap-1.5 rounded-xl siap-btn-outline px-3.5 py-2 text-xs font-semibold transition disabled:opacity-50 min-h-[40px]"
-                >
-                  <Copy className="w-3.5 h-3.5" />
-                  Salin Pembagian Tugas Sebelumnya
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => void handleCopyScheduleWa()}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 px-3.5 py-2 text-xs font-semibold transition min-h-[38px] cursor-pointer"
+              >
+                <Copy className="w-3.5 h-3.5 shrink-0" />
+                Salin Jadwal
+              </button>
             </div>
           </div>
 

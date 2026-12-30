@@ -113,6 +113,7 @@ export default function LaundryPage() {
   const [editQtyDrafts, setEditQtyDrafts] = useState<Record<string, QuickInputDraft>>({});
 
   // Kamar susulan input state
+  const [showSusulanForm, setShowSusulanForm] = useState<boolean>(false);
   const [susulanKamar, setSusulanKamar] = useState<string>('');
   const [susulanJumlah, setSusulanJumlah] = useState<string>('');
   const [susulanCatatan, setSusulanCatatan] = useState<string>('');
@@ -752,47 +753,6 @@ export default function LaundryPage() {
 
         <TransparencyBanner moduleLabel="Layanan Laundry Santri" isReadOnly={!canEdit} />
 
-        {/* 4 SUMMARY KPI CARDS */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-          <div className="bg-white p-4 rounded-2xl border border-slate-200">
-            <span className="text-xs font-semibold text-slate-500 block">
-              Kamar Setor ({selectedDate ? formatTanggalPendek(selectedDate) : '-'})
-            </span>
-            <strong className="text-2xl font-bold text-slate-900 tabular-nums mt-1 block">
-              {loading ? '...' : dailySummary.totalKamarSetor}
-            </strong>
-            <span className="text-[11px] text-slate-500 tabular-nums">
-              {isLiburSelected
-                ? `Hari ${hariLiburLabel} libur operasional`
-                : `${dailySummary.totalScheduled} kamar sesuai giliran hari ini`}
-            </span>
-          </div>
-
-          <div className="bg-white p-4 rounded-2xl border border-slate-200">
-            <span className="text-xs font-semibold text-slate-500 block">Total Jumlah Potong</span>
-            <strong className="text-2xl font-bold siap-text-accent tabular-nums mt-1 block">
-              {loading ? '...' : `${dailySummary.totalPotong} pcs`}
-            </strong>
-            <span className="text-[11px] text-slate-500">Akumulasi potong cucian tanggal dipilih</span>
-          </div>
-
-          <div className="bg-white p-4 rounded-2xl border border-slate-200">
-            <span className="text-xs font-semibold text-slate-500 block">Sudah Selesai</span>
-            <strong className="text-2xl font-bold text-slate-900 tabular-nums mt-1 block">
-              {loading ? '...' : dailySummary.selesaiCount}
-            </strong>
-            <span className="text-[11px] siap-text-accent">Kamar tuntas siap/sudah kembali</span>
-          </div>
-
-          <div className="bg-white p-4 rounded-2xl border border-slate-200">
-            <span className="text-xs font-semibold text-slate-500 block">Status Masuk (Proses)</span>
-            <strong className="text-2xl font-bold text-amber-700 tabular-nums mt-1 block">
-              {loading ? '...' : dailySummary.masukCount}
-            </strong>
-            <span className="text-[11px] text-slate-500">Kamar sedang dalam proses cuci</span>
-          </div>
-        </div>
-
         {/* NAVIGATION TABS */}
         <div className="grid grid-cols-3 sm:inline-flex items-stretch sm:items-center gap-1 sm:gap-1.5 p-1 bg-slate-200/70 rounded-xl w-full sm:w-fit">
           <button
@@ -840,6 +800,55 @@ export default function LaundryPage() {
         {/* ======================================================= */}
         {activeTab === 'harian' && (
           <div className="space-y-4">
+            {/* 4 SUMMARY KPI CARDS (KHUSUS TAB CATATAN HARIAN) */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
+              <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200">
+                <span className="text-[11px] sm:text-xs font-semibold text-slate-500 block">
+                  Kamar Setor
+                </span>
+                <strong className="text-xl sm:text-2xl font-bold text-slate-900 tabular-nums mt-0.5 block">
+                  {loading ? '...' : dailySummary.totalKamarSetor}
+                </strong>
+                <span className="text-[11px] text-slate-500 tabular-nums truncate block">
+                  {isLiburSelected
+                    ? `Libur ${hariLiburLabel}`
+                    : `${dailySummary.totalScheduled} giliran hari ini`}
+                </span>
+              </div>
+
+              <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200">
+                <span className="text-[11px] sm:text-xs font-semibold text-slate-500 block">
+                  Total Potong
+                </span>
+                <strong className="text-xl sm:text-2xl font-bold siap-text-accent tabular-nums mt-0.5 block">
+                  {loading ? '...' : `${dailySummary.totalPotong} pcs`}
+                </strong>
+                <span className="text-[11px] text-slate-500 truncate block">
+                  {selectedDate ? formatTanggalPendek(selectedDate) : '-'}
+                </span>
+              </div>
+
+              <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200">
+                <span className="text-[11px] sm:text-xs font-semibold text-slate-500 block">
+                  Selesai
+                </span>
+                <strong className="text-xl sm:text-2xl font-bold text-slate-900 tabular-nums mt-0.5 block">
+                  {loading ? '...' : dailySummary.selesaiCount}
+                </strong>
+                <span className="text-[11px] siap-text-accent truncate block">Siap / kembali</span>
+              </div>
+
+              <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200">
+                <span className="text-[11px] sm:text-xs font-semibold text-slate-500 block">
+                  Proses
+                </span>
+                <strong className="text-xl sm:text-2xl font-bold text-amber-700 tabular-nums mt-0.5 block">
+                  {loading ? '...' : dailySummary.masukCount}
+                </strong>
+                <span className="text-[11px] text-slate-500 truncate block">Sedang dicuci</span>
+              </div>
+            </div>
+
             {/* PEMILIH TANGGAL & AKSI CEPAT */}
             <div className="bg-white p-4 rounded-2xl border border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2 min-w-0">
@@ -1190,17 +1199,33 @@ export default function LaundryPage() {
 
                 {/* BAGIAN B: KAMAR SUSULAN / DI LUAR GILIRAN */}
                 <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-                  <div className="px-5 py-4 border-b border-slate-200">
-                    <h2 className="text-sm font-bold text-slate-900">
-                      Setoran Kamar Susulan / Tambahan ({susulanRecordsToday.length})
-                    </h2>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                      Catat kamar di luar giliran hari ini yang menyetor cucian susulan.
-                    </p>
+                  <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <h2 className="text-sm font-bold text-slate-900 truncate">
+                        Setoran Susulan ({susulanRecordsToday.length})
+                      </h2>
+                      <p className="text-[11px] text-slate-500 mt-0.5 truncate">
+                        Kamar di luar giliran hari ini
+                      </p>
+                    </div>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => setShowSusulanForm((prev) => !prev)}
+                        className={`min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap transition-colors ${
+                          showSusulanForm
+                            ? 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                            : 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
+                        }`}
+                      >
+                        <Plus className={`w-3.5 h-3.5 transition-transform ${showSusulanForm ? 'rotate-45' : ''}`} />
+                        {showSusulanForm ? 'Tutup' : '+ Tambah Susulan'}
+                      </button>
+                    )}
                   </div>
 
-                  {/* Form Tambah Susulan */}
-                  {canEdit && (
+                  {/* Form Tambah Susulan (Collapsible) */}
+                  {canEdit && showSusulanForm && (
                     <form
                       onSubmit={handleAddSusulan}
                       className="p-4 bg-slate-50/70 border-b border-slate-200 flex flex-col sm:flex-row sm:items-end gap-2.5"
@@ -1231,7 +1256,7 @@ export default function LaundryPage() {
                           value={susulanJumlah}
                           onChange={(e) => setSusulanJumlah(e.target.value)}
                           placeholder="Contoh: 18"
-                          className="w-full min-h-[40px] px-3 py-1.5 text-xs font-mono font-bold tabular-nums border border-slate-200 rounded-xl bg-white"
+                          className="w-full min-h-[38px] px-3 py-1.5 text-xs font-bold tabular-nums border border-slate-200 rounded-xl bg-white"
                         />
                       </div>
 
@@ -1243,18 +1268,18 @@ export default function LaundryPage() {
                           type="text"
                           value={susulanCatatan}
                           onChange={(e) => setSusulanCatatan(e.target.value)}
-                          placeholder="Misal: titipan telat dari hari kemarin"
-                          className="w-full min-h-[40px] px-3 py-1.5 text-xs border border-slate-200 rounded-xl bg-white"
+                          placeholder="Misal: titipan telat kemarin"
+                          className="w-full min-h-[38px] px-3 py-1.5 text-xs border border-slate-200 rounded-xl bg-white"
                         />
                       </div>
 
                       <button
                         type="submit"
                         disabled={savingId === 'add-susulan'}
-                        className="min-h-[40px] px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
+                        className="min-h-[38px] px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
                       >
                         <Plus className="w-4 h-4" />
-                        Tambah Susulan
+                        Simpan
                       </button>
                     </form>
                   )}
@@ -1295,7 +1320,7 @@ export default function LaundryPage() {
                                   {item.status === 'selesai' ? 'Selesai' : 'Masuk'}
                                 </span>
                               </div>
-                              <div className="text-[11px] text-slate-500 mt-0.5 font-mono tabular-nums">
+                              <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
                                 Masuk {item.jam_masuk || '-'}
                                 {item.jam_selesai ? ` · Selesai ${item.jam_selesai}` : ''}
                               </div>

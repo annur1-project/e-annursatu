@@ -1486,7 +1486,7 @@ export default function AbsenJamaahPage() {
             </button>
           </div>
 
-          <div className="flex items-center gap-2 w-full lg:w-auto">
+          <div className="grid grid-cols-2 lg:flex items-center gap-2 w-full lg:w-auto">
             <button
               type="button"
               onClick={handleReload}
@@ -1500,74 +1500,74 @@ export default function AbsenJamaahPage() {
             <button
               type="button"
               onClick={handleExportExcel}
-              className="flex-1 lg:flex-none min-h-[38px] px-3.5 py-2 siap-soft-box border hover:bg-[var(--siap-primary-soft-hover)] text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+              className="min-h-[38px] px-3.5 py-2 siap-soft-box border hover:bg-[var(--siap-primary-soft-hover)] text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
             >
-              <FileSpreadsheet className="w-4 h-4" />
+              <FileSpreadsheet className="w-4 h-4 shrink-0" />
               Ekspor Excel
             </button>
             <button
               type="button"
               onClick={handlePrintRekap}
-              className="flex-1 lg:flex-none min-h-[38px] px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+              className="min-h-[38px] px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
             >
-              <Printer className="w-4 h-4" />
+              <Printer className="w-4 h-4 shrink-0" />
               Cetak A4
             </button>
           </div>
         </div>
 
         {/* BILAH 4 TAB FUNGSIONAL */}
-        <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl overflow-x-auto">
+        <div className="grid grid-cols-4 gap-1 p-1 bg-slate-100 rounded-xl w-full">
           <button
             type="button"
             onClick={() => setActiveTab('input')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors ${
+            className={`min-h-[38px] px-1.5 sm:px-3 py-2 rounded-lg text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap transition-colors truncate ${
               activeTab === 'input'
                 ? 'siap-btn-sidebar shadow-xs'
                 : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
             }`}
           >
-            <CheckSquare className="w-4 h-4" />
-            1. Input 5 Waktu Berjejer
+            <CheckSquare className="w-3.5 h-3.5 shrink-0 hidden sm:block" />
+            <span className="truncate">Input</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab('laporan')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors ${
+            className={`min-h-[38px] px-1.5 sm:px-3 py-2 rounded-lg text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap transition-colors truncate ${
               activeTab === 'laporan'
                 ? 'siap-btn-sidebar shadow-xs'
                 : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
             }`}
           >
-            <ClipboardList className="w-4 h-4" />
-            2. Laporan WA &amp; Takzir ({dailySummary.santriDenganAlpha})
+            <ClipboardList className="w-3.5 h-3.5 shrink-0 hidden sm:block" />
+            <span className="truncate">WA &amp; Takzir</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab('rekap')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors ${
+            className={`min-h-[38px] px-1.5 sm:px-3 py-2 rounded-lg text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap transition-colors truncate ${
               activeTab === 'rekap'
                 ? 'siap-btn-sidebar shadow-xs'
                 : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
             }`}
           >
-            <BarChart3 className="w-4 h-4" />
-            3. Rekap Harian, Mingguan &amp; Bulanan
+            <BarChart3 className="w-3.5 h-3.5 shrink-0 hidden sm:block" />
+            <span className="truncate">Rekap</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab('alpha')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors ${
+            className={`min-h-[38px] px-1.5 sm:px-3 py-2 rounded-lg text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap tabular-nums transition-colors truncate ${
               activeTab === 'alpha'
                 ? 'siap-btn-sidebar shadow-xs'
                 : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
             }`}
           >
-            <AlertTriangle className="w-4 h-4" />
-            4. Peringatan Dini Alpha ({frequentAlphaList.length})
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0 hidden sm:block" />
+            <span className="truncate">Alpha ({frequentAlphaList.length})</span>
           </button>
         </div>
       </div>
@@ -1701,77 +1701,43 @@ export default function AbsenJamaahPage() {
       ==================================================================== */}
       {activeTab === 'input' && (
         <div className="space-y-4 print:hidden">
-          <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-col xl:flex-row xl:items-center justify-between gap-3.5">
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 flex-1">
-              <div className="p-2.5 bg-slate-50 rounded-xl border border-slate-200">
-                <span className="text-[11px] text-slate-500 block">Santri Tampil</span>
-                <strong className="text-lg font-bold text-slate-900 tabular-nums">
-                  {dailySummary.totalSantri}
-                </strong>
+          <div className="bg-white p-3 sm:p-3.5 rounded-2xl border border-slate-200 shadow-xs space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-slate-600">
+                <span>
+                  <strong className="text-slate-900">{dailySummary.totalSantri}</strong> Santri
+                </span>
+                <span aria-hidden="true" className="text-slate-300">&middot;</span>
+                <span className="siap-text-accent font-semibold">
+                  {dailySummary.hadir} H
+                </span>
+                <span aria-hidden="true" className="text-slate-300">&middot;</span>
+                <span className="text-rose-700 font-semibold">
+                  {dailySummary.alpha} A
+                </span>
+                <span aria-hidden="true" className="text-slate-300">&middot;</span>
+                <span className="text-sky-700 font-semibold">
+                  {dailySummary.izin} I
+                </span>
+                <span aria-hidden="true" className="text-slate-300">&middot;</span>
+                <span className="text-amber-700 font-semibold">
+                  {dailySummary.sakit} S
+                </span>
               </div>
-              <div className="p-2.5 siap-soft-box rounded-xl border">
-                <span className="text-[11px] opacity-85 block">Hadir (H)</span>
-                <strong className="text-lg font-bold tabular-nums">
-                  {dailySummary.hadir}
-                </strong>
-              </div>
-              <div className="p-2.5 bg-rose-50 rounded-xl border border-rose-200">
-                <span className="text-[11px] text-rose-700 block">Alpha (A)</span>
-                <strong className="text-lg font-bold text-rose-900 tabular-nums">
-                  {dailySummary.alpha}
-                </strong>
-              </div>
-              <div className="p-2.5 bg-sky-50 rounded-xl border border-sky-200">
-                <span className="text-[11px] text-sky-700 block">Izin (I)</span>
-                <strong className="text-lg font-bold text-sky-900 tabular-nums">
-                  {dailySummary.izin}
-                </strong>
-              </div>
-              <div className="col-span-2 sm:col-span-1 p-2.5 bg-amber-50 rounded-xl border border-amber-200">
-                <span className="text-[11px] text-amber-700 block">Sakit (S)</span>
-                <strong className="text-lg font-bold text-amber-900 tabular-nums">
-                  {dailySummary.sakit}
-                </strong>
-              </div>
-            </div>
 
-            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
-              <div className="text-xs text-slate-600 mr-1 w-full sm:w-auto">
+              <div className="text-[11px] sm:text-xs">
                 {savedCountInScope > 0 ? (
-                  <span className="siap-text-accent font-semibold flex items-center gap-1.5 whitespace-nowrap">
-                    <CheckCircle2 className="w-4 h-4 siap-text-accent shrink-0" />
+                  <span className="siap-text-accent font-semibold inline-flex items-center gap-1 whitespace-nowrap">
+                    <CheckCircle2 className="w-3.5 h-3.5 siap-text-accent shrink-0" />
                     Tercatat ({savedCountInScope}/{filteredSantri.length})
                   </span>
                 ) : (
-                  <span className="text-slate-500 flex items-center gap-1.5 whitespace-nowrap">
-                    <Clock className="w-4 h-4 text-slate-400 shrink-0" />
-                    Belum disimpan (Default H)
+                  <span className="text-slate-500 inline-flex items-center gap-1 whitespace-nowrap">
+                    <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    Default Hadir
                   </span>
                 )}
               </div>
-
-              {canEdit && (
-                <>
-                  <button
-                    type="button"
-                    onClick={handleSetSemuaHadir}
-                    className="flex-1 sm:flex-none min-h-[40px] px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    Semua Hadir
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={saving || loading || filteredSantri.length === 0}
-                    onClick={handleSaveDailyFiveWaktu}
-                    className="flex-1 sm:flex-none min-h-[40px] px-4 py-2 siap-btn-primary disabled:bg-slate-300 disabled:text-slate-100 text-xs font-bold rounded-xl flex items-center justify-center gap-2 shadow-xs whitespace-nowrap shrink-0 transition-colors"
-                  >
-                    <Save className="w-4 h-4" />
-                    {saving ? 'Menyimpan...' : 'Simpan Absen'}
-                  </button>
-                </>
-              )}
             </div>
           </div>
 
@@ -1993,6 +1959,44 @@ export default function AbsenJamaahPage() {
               </table>
             </div>
           </div>
+
+          {/* STICKY ACTION BAR BAWAH (DI ATAS BOTTOM NAV MOBILE) */}
+          {canEdit && (
+            <div className="sticky bottom-[calc(3.75rem+env(safe-area-inset-bottom)+0.5rem)] md:bottom-3 z-20 bg-white/95 backdrop-blur-md border border-slate-200 rounded-2xl p-2.5 sm:p-3 shadow-lg flex items-center justify-between gap-2.5">
+              <div className="hidden sm:flex items-center gap-2 text-xs text-slate-600 tabular-nums pl-1">
+                {savedCountInScope > 0 ? (
+                  <span className="siap-text-accent font-semibold inline-flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4 siap-text-accent shrink-0" />
+                    Tercatat ({savedCountInScope}/{filteredSantri.length})
+                  </span>
+                ) : (
+                  <span className="text-slate-500 inline-flex items-center gap-1.5">
+                    <Clock className="w-4 h-4 text-slate-400 shrink-0" />
+                    {filteredSantri.length} santri &middot; belum disimpan
+                  </span>
+                )}
+              </div>
+              <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
+                <button
+                  type="button"
+                  onClick={handleSetSemuaHadir}
+                  className="min-h-[42px] px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                  Semua Hadir
+                </button>
+                <button
+                  type="button"
+                  disabled={saving || loading || filteredSantri.length === 0}
+                  onClick={handleSaveDailyFiveWaktu}
+                  className="min-h-[42px] px-4 py-2 siap-btn-primary disabled:bg-slate-300 disabled:text-slate-100 text-xs font-bold rounded-xl flex items-center justify-center gap-2 shadow-xs whitespace-nowrap transition-colors"
+                >
+                  <Save className="w-4 h-4 shrink-0" />
+                  {saving ? 'Menyimpan...' : 'Simpan Absen'}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
