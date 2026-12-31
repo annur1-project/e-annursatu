@@ -694,6 +694,28 @@ export function removeKamarItem(list: string[], name: string): string[] {
   return list.filter((k) => k !== name);
 }
 
+export function renameKamarItem(
+  list: string[],
+  index: number,
+  rawName: string
+): { next: string[]; error?: string } {
+  const name = rawName.trim();
+  if (!name) {
+    return { next: list, error: 'Nama kamar tidak boleh kosong.' };
+  }
+  const exists = list.some(
+    (k, idx) => idx !== index && k.toLowerCase() === name.toLowerCase()
+  );
+  if (exists) {
+    return { next: list, error: `Kamar "${name}" sudah ada di daftar.` };
+  }
+  const next = [...list];
+  if (index >= 0 && index < next.length) {
+    next[index] = name;
+  }
+  return { next };
+}
+
 export function moveKamarItem(list: string[], index: number, direction: 'up' | 'down'): string[] {
   if (index < 0 || index >= list.length) return list;
   const targetIdx = direction === 'up' ? index - 1 : index + 1;

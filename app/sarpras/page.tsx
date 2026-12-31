@@ -27,7 +27,7 @@ import {
   ClipboardCheck,
 } from 'lucide-react';
 import SarprasQuickReportModal from '@/components/SarprasQuickReportModal';
-import { CustomDatePicker, CustomDropdown } from '@/components/ui';
+import { ConfirmModal, CustomDatePicker, CustomDropdown, ToastNotification } from '@/components/ui';
 import {
   type SarprasInventarisItem,
   type SarprasLaporanItem,
@@ -117,6 +117,14 @@ const STATUS_LAPORAN_META: Record<
     badge: 'bg-emerald-50 text-emerald-800 border-emerald-200',
   },
 };
+
+const SUMBER_DANA_SARPRAS = [
+  'Kas Pondok',
+  'Wakaf',
+  'Hibah / Donatur',
+  'Swadaya / Bantuan',
+  'Lainnya',
+];
 
 function subtractMonthsIso(todayIso: string, monthsAgo: number): string {
   const parts = todayIso.split('-').map((n) => parseInt(n, 10));
@@ -957,35 +965,24 @@ export default function SarprasPage() {
       {/* AREA LAYAR UTAMA (DISEMBUNYIKAN SAAT PRINT KIR / LABEL)    */}
       {/* ========================================================= */}
       <div className="print:hidden max-w-7xl mx-auto space-y-6">
-        {/* TOAST NOTIFICATIONS */}
-        {toasts.length > 0 && (
-          <div className="fixed bottom-20 md:bottom-auto md:top-5 left-4 right-4 md:left-auto md:right-6 z-[110] flex flex-col gap-2 md:max-w-sm pointer-events-none">
-            {toasts.map((t) => (
-              <div
-                key={t.id}
-                className={`pointer-events-auto px-3.5 py-2.5 rounded-xl border shadow-md text-xs flex items-center gap-2 bg-white ${
-                  t.type === 'success'
-                    ? 'border-emerald-200 text-emerald-900'
-                    : t.type === 'error'
-                    ? 'border-rose-200 text-rose-800'
-                    : 'border-slate-200 text-slate-800'
-                }`}
-              >
-                {t.type === 'success' ? (
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                ) : t.type === 'error' ? (
-                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
-                ) : (
-                  <Info className="w-4 h-4 text-sky-600 shrink-0" />
-                )}
-                <span className="flex-1 min-w-0 font-semibold truncate">
-                  {t.title}
-                  {t.message ? ` · ${t.message}` : ''}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
+        {/* TOAST NOTIFICATION */}
+        {(() => {
+          const activeToast = toasts[toasts.length - 1];
+          return (
+            <ToastNotification
+              open={Boolean(activeToast)}
+              title={activeToast?.title}
+              message={activeToast?.message || activeToast?.title || ''}
+              variant={activeToast?.type || 'success'}
+              duration={3500}
+              onClose={() => {
+                if (activeToast) {
+                  setToasts((prev) => prev.filter((item) => item.id !== activeToast.id));
+                }
+              }}
+            />
+          );
+        })()}
 
         <TransparencyBanner
           moduleLabel="Sarpras & Inventaris Pondok"
@@ -994,8 +991,8 @@ export default function SarprasPage() {
         />
 
         {/* PAGE HEADER */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
-          <div className="flex items-start justify-between gap-3 min-w-0">
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="flex items-center justify-between gap-3 min-w-0 flex-1">
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-10 h-10 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
                 <Package className="w-5 h-5" />
@@ -1005,7 +1002,7 @@ export default function SarprasPage() {
                   Sarpras &amp; Inventaris
                 </h1>
                 <p className="text-xs text-slate-500 mt-0.5 truncate">
-                  Inventaris ruangan &amp; penanganan laporan kerusakan
+                  Inventaris ruangan &amp; tiket perbaikan
                 </p>
               </div>
             </div>
@@ -1015,186 +1012,111 @@ export default function SarprasPage() {
               disabled={loading}
               title="Muat Ulang"
               aria-label="Muat Ulang"
-              className="lg:hidden w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 flex items-center justify-center shrink-0 transition-colors disabled:opacity-50"
+              className="w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 flex items-center justify-center shrink-0 transition-colors disabled:opacity-50"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
           </div>
 
-          <div className="flex items-center gap-2 w-full lg:w-auto">
+          <div
+            className={`grid gap-2 w-full md:w-auto shrink-0 ${
+              canEditSarpras ? 'grid-cols-2' : 'grid-cols-1'
+            }`}
+          >
             <button
               type="button"
-              onClick={() => void loadAllData()}
-              disabled={loading}
-              title="Muat Ulang"
-              aria-label="Muat Ulang"
-              className="hidden lg:flex w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 items-center justify-center shrink-0 transition-colors disabled:opacity-50"
+              onClick={() => setShowQuickReportModal(true)}
+              className="min-h-[38px] px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
             >
-              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+              <Plus className="w-4 h-4 shrink-0" />
+              Lapor
             </button>
 
             {canEditSarpras && (
               <button
                 type="button"
                 onClick={openAddInvModal}
-                className="flex-1 lg:flex-none min-h-[38px] px-3.5 py-2 bg-white hover:bg-emerald-50 border border-emerald-600 text-emerald-700 text-xs font-semibold rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
+                className="min-h-[38px] px-3.5 py-2 bg-white hover:bg-emerald-50 border border-emerald-600 text-emerald-700 text-xs font-semibold rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
               >
-                <Plus className="w-4 h-4" />
+                <Plus className="w-4 h-4 shrink-0" />
                 Inventaris
               </button>
             )}
-
-            <button
-              type="button"
-              onClick={() => setShowQuickReportModal(true)}
-              className="flex-1 lg:flex-none min-h-[38px] px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-xs inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
-            >
-              <Camera className="w-4 h-4" />
-              Lapor Kerusakan
-            </button>
-
-            {canEditSarpras && (
-              <button
-                type="button"
-                onClick={openDirectWorkModal}
-                className="min-h-[40px] px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
-              >
-                <Plus className="w-4 h-4" />
-                Catat Pekerjaan Selesai
-              </button>
-            )}
           </div>
         </div>
 
-        {/* KPI STRIP */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-slate-500">Total Aset Pondok</span>
-              <div className="p-2 bg-emerald-50 text-emerald-600 rounded-xl">
-                <Package className="w-4 h-4" />
-              </div>
-            </div>
-            <div className="mt-3">
-              <strong className="text-xl sm:text-2xl font-bold text-slate-900 tabular-nums">
-                {loading ? '...' : kpiStats.totalUnit}
-              </strong>
-              <span className="text-xs text-slate-500 ml-1.5 font-medium">
-                unit ({kpiStats.totalJenis} jenis)
-              </span>
-              <p className="text-[11px] text-emerald-700 font-semibold mt-1 tabular-nums">
-                {kpiStats.persenBaik}% kondisi baik
-              </p>
-            </div>
-          </div>
-
-          <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-slate-500">Aset Perlu Perhatian</span>
-              <div className="p-2 bg-amber-50 text-amber-600 rounded-xl">
-                <AlertTriangle className="w-4 h-4" />
-              </div>
-            </div>
-            <div className="mt-3">
+        {/* SLIM KPI STRIP */}
+        <div className="bg-white rounded-2xl border border-slate-200 px-4 py-2.5 flex items-center justify-between gap-2 text-xs tabular-nums">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-wrap">
+            <span className="font-semibold text-slate-700 whitespace-nowrap">
+              <strong className="text-slate-900">{loading ? '...' : kpiStats.totalUnit}</strong> Aset
+            </span>
+            <span className="text-slate-300" aria-hidden="true">&middot;</span>
+            <span className="font-semibold text-slate-700 whitespace-nowrap">
               <strong
-                className={`text-xl sm:text-2xl font-bold tabular-nums ${
-                  kpiStats.asetRusak > 0 ? 'text-amber-700' : 'text-slate-900'
-                }`}
-              >
-                {loading ? '...' : kpiStats.asetRusak}
-              </strong>
-              <span className="text-xs text-slate-500 ml-1.5">baris aset</span>
-              <p className="text-[11px] text-slate-600 mt-1 tabular-nums">
-                {kpiStats.asetRusakBerat > 0 ? (
-                  <span className="text-rose-700 font-semibold">
-                    {kpiStats.asetRusakBerat} kondisi rusak berat
-                  </span>
-                ) : (
-                  'Tidak ada aset rusak berat'
-                )}
-              </p>
-            </div>
-          </div>
-
-          <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-slate-500">Tiket Kerusakan Aktif</span>
-              <div className="p-2 bg-sky-50 text-sky-600 rounded-xl">
-                <Wrench className="w-4 h-4" />
-              </div>
-            </div>
-            <div className="mt-3">
-              <strong
-                className={`text-xl sm:text-2xl font-bold tabular-nums ${
-                  kpiStats.daruratAktif > 0 ? 'text-rose-700' : 'text-slate-900'
-                }`}
+                className={
+                  kpiStats.daruratAktif > 0
+                    ? 'text-rose-600'
+                    : kpiStats.menunggu + kpiStats.diproses > 0
+                    ? 'text-amber-700'
+                    : 'text-slate-900'
+                }
               >
                 {loading ? '...' : kpiStats.menunggu + kpiStats.diproses}
-              </strong>
-              <span className="text-xs text-slate-500 ml-1.5">tiket aktif</span>
-              <p className="text-[11px] text-slate-600 mt-1 tabular-nums">
-                {kpiStats.menunggu} Menunggu &middot; {kpiStats.diproses} Diproses
-              </p>
-            </div>
+              </strong>{' '}
+              Aktif
+            </span>
+            <span className="text-slate-300" aria-hidden="true">&middot;</span>
+            <span className="font-semibold text-emerald-700 whitespace-nowrap">
+              {loading ? '...' : formatRupiah(kpiStats.biayaBulanIni)}
+            </span>
           </div>
-
-          <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-slate-500">Biaya Perbaikan Bulan Ini</span>
-              <div className="p-2 bg-purple-50 text-purple-600 rounded-xl">
-                <Wallet className="w-4 h-4" />
-              </div>
-            </div>
-            <div className="mt-3">
-              <strong className="text-lg sm:text-xl font-bold text-slate-900 tabular-nums block truncate">
-                {loading ? '...' : formatRupiah(kpiStats.biayaBulanIni)}
-              </strong>
-              <p className="text-[11px] text-slate-500 mt-1">
-                Khusus catatan internal Sie Sarpras
-              </p>
-            </div>
-          </div>
+          {kpiStats.asetRusak > 0 && (
+            <span className="text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-lg whitespace-nowrap shrink-0">
+              {kpiStats.asetRusak} perlu cek
+            </span>
+          )}
         </div>
 
         {/* NAVIGATION TABS */}
-        <div className="bg-white p-1.5 rounded-2xl border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+        <div className="bg-white p-1 rounded-2xl border border-slate-200 grid grid-cols-3 gap-1">
           <button
             type="button"
             onClick={() => setActiveTab('laporan')}
-            className={`min-h-[42px] px-4 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-colors ${
+            className={`min-h-[38px] px-2 py-1.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
               activeTab === 'laporan'
-                ? 'bg-emerald-600 text-white shadow-sm'
+                ? 'bg-emerald-600 text-white'
                 : 'text-slate-600 hover:bg-slate-100'
             }`}
           >
-            <Wrench className="w-4 h-4 shrink-0" />
-            <span>Laporan Kerusakan ({kpiStats.menunggu + kpiStats.diproses} Aktif)</span>
+            <Wrench className="w-3.5 h-3.5 shrink-0 hidden sm:inline" />
+            <span>Laporan ({kpiStats.menunggu + kpiStats.diproses})</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab('inventaris')}
-            className={`min-h-[42px] px-4 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-colors ${
+            className={`min-h-[38px] px-2 py-1.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
               activeTab === 'inventaris'
-                ? 'bg-emerald-600 text-white shadow-sm'
+                ? 'bg-emerald-600 text-white'
                 : 'text-slate-600 hover:bg-slate-100'
             }`}
           >
-            <Package className="w-4 h-4 shrink-0" />
-            <span>Inventaris Pondok ({inventarisList.length})</span>
+            <Package className="w-3.5 h-3.5 shrink-0 hidden sm:inline" />
+            <span>Inventaris</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab('rekap')}
-            className={`min-h-[42px] px-4 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-colors ${
+            className={`min-h-[38px] px-2 py-1.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
               activeTab === 'rekap'
-                ? 'bg-emerald-600 text-white shadow-sm'
+                ? 'bg-emerald-600 text-white'
                 : 'text-slate-600 hover:bg-slate-100'
             }`}
           >
-            <Wallet className="w-4 h-4 shrink-0" />
-            <span>Rekap Biaya &amp; Arsip</span>
+            <Wallet className="w-3.5 h-3.5 shrink-0 hidden sm:inline" />
+            <span>Rekap</span>
           </button>
         </div>
 
@@ -1204,19 +1126,31 @@ export default function SarprasPage() {
         {activeTab === 'laporan' && (
           <div className="space-y-4">
             {/* FILTER BAR */}
-            <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm grid grid-cols-1 md:grid-cols-12 gap-3 text-xs">
-              <div className="md:col-span-6 relative">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={laporanSearch}
-                  onChange={(e) => setLaporanSearch(e.target.value)}
-                  placeholder="Cari kode tiket, kerusakan, ruangan, atau petugas..."
-                  className="w-full pl-9 pr-3 py-2.5 border border-slate-300 rounded-xl bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                />
+            <div className="bg-white p-3.5 rounded-2xl border border-slate-200 space-y-2.5 text-xs">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+                <div className="relative flex-1 min-w-0">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={laporanSearch}
+                    onChange={(e) => setLaporanSearch(e.target.value)}
+                    placeholder="Cari tiket, kerusakan, ruangan..."
+                    className="w-full min-h-[38px] pl-9 pr-3 py-2 border border-slate-200 rounded-xl bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+                {canEditSarpras && (
+                  <button
+                    type="button"
+                    onClick={openDirectWorkModal}
+                    className="min-h-[38px] px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-semibold rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
+                  >
+                    <Plus className="w-3.5 h-3.5 shrink-0" />
+                    Catat Pekerjaan
+                  </button>
+                )}
               </div>
 
-              <div className="md:col-span-3">
+              <div className="grid grid-cols-2 gap-2">
                 <CustomDropdown
                   size="sm"
                   value={laporanStatusFilter}
@@ -1224,15 +1158,13 @@ export default function SarprasPage() {
                     setLaporanStatusFilter(val as 'semua' | StatusLaporanSarpras)
                   }
                   options={[
-                    { value: 'semua', label: 'Semua Status Tiket' },
+                    { value: 'semua', label: 'Semua Status' },
                     { value: 'menunggu', label: `Menunggu (${kpiStats.menunggu})` },
-                    { value: 'diproses', label: `Sedang Diproses (${kpiStats.diproses})` },
+                    { value: 'diproses', label: `Diproses (${kpiStats.diproses})` },
                     { value: 'selesai', label: `Selesai (${kpiStats.selesai})` },
                   ]}
                 />
-              </div>
 
-              <div className="md:col-span-3">
                 <CustomDropdown
                   size="sm"
                   align="right"
@@ -1286,16 +1218,45 @@ export default function SarprasPage() {
                   const statusMeta = STATUS_LAPORAN_META[ticket.status];
                   const urgensiMeta = URGENSI_META[ticket.urgensi];
 
+                  const stepIndex =
+                    ticket.status === 'selesai' ? 2 : ticket.status === 'diproses' ? 1 : 0;
+                  const availablePhotos = [
+                    ticket.foto_rusak_url
+                      ? {
+                          label: 'Awal',
+                          url: ticket.foto_rusak_url,
+                          title: `Foto Awal Kerusakan · ${ticket.kode_tiket}`,
+                          subtitle: `${ticket.ruangan} — ${ticket.judul_kerusakan}`,
+                        }
+                      : null,
+                    ticket.foto_proses_url
+                      ? {
+                          label: 'Proses',
+                          url: ticket.foto_proses_url,
+                          title: `Foto Proses Pengerjaan · ${ticket.kode_tiket}`,
+                          subtitle: `Petugas: ${ticket.petugas_sarpras || 'Sie Sarpras'}`,
+                        }
+                      : null,
+                    ticket.foto_selesai_url
+                      ? {
+                          label: 'Selesai',
+                          url: ticket.foto_selesai_url,
+                          title: `Foto Hasil Selesai · ${ticket.kode_tiket}`,
+                          subtitle: `Biaya internal Sarpras: ${formatRupiah(ticket.biaya_perbaikan)}`,
+                        }
+                      : null,
+                  ].filter((p): p is NonNullable<typeof p> => Boolean(p));
+
                   return (
                     <div
                       key={ticket.id}
-                      className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-4"
+                      className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3"
                     >
                       {/* Top row */}
-                      <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-3">
-                        <div className="space-y-1.5 min-w-0">
-                          <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                            <span className="font-mono font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-800 border border-slate-200">
+                      <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-2.5">
+                        <div className="space-y-1 min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                            <span className="font-semibold tabular-nums px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200">
                               {ticket.kode_tiket}
                             </span>
                             <span
@@ -1306,33 +1267,30 @@ export default function SarprasPage() {
                             <span
                               className={`font-semibold px-2 py-0.5 rounded-md border ${urgensiMeta.badge}`}
                             >
-                              Urgensi: {urgensiMeta.label}
+                              {urgensiMeta.label}
                             </span>
-                            <span className="inline-flex items-center gap-1 font-semibold text-slate-700">
-                              <MapPin className="w-3.5 h-3.5 text-emerald-600" />
+                            <span className="inline-flex items-center gap-1 font-semibold text-slate-600">
+                              <MapPin className="w-3 h-3 text-emerald-600" />
                               {ticket.ruangan}
                             </span>
                             <span className="text-slate-400">&middot;</span>
                             <span className="text-slate-500 tabular-nums">
-                              Lapor {formatTanggalPendek(ticket.tanggal_lapor)}
+                              {formatTanggalPendek(ticket.tanggal_lapor)}
                             </span>
                           </div>
 
-                          <h3 className="text-sm sm:text-base font-bold text-slate-900">
+                          <h3 className="text-sm font-bold text-slate-900">
                             {ticket.judul_kerusakan}
                           </h3>
 
                           {linkedAsset && (
-                            <p className="text-xs text-slate-600">
-                              Aset terkait:{' '}
-                              <span className="font-mono text-emerald-800 font-semibold">
-                                {linkedAsset.kode_aset} ({linkedAsset.nama_barang})
-                              </span>
+                            <p className="text-[11px] text-slate-500">
+                              Aset: <span className="font-semibold text-emerald-700">{linkedAsset.kode_aset}</span> ({linkedAsset.nama_barang})
                             </p>
                           )}
 
                           {ticket.rincian && (
-                            <p className="text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+                            <p className="text-xs text-slate-600 line-clamp-2">
                               {ticket.rincian}
                             </p>
                           )}
@@ -1340,15 +1298,15 @@ export default function SarprasPage() {
 
                         {/* Action Buttons */}
                         {canEditSarpras && (
-                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          <div className="flex items-center gap-1.5 shrink-0">
                             {ticket.status === 'menunggu' && (
                               <button
                                 type="button"
                                 onClick={() => openExecModal('proses', ticket)}
-                                className="min-h-[40px] px-3.5 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-xl inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                                className="min-h-[34px] px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-xl inline-flex items-center gap-1 whitespace-nowrap"
                               >
                                 <Wrench className="w-3.5 h-3.5" />
-                                Proses Pengerjaan
+                                Proses
                               </button>
                             )}
 
@@ -1356,10 +1314,10 @@ export default function SarprasPage() {
                               <button
                                 type="button"
                                 onClick={() => openExecModal('proses', ticket)}
-                                className="min-h-[40px] px-3 py-2 bg-white hover:bg-amber-50 border border-amber-300 text-amber-800 text-xs font-semibold rounded-xl inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                                className="min-h-[34px] px-3 py-1.5 bg-white hover:bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold rounded-xl inline-flex items-center gap-1 whitespace-nowrap"
                               >
                                 <Edit3 className="w-3.5 h-3.5" />
-                                Update Proses
+                                Update
                               </button>
                             )}
 
@@ -1367,19 +1325,19 @@ export default function SarprasPage() {
                               <button
                                 type="button"
                                 onClick={() => openExecModal('selesai', ticket)}
-                                className="min-h-[40px] px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                                className="min-h-[34px] px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl inline-flex items-center gap-1 whitespace-nowrap"
                               >
                                 <CheckCircle2 className="w-3.5 h-3.5" />
-                                Tandai Selesai
+                                Selesai
                               </button>
                             ) : (
                               <button
                                 type="button"
                                 onClick={() => openExecModal('selesai', ticket)}
-                                className="min-h-[40px] px-3 py-2 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 text-xs font-semibold rounded-xl inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                                className="min-h-[34px] px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold rounded-xl inline-flex items-center gap-1 whitespace-nowrap"
                               >
                                 <Edit3 className="w-3.5 h-3.5" />
-                                Edit Selesai / Biaya
+                                Edit
                               </button>
                             )}
 
@@ -1394,156 +1352,101 @@ export default function SarprasPage() {
                                 })
                               }
                               aria-label={`Hapus tiket ${ticket.kode_tiket}`}
-                              className="min-h-[40px] min-w-[40px] px-2.5 py-2 bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-300 text-rose-600 rounded-xl inline-flex items-center justify-center shrink-0"
+                              className="min-h-[34px] min-w-[34px] bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-200 text-rose-600 rounded-xl inline-flex items-center justify-center shrink-0"
                             >
-                              <Trash2 className="w-4 h-4" />
+                              <Trash2 className="w-3.5 h-3.5" />
                             </button>
                           </div>
                         )}
                       </div>
 
-                      {/* 3-STAGE PHOTO TIMELINE: RUSAK -> PROSES -> SELESAI */}
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-100 text-xs">
-                        {/* Stage 1: Foto Rusak */}
-                        <div className="p-2.5 rounded-xl border border-slate-200 bg-slate-50/60 flex items-center gap-3">
-                          {ticket.foto_rusak_url ? (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setLightboxPhoto({
-                                  url: ticket.foto_rusak_url || '',
-                                  title: `Foto Awal Kerusakan · ${ticket.kode_tiket}`,
-                                  subtitle: `${ticket.ruangan} — ${ticket.judul_kerusakan}`,
-                                })
-                              }
-                              className="relative w-16 h-16 rounded-lg overflow-hidden border border-slate-300 shrink-0 group"
-                            >
-                              {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img
-                                src={ticket.foto_rusak_url}
-                                alt="Foto kerusakan awal"
-                                referrerPolicy="no-referrer"
-                                className="w-full h-full object-cover"
-                              />
-                              <span className="absolute inset-0 bg-slate-900/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white">
-                                <Eye className="w-4 h-4" />
-                              </span>
-                            </button>
-                          ) : (
-                            <div className="w-16 h-16 rounded-lg border border-dashed border-slate-300 bg-white flex items-center justify-center text-slate-400 shrink-0">
-                              <ImageIcon className="w-5 h-5" />
-                            </div>
+                      {/* Slim horizontal stepper + conditional thumbnails */}
+                      <div className="pt-2.5 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-[11px]">
+                        <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                          {['Rusak', 'Proses', 'Selesai'].map((lbl, idx) => {
+                            const done = idx <= stepIndex;
+                            return (
+                              <React.Fragment key={lbl}>
+                                <span
+                                  className={`inline-flex items-center gap-1 font-semibold ${
+                                    idx === stepIndex
+                                      ? ticket.status === 'selesai'
+                                        ? 'text-emerald-700'
+                                        : ticket.status === 'diproses'
+                                        ? 'text-amber-700'
+                                        : 'text-sky-700'
+                                      : done
+                                      ? 'text-emerald-700'
+                                      : 'text-slate-400'
+                                  }`}
+                                >
+                                  <span
+                                    className={`w-2 h-2 rounded-full ${
+                                      idx === stepIndex
+                                        ? ticket.status === 'selesai'
+                                          ? 'bg-emerald-600'
+                                          : ticket.status === 'diproses'
+                                          ? 'bg-amber-500'
+                                          : 'bg-sky-500'
+                                        : done
+                                        ? 'bg-emerald-500'
+                                        : 'bg-slate-200'
+                                    }`}
+                                  />
+                                  {lbl}
+                                </span>
+                                {idx < 2 && (
+                                  <span
+                                    className={`w-5 h-0.5 rounded-full ${
+                                      idx < stepIndex ? 'bg-emerald-400' : 'bg-slate-200'
+                                    }`}
+                                  />
+                                )}
+                              </React.Fragment>
+                            );
+                          })}
+                          {ticket.petugas_sarpras && (
+                            <span className="text-slate-500 ml-1 truncate">
+                              &middot; PJ: <strong className="text-slate-700 font-semibold">{ticket.petugas_sarpras}</strong>
+                            </span>
                           )}
-                          <div className="min-w-0">
-                            <span className="font-bold text-slate-800 block">1. Kondisi Rusak</span>
-                            <span className="text-[11px] text-slate-500 block">
-                              {ticket.foto_rusak_url
-                                ? 'Klik foto untuk perbesar'
-                                : 'Tanpa lampiran foto awal'}
+                          {(ticket.status === 'selesai' || ticket.biaya_perbaikan > 0) && (
+                            <span className="font-bold text-emerald-700 tabular-nums ml-1">
+                              &middot; {formatRupiah(ticket.biaya_perbaikan)}
                             </span>
-                            <span className="text-[11px] text-slate-500 tabular-nums">
-                              {formatTanggalPendek(ticket.tanggal_lapor)}
-                            </span>
-                          </div>
+                          )}
                         </div>
 
-                        {/* Stage 2: Foto Proses */}
-                        <div className="p-2.5 rounded-xl border border-slate-200 bg-slate-50/60 flex items-center gap-3">
-                          {ticket.foto_proses_url ? (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setLightboxPhoto({
-                                  url: ticket.foto_proses_url || '',
-                                  title: `Foto Proses Pengerjaan · ${ticket.kode_tiket}`,
-                                  subtitle: `Petugas: ${ticket.petugas_sarpras || 'Sie Sarpras'}`,
-                                })
-                              }
-                              className="relative w-16 h-16 rounded-lg overflow-hidden border border-amber-300 shrink-0 group"
-                            >
-                              {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img
-                                src={ticket.foto_proses_url}
-                                alt="Foto proses pengerjaan"
-                                referrerPolicy="no-referrer"
-                                className="w-full h-full object-cover"
-                              />
-                              <span className="absolute inset-0 bg-slate-900/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white">
-                                <Eye className="w-4 h-4" />
-                              </span>
-                            </button>
-                          ) : (
-                            <div className="w-16 h-16 rounded-lg border border-dashed border-slate-300 bg-white flex items-center justify-center text-slate-400 shrink-0">
-                              <Clock className="w-5 h-5" />
-                            </div>
-                          )}
-                          <div className="min-w-0">
-                            <span className="font-bold text-slate-800 block">2. Proses Perbaikan</span>
-                            {ticket.petugas_sarpras ? (
-                              <>
-                                <span className="text-[11px] text-amber-800 font-semibold block truncate">
-                                  PJ: {ticket.petugas_sarpras}
+                        {availablePhotos.length > 0 && (
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {availablePhotos.map((ph) => (
+                              <button
+                                key={ph.label}
+                                type="button"
+                                onClick={() =>
+                                  setLightboxPhoto({
+                                    url: ph.url,
+                                    title: ph.title,
+                                    subtitle: ph.subtitle,
+                                  })
+                                }
+                                title={`Foto ${ph.label}`}
+                                className="relative w-10 h-10 rounded-lg overflow-hidden border border-slate-200 hover:border-emerald-400 shrink-0 group"
+                              >
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                  src={ph.url}
+                                  alt={`Foto ${ph.label}`}
+                                  referrerPolicy="no-referrer"
+                                  className="w-full h-full object-cover"
+                                />
+                                <span className="absolute inset-0 bg-slate-900/35 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white">
+                                  <Eye className="w-3.5 h-3.5" />
                                 </span>
-                                <span className="text-[11px] text-slate-600 line-clamp-1">
-                                  {ticket.catatan_proses || formatTanggalPendek(ticket.tgl_proses)}
-                                </span>
-                              </>
-                            ) : (
-                              <span className="text-[11px] text-slate-500 block">
-                                Menunggu eksekusi Sarpras
-                              </span>
-                            )}
+                              </button>
+                            ))}
                           </div>
-                        </div>
-
-                        {/* Stage 3: Foto Selesai */}
-                        <div className="p-2.5 rounded-xl border border-slate-200 bg-slate-50/60 flex items-center gap-3">
-                          {ticket.foto_selesai_url ? (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setLightboxPhoto({
-                                  url: ticket.foto_selesai_url || '',
-                                  title: `Foto Hasil Selesai · ${ticket.kode_tiket}`,
-                                  subtitle: `Biaya internal Sarpras: ${formatRupiah(ticket.biaya_perbaikan)}`,
-                                })
-                              }
-                              className="relative w-16 h-16 rounded-lg overflow-hidden border border-emerald-300 shrink-0 group"
-                            >
-                              {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img
-                                src={ticket.foto_selesai_url}
-                                alt="Foto hasil perbaikan selesai"
-                                referrerPolicy="no-referrer"
-                                className="w-full h-full object-cover"
-                              />
-                              <span className="absolute inset-0 bg-slate-900/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white">
-                                <Eye className="w-4 h-4" />
-                              </span>
-                            </button>
-                          ) : (
-                            <div className="w-16 h-16 rounded-lg border border-dashed border-slate-300 bg-white flex items-center justify-center text-slate-400 shrink-0">
-                              <CheckCircle2 className="w-5 h-5" />
-                            </div>
-                          )}
-                          <div className="min-w-0">
-                            <span className="font-bold text-slate-800 block">3. Selesai &amp; Biaya</span>
-                            {ticket.status === 'selesai' ? (
-                              <>
-                                <span className="text-[11px] font-bold text-emerald-700 font-mono tabular-nums block">
-                                  {formatRupiah(ticket.biaya_perbaikan)}
-                                </span>
-                                <span className="text-[11px] text-slate-600 line-clamp-1">
-                                  {ticket.catatan_selesai || formatTanggalPendek(ticket.tgl_selesai)}
-                                </span>
-                              </>
-                            ) : (
-                              <span className="text-[11px] text-slate-500 block">
-                                Belum ditandai selesai
-                              </span>
-                            )}
-                          </div>
-                        </div>
+                        )}
                       </div>
                     </div>
                   );
@@ -1615,41 +1518,41 @@ export default function SarprasPage() {
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
-                <span className="text-slate-500 tabular-nums">
-                  Menampilkan <strong className="text-slate-800">{filteredInventaris.length}</strong> baris aset di{' '}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-2 border-t border-slate-100">
+                <span className="text-slate-500 tabular-nums text-[11px]">
+                  <strong className="text-slate-800">{filteredInventaris.length}</strong> aset di{' '}
                   <strong className="text-slate-800">{kirGroupedByRoom.length}</strong> ruangan
                 </span>
 
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="grid grid-cols-3 gap-2 w-full sm:w-auto">
                   <button
                     type="button"
                     disabled={filteredInventaris.length === 0}
                     onClick={() => setPrintPreviewMode('kir')}
-                    className="min-h-[38px] px-3 py-1.5 bg-white hover:bg-slate-50 disabled:opacity-50 border border-slate-300 text-slate-700 font-semibold rounded-xl inline-flex items-center gap-1.5"
+                    className="min-h-[36px] px-2.5 py-1.5 bg-white hover:bg-slate-50 disabled:opacity-50 border border-slate-200 text-slate-700 font-semibold rounded-xl inline-flex items-center justify-center gap-1 whitespace-nowrap"
                   >
-                    <Printer className="w-3.5 h-3.5 text-emerald-700" />
-                    Cetak KIR Ruangan
+                    <Printer className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                    <span className="truncate">Cetak KIR</span>
                   </button>
 
                   <button
                     type="button"
                     disabled={filteredInventaris.length === 0}
                     onClick={() => setPrintPreviewMode('labels')}
-                    className="min-h-[38px] px-3 py-1.5 bg-white hover:bg-slate-50 disabled:opacity-50 border border-slate-300 text-slate-700 font-semibold rounded-xl inline-flex items-center gap-1.5"
+                    className="min-h-[36px] px-2.5 py-1.5 bg-white hover:bg-slate-50 disabled:opacity-50 border border-slate-200 text-slate-700 font-semibold rounded-xl inline-flex items-center justify-center gap-1 whitespace-nowrap"
                   >
-                    <Tag className="w-3.5 h-3.5 text-amber-600" />
-                    Cetak Label Aset
+                    <Tag className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                    <span className="truncate">Cetak Label</span>
                   </button>
 
                   <button
                     type="button"
                     disabled={filteredInventaris.length === 0}
                     onClick={handleExportInventarisExcel}
-                    className="min-h-[38px] px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50 border border-emerald-200 text-emerald-800 font-semibold rounded-xl inline-flex items-center gap-1.5"
+                    className="min-h-[36px] px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50 border border-emerald-200 text-emerald-800 font-semibold rounded-xl inline-flex items-center justify-center gap-1 whitespace-nowrap"
                   >
-                    <FileSpreadsheet className="w-3.5 h-3.5" />
-                    Export Excel
+                    <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">Export Excel</span>
                   </button>
                 </div>
               </div>
@@ -1880,29 +1783,24 @@ export default function SarprasPage() {
         {/* TAB 3: REKAP BIAYA & PEMELIHARAAN ARSIP                   */}
         {/* ========================================================= */}
         {activeTab === 'rekap' && (
-          <div className="space-y-6">
-            {/* PEMELIHARAAN ARSIP FOTO LAMA */}
+          <div className="space-y-4">
+            {/* PEMELIHARAAN ARSIP FOTO (1 BARIS TIPIS) */}
             {canEditSarpras && (
-              <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4 text-xs">
-                <div className="space-y-1">
-                  <h2 className="text-sm sm:text-base font-bold text-slate-900">
-                    Pemeliharaan Arsip Foto Laporan Selesai
-                  </h2>
-                  <p className="text-slate-500">
-                    Bersihkan file foto dari laporan perbaikan yang sudah selesai lama agar penyimpanan tetap ringan. Catatan kerusakan, tanggal, petugas, dan biaya perbaikan tetap tersimpan utuh.
-                  </p>
-                </div>
+              <div className="bg-white rounded-2xl border border-slate-200 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+                <span className="font-bold text-slate-800 whitespace-nowrap">
+                  Arsip Foto Selesai
+                </span>
 
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  <div className="min-w-[190px]">
+                <div className="flex items-center gap-2">
+                  <div className="flex-1 sm:flex-initial sm:w-44">
                     <CustomDropdown
                       size="sm"
                       value={String(cleanupAgeMonths)}
                       onChange={(val) => setCleanupAgeMonths(Number(val))}
                       options={[
-                        { value: '6', label: 'Selesai > 6 Bulan Lalu' },
-                        { value: '3', label: 'Selesai > 3 Bulan Lalu' },
-                        { value: '0', label: 'Semua Laporan Selesai' },
+                        { value: '6', label: '> 6 Bulan Lalu' },
+                        { value: '3', label: '> 3 Bulan Lalu' },
+                        { value: '0', label: 'Semua Selesai' },
                       ]}
                     />
                   </div>
@@ -1910,29 +1808,24 @@ export default function SarprasPage() {
                     type="button"
                     disabled={cleanupCandidates.length === 0 || saving}
                     onClick={() => setCleanupConfirmOpen(true)}
-                    className="min-h-[40px] px-4 py-2 bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white font-bold rounded-xl whitespace-nowrap"
+                    className="min-h-[36px] px-3 py-1.5 bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white font-semibold rounded-xl whitespace-nowrap shrink-0 tabular-nums"
                   >
-                    Bersihkan Foto ({cleanupCandidates.length} tiket)
+                    Bersihkan ({cleanupCandidates.length})
                   </button>
                 </div>
               </div>
             )}
 
-            {/* PANEL REKAP BIAYA PERBAIKAN (TERISOLASI DI SARPRAS) */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                    <Wallet className="w-4 h-4 text-emerald-600" />
-                    Rekap Biaya Perbaikan Sarpras (Khusus Internal Sarpras)
-                  </h2>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Pencatatan biaya perbaikan &amp; pembelian bahan hanya tercatat di modul Sarpras dan tidak memotong saldo Keuangan Syahriyah pusat.
-                  </p>
-                </div>
+            {/* PANEL REKAP BIAYA PERBAIKAN */}
+            <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3.5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <h2 className="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2">
+                  <Wallet className="w-4 h-4 text-emerald-600 shrink-0" />
+                  Rekap Biaya Perbaikan
+                </h2>
 
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <div className="min-w-[155px]">
+                <div className="flex items-center gap-2 text-xs">
+                  <div className="flex-1 sm:flex-initial sm:w-36">
                     <CustomDropdown
                       size="sm"
                       align="right"
@@ -1940,7 +1833,7 @@ export default function SarprasPage() {
                       onChange={setRekapMonthFilter}
                       options={[
                         { value: 'semua', label: 'Semua Bulan' },
-                        ...rekapMonthOptions.map((m) => ({ value: m, label: `Periode ${m}` })),
+                        ...rekapMonthOptions.map((m) => ({ value: m, label: m })),
                       ]}
                     />
                   </div>
@@ -1948,32 +1841,31 @@ export default function SarprasPage() {
                     type="button"
                     disabled={rekapBiayaRows.length === 0}
                     onClick={handleExportBiayaExcel}
-                    className="min-h-[38px] px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50 border border-emerald-200 text-emerald-800 font-semibold rounded-xl inline-flex items-center gap-1.5"
+                    className="min-h-[36px] px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50 border border-emerald-200 text-emerald-800 font-semibold rounded-xl inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
                   >
                     <FileSpreadsheet className="w-3.5 h-3.5" />
-                    Export Excel Biaya
+                    Excel
                   </button>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50">
-                  <span className="text-slate-600 font-semibold block">
-                    Total Biaya ({rekapMonthFilter === 'semua' ? 'Semua Waktu' : rekapMonthFilter})
-                  </span>
-                  <strong className="text-lg font-bold text-slate-900 font-mono tabular-nums mt-1 block">
+              {/* Strip kompak 3 angka */}
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 grid grid-cols-3 divide-x divide-slate-200 text-center text-xs tabular-nums">
+                <div className="px-1.5">
+                  <span className="text-[10px] text-slate-500 block">Biaya</span>
+                  <strong className="font-bold text-slate-900 block truncate">
                     {formatRupiah(rekapTotalBiayaFiltered)}
                   </strong>
                 </div>
-                <div className="p-3.5 rounded-xl border border-emerald-200 bg-emerald-50/70">
-                  <span className="text-emerald-800 font-semibold block">Total Tiket Selesai</span>
-                  <strong className="text-lg font-bold text-emerald-950 tabular-nums mt-1 block">
-                    {rekapBiayaRows.length} perbaikan
+                <div className="px-1.5">
+                  <span className="text-[10px] text-slate-500 block">Selesai</span>
+                  <strong className="font-bold text-emerald-700 block">
+                    {rekapBiayaRows.length} tiket
                   </strong>
                 </div>
-                <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50">
-                  <span className="text-slate-600 font-semibold block">Total Nilai Aset Inventaris</span>
-                  <strong className="text-lg font-bold text-slate-900 font-mono tabular-nums mt-1 block">
+                <div className="px-1.5">
+                  <span className="text-[10px] text-slate-500 block">Nilai Aset</span>
+                  <strong className="font-bold text-slate-900 block truncate">
                     {formatRupiah(kpiStats.totalNilaiAset)}
                   </strong>
                 </div>
@@ -1984,49 +1876,75 @@ export default function SarprasPage() {
                   Belum ada catatan perbaikan selesai pada periode ini.
                 </p>
               ) : (
-                <div className="overflow-x-auto border border-slate-200 rounded-xl">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase text-[11px]">
-                        <th className="py-2.5 px-3.5">Tiket &amp; Tgl</th>
-                        <th className="py-2.5 px-3.5">Ruangan &amp; Kerusakan</th>
-                        <th className="py-2.5 px-3.5">Petugas &amp; Catatan</th>
-                        <th className="py-2.5 px-3.5 text-right">Biaya Perbaikan</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {rekapBiayaRows.map((r) => (
-                        <tr key={r.id}>
-                          <td className="py-2.5 px-3.5 whitespace-nowrap">
-                            <span className="font-mono font-bold text-slate-800 block">
-                              {r.kode_tiket}
-                            </span>
-                            <span className="text-[11px] text-slate-500 tabular-nums">
-                              {formatTanggalPendek(r.tgl_selesai || r.tanggal_lapor)}
-                            </span>
-                          </td>
-                          <td className="py-2.5 px-3.5">
-                            <span className="font-bold text-slate-900 block">
-                              {r.judul_kerusakan}
-                            </span>
-                            <span className="text-[11px] text-slate-500">{r.ruangan}</span>
-                          </td>
-                          <td className="py-2.5 px-3.5">
-                            <span className="font-semibold text-slate-700 block">
-                              {r.petugas_sarpras || '-'}
-                            </span>
-                            <span className="text-[11px] text-slate-500">
-                              {r.catatan_selesai || '-'}
-                            </span>
-                          </td>
-                          <td className="py-2.5 px-3.5 text-right font-mono font-bold text-slate-900 tabular-nums whitespace-nowrap">
-                            {formatRupiah(r.biaya_perbaikan)}
-                          </td>
+                <>
+                  {/* Mobile List Cards */}
+                  <div className="md:hidden divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+                    {rekapBiayaRows.map((r) => (
+                      <div key={r.id} className="p-3 bg-white flex items-start justify-between gap-3 text-xs">
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex items-center gap-1.5 text-[11px] text-slate-500 tabular-nums">
+                            <span className="font-semibold text-slate-700">{r.kode_tiket}</span>
+                            <span>&middot;</span>
+                            <span>{formatTanggalPendek(r.tgl_selesai || r.tanggal_lapor)}</span>
+                          </div>
+                          <p className="font-bold text-slate-900 truncate">{r.judul_kerusakan}</p>
+                          <p className="text-[11px] text-slate-500 truncate">
+                            {r.ruangan}
+                            {r.petugas_sarpras ? ` · ${r.petugas_sarpras}` : ''}
+                          </p>
+                        </div>
+                        <span className="font-bold text-emerald-700 tabular-nums whitespace-nowrap shrink-0">
+                          {formatRupiah(r.biaya_perbaikan)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Desktop Table */}
+                  <div className="hidden md:block overflow-x-auto border border-slate-200 rounded-xl">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase text-[11px]">
+                          <th className="py-2.5 px-3.5">Tiket &amp; Tgl</th>
+                          <th className="py-2.5 px-3.5">Ruangan &amp; Kerusakan</th>
+                          <th className="py-2.5 px-3.5">Petugas &amp; Catatan</th>
+                          <th className="py-2.5 px-3.5 text-right">Biaya</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {rekapBiayaRows.map((r) => (
+                          <tr key={r.id}>
+                            <td className="py-2.5 px-3.5 whitespace-nowrap">
+                              <span className="font-bold text-slate-800 block tabular-nums">
+                                {r.kode_tiket}
+                              </span>
+                              <span className="text-[11px] text-slate-500 tabular-nums">
+                                {formatTanggalPendek(r.tgl_selesai || r.tanggal_lapor)}
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-3.5">
+                              <span className="font-bold text-slate-900 block">
+                                {r.judul_kerusakan}
+                              </span>
+                              <span className="text-[11px] text-slate-500">{r.ruangan}</span>
+                            </td>
+                            <td className="py-2.5 px-3.5">
+                              <span className="font-semibold text-slate-700 block">
+                                {r.petugas_sarpras || '-'}
+                              </span>
+                              <span className="text-[11px] text-slate-500">
+                                {r.catatan_selesai || '-'}
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-3.5 text-right font-bold text-slate-900 tabular-nums whitespace-nowrap">
+                              {formatRupiah(r.biaya_perbaikan)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
             </div>
           </div>
@@ -2400,7 +2318,7 @@ export default function SarprasPage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block font-semibold text-slate-700 mb-1">
                       Tahun Perolehan
@@ -2410,31 +2328,37 @@ export default function SarprasPage() {
                       value={invTahun}
                       onChange={(e) => setInvTahun(e.target.value)}
                       placeholder={todayStr ? todayStr.slice(0, 4) : 'Tahun'}
-                      className="w-full px-3 py-2.5 border border-slate-300 rounded-xl bg-white text-slate-900 font-mono"
+                      className="w-full min-h-[38px] px-3 py-2 border border-slate-200 rounded-xl bg-white text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500"
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Sumber Dana</label>
-                    <input
-                      type="text"
+                    <CustomDropdown
+                      size="sm"
+                      align="right"
+                      label="Sumber Dana"
                       value={invSumber}
-                      onChange={(e) => setInvSumber(e.target.value)}
-                      placeholder="Kas Pondok / Wakaf / Hibah"
-                      className="w-full px-3 py-2.5 border border-slate-300 rounded-xl bg-white text-slate-900"
+                      onChange={setInvSumber}
+                      options={Array.from(
+                        new Set([
+                          ...SUMBER_DANA_SARPRAS,
+                          ...(invSumber && !SUMBER_DANA_SARPRAS.includes(invSumber) ? [invSumber] : []),
+                        ])
+                      ).map((s) => ({ value: s, label: s }))}
                     />
                   </div>
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">
-                      Nilai Satuan (Rp)
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      value={invNilai}
-                      onChange={(e) => setInvNilai(e.target.value)}
-                      className="w-full px-3 py-2.5 border border-slate-300 rounded-xl bg-white text-slate-900 font-mono tabular-nums"
-                    />
-                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Nilai Satuan (Rp)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={invNilai}
+                    onChange={(e) => setInvNilai(e.target.value)}
+                    className="w-full min-h-[38px] px-3 py-2 border border-slate-200 rounded-xl bg-white text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
                 </div>
 
                 <div>
@@ -2632,85 +2556,39 @@ export default function SarprasPage() {
         {/* ========================================================= */}
         {/* MODAL: KONFIRMASI HAPUS                                   */}
         {/* ========================================================= */}
-        {deleteConfirm && (
-          <div className="fixed inset-0 z-[65] bg-slate-900/60 flex items-center justify-center p-4">
-            <div className="bg-white w-full max-w-sm rounded-2xl border border-slate-200 shadow-xl p-5 space-y-4 text-xs">
-              <div className="flex items-start gap-3">
-                <div className="p-2 bg-rose-50 text-rose-600 rounded-xl shrink-0">
-                  <Trash2 className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900">Konfirmasi Hapus</h3>
-                  <p className="text-slate-600 mt-1">
-                    Yakin ingin menghapus{' '}
-                    <strong className="text-slate-900">{deleteConfirm.label}</strong>?{' '}
-                    {deleteConfirm.kind === 'laporan'
-                      ? 'File foto pada tiket ini juga akan dibersihkan.'
-                      : 'Tindakan ini tidak dapat dibatalkan.'}
-                  </p>
-                </div>
-              </div>
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setDeleteConfirm(null)}
-                  className="min-h-[38px] px-4 py-2 bg-white border border-slate-300 text-slate-700 font-semibold rounded-xl"
-                >
-                  Batal
-                </button>
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={() => void handleExecuteDelete()}
-                  className="min-h-[38px] px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl"
-                >
-                  {saving ? 'Menghapus...' : 'Ya, Hapus'}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+        {/* MODAL: KONFIRMASI HAPUS */}
+        <ConfirmModal
+          open={Boolean(deleteConfirm)}
+          variant="danger"
+          title="Konfirmasi Hapus"
+          description={
+            deleteConfirm
+              ? `Yakin ingin menghapus ${deleteConfirm.label}? ${
+                  deleteConfirm.kind === 'laporan'
+                    ? 'File foto pada tiket ini juga akan dibersihkan.'
+                    : 'Tindakan ini tidak dapat dibatalkan.'
+                }`
+              : ''
+          }
+          confirmLabel="Ya, Hapus"
+          cancelLabel="Batal"
+          loading={saving}
+          onConfirm={() => handleExecuteDelete()}
+          onCancel={() => setDeleteConfirm(null)}
+        />
 
-        {/* ========================================================= */}
-        {/* MODAL: KONFIRMASI BERSIHKAN FOTO LAMA                     */}
-        {/* ========================================================= */}
-        {cleanupConfirmOpen && (
-          <div className="fixed inset-0 z-[65] bg-slate-900/60 flex items-center justify-center p-4">
-            <div className="bg-white w-full max-w-md rounded-2xl border border-slate-200 shadow-xl p-5 space-y-4 text-xs">
-              <div className="flex items-start gap-3">
-                <div className="p-2 bg-amber-50 text-amber-600 rounded-xl shrink-0">
-                  <Trash2 className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900">
-                    Konfirmasi Bersihkan Foto Lama
-                  </h3>
-                  <p className="text-slate-600 mt-1">
-                    Akan menghapus file foto dari{' '}
-                    <strong>{cleanupCandidates.length} tiket selesai</strong>. Data teks laporan, ruangan, petugas, dan biaya perbaikan tetap tersimpan utuh.
-                  </p>
-                </div>
-              </div>
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setCleanupConfirmOpen(false)}
-                  className="min-h-[38px] px-4 py-2 bg-white border border-slate-300 text-slate-700 font-semibold rounded-xl"
-                >
-                  Batal
-                </button>
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={() => void handleExecuteCleanupPhotos()}
-                  className="min-h-[38px] px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl"
-                >
-                  {saving ? 'Membersihkan...' : 'Ya, Bersihkan Foto'}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+        {/* MODAL: KONFIRMASI BERSIHKAN FOTO LAMA */}
+        <ConfirmModal
+          open={cleanupConfirmOpen}
+          variant="warning"
+          title="Bersihkan Foto Lama"
+          description={`Akan menghapus file foto dari ${cleanupCandidates.length} tiket selesai. Catatan laporan, ruangan, petugas, dan biaya tetap tersimpan utuh.`}
+          confirmLabel="Ya, Bersihkan"
+          cancelLabel="Batal"
+          loading={saving}
+          onConfirm={() => handleExecuteCleanupPhotos()}
+          onCancel={() => setCleanupConfirmOpen(false)}
+        />
 
         {/* MODAL: CATAT PEKERJAAN SARPRAS (LANGSUNG SELESAI) */}
         {showDirectWorkModal && (

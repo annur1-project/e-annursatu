@@ -351,30 +351,64 @@ export default function KegiatanAgendaModal({
           </div>
 
           {activeFormat && (
-            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1.5">
+            <div className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-bold text-slate-800 flex items-center gap-1.5">
+                <span className="font-semibold text-slate-700 flex items-center gap-1.5 min-w-0 truncate">
                   <Layers className="w-3.5 h-3.5 siap-text-accent shrink-0" />
-                  Rincian Slot Terbentuk ({activeFormat.slots.length} Form Pengisi)
+                  <span className="truncate">
+                    Slot Terbentuk ({activeFormat.slots.length})
+                  </span>
                 </span>
                 {isEdit && (
-                  <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-700 cursor-pointer">
+                  <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-700 cursor-pointer shrink-0 whitespace-nowrap">
                     <input
                       type="checkbox"
                       checked={reapplySlotsOnEdit}
                       onChange={(e) => setReapplySlotsOnEdit(e.target.checked)}
                       className="rounded border-slate-300 siap-accent-control"
                     />
-                    Terapkan ulang slot format ini
+                    Terapkan ulang
                   </label>
                 )}
               </div>
-              <p className="text-[11px] text-slate-600 leading-relaxed">
-                {activeFormat.slots
-                  .slice()
-                  .sort((a, b) => a.urutan - b.urutan)
-                  .map((s) => `${s.urutan}. ${s.peran}`)
-                  .join(' · ')}
+              <p className="text-[11px] text-slate-500 leading-snug line-clamp-2">
+                {(() => {
+                  const sorted = activeFormat.slots
+                    .slice()
+                    .sort((a, b) => a.urutan - b.urutan);
+                  const parts: string[] = [];
+                  let i = 0;
+                  while (i < sorted.length) {
+                    const raw = (sorted[i].peran || '').trim();
+                    const match = raw.match(/^(.*?)\s+(\d+)$/);
+                    if (match) {
+                      const prefix = match[1].trim();
+                      const startNum = Number(match[2]);
+                      let endNum = startNum;
+                      let j = i + 1;
+                      while (j < sorted.length) {
+                        const nextRaw = (sorted[j].peran || '').trim();
+                        const nextMatch = nextRaw.match(/^(.*?)\s+(\d+)$/);
+                        if (
+                          nextMatch &&
+                          nextMatch[1].trim().toLowerCase() === prefix.toLowerCase() &&
+                          Number(nextMatch[2]) === endNum + 1
+                        ) {
+                          endNum = Number(nextMatch[2]);
+                          j += 1;
+                        } else {
+                          break;
+                        }
+                      }
+                      parts.push(endNum > startNum ? `${prefix} ${startNum}–${endNum}` : raw);
+                      i = j;
+                    } else {
+                      if (raw) parts.push(raw);
+                      i += 1;
+                    }
+                  }
+                  return parts.join(', ');
+                })()}
               </p>
             </div>
           )}
@@ -403,7 +437,7 @@ export default function KegiatanAgendaModal({
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+          <div className="space-y-3.5">
             <div>
               <CustomDatePicker
                 label="Tanggal Pelaksanaan"
@@ -412,28 +446,30 @@ export default function KegiatanAgendaModal({
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Jam Mulai
-              </label>
-              <input
-                type="time"
-                value={jamMulai}
-                onChange={(e) => setJamMulai(e.target.value)}
-                className="w-full min-h-[40px] px-3 py-2 text-xs sm:text-sm tabular-nums border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500"
-              />
-            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Jam Mulai
+                </label>
+                <input
+                  type="time"
+                  value={jamMulai}
+                  onChange={(e) => setJamMulai(e.target.value)}
+                  className="w-full min-h-[40px] px-3 py-2 text-xs sm:text-sm tabular-nums border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Jam Selesai
-              </label>
-              <input
-                type="time"
-                value={jamSelesai}
-                onChange={(e) => setJamSelesai(e.target.value)}
-                className="w-full min-h-[40px] px-3 py-2 text-xs sm:text-sm font-mono tabular-nums border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500"
-              />
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Jam Selesai
+                </label>
+                <input
+                  type="time"
+                  value={jamSelesai}
+                  onChange={(e) => setJamSelesai(e.target.value)}
+                  className="w-full min-h-[40px] px-3 py-2 text-xs sm:text-sm tabular-nums border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
             </div>
           </div>
 

@@ -18,7 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
-import { CustomDatePicker, CustomDropdown } from '@/components/ui';
+import { CustomDatePicker, CustomDropdown, ToggleSwitch } from '@/components/ui';
 import { useUnitConfig } from '@/components/UnitConfigProvider';
 import {
   ACTIVE_UNIT_KODE,
@@ -244,41 +244,27 @@ export function ModulAktifUnitTab({ isSuperAdmin, onToast }: ModulAktifUnitTabPr
           {MODUL_AKTIF_META.map((mod) => {
             const enabled = Boolean(draft[mod.key]);
             return (
-              <button
+              <div
                 key={mod.key}
-                type="button"
-                disabled={!isSuperAdmin}
-                onClick={() => handleToggle(mod.key)}
-                className={`text-left p-4 rounded-xl border transition-all flex items-start justify-between gap-3 ${
+                className={`p-3.5 rounded-xl border transition-colors flex items-center justify-between gap-3 ${
                   enabled
-                    ? 'bg-emerald-50/40 border-emerald-200 hover:border-emerald-300'
-                    : 'bg-slate-50 border-slate-200 opacity-75 hover:opacity-100'
-                } ${isSuperAdmin ? 'cursor-pointer' : 'cursor-not-allowed'}`}
+                    ? 'bg-emerald-50/40 border-emerald-200'
+                    : 'bg-slate-50 border-slate-200/80'
+                }`}
               >
                 <div className="min-w-0">
-                  <div className="text-xs font-bold text-slate-900">{mod.label}</div>
-                  <div className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
+                  <div className="text-xs font-bold text-slate-900 truncate">{mod.label}</div>
+                  <div className="text-[11px] text-slate-500 mt-0.5 line-clamp-2 leading-snug">
                     {mod.description}
                   </div>
-                  <div className="mt-1.5 text-[10px] font-mono text-slate-400">
-                    key: {mod.key}
-                  </div>
                 </div>
-                <span className="shrink-0 mt-0.5 flex flex-col items-end gap-1">
-                  {enabled ? (
-                    <ToggleRight className="w-7 h-7 siap-text-accent" />
-                  ) : (
-                    <ToggleLeft className="w-7 h-7 text-slate-400" />
-                  )}
-                  <span
-                    className={`text-[10px] font-bold ${
-                      enabled ? 'siap-text-accent' : 'text-slate-400'
-                    }`}
-                  >
-                    {enabled ? 'Aktif' : 'Off'}
-                  </span>
-                </span>
-              </button>
+                <ToggleSwitch
+                  size="sm"
+                  checked={enabled}
+                  disabled={!isSuperAdmin}
+                  onChange={() => handleToggle(mod.key)}
+                />
+              </div>
             );
           })}
         </div>

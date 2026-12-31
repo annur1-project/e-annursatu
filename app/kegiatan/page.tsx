@@ -11,6 +11,8 @@ import {
   CalendarPlus,
   Camera,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ClipboardCopy,
   Clock,
   Copy,
@@ -34,7 +36,7 @@ import {
   X,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
-import { CustomDatePicker, CustomDropdown } from '@/components/ui';
+import { ConfirmModal, CustomDatePicker, CustomDropdown, ToastNotification } from '@/components/ui';
 import { useAuth, TransparencyBanner } from '@/lib/auth';
 import KegiatanAgendaModal, {
   type PengurusAutocompleteOption,
@@ -115,6 +117,49 @@ const SLOT_STATUS_META: Record<StatusSlotPengisi, { label: string; cls: string }
   },
 };
 
+function summarizeFormatSlots(slots: { peran: string; urutan: number }[]): string {
+  const sorted = [...slots].sort((a, b) => a.urutan - b.urutan);
+  if (sorted.length === 0) return 'Belum ada slot pengisi';
+
+  const parts: string[] = [];
+  let i = 0;
+  while (i < sorted.length) {
+    const raw = (sorted[i].peran || '').trim();
+    const match = raw.match(/^(.*?)\s+(\d+)$/);
+    if (match) {
+      const prefix = match[1].trim();
+      const startNum = Number(match[2]);
+      let endNum = startNum;
+      let j = i + 1;
+      while (j < sorted.length) {
+        const nextRaw = (sorted[j].peran || '').trim();
+        const nextMatch = nextRaw.match(/^(.*?)\s+(\d+)$/);
+        if (
+          nextMatch &&
+          nextMatch[1].trim().toLowerCase() === prefix.toLowerCase() &&
+          Number(nextMatch[2]) === endNum + 1
+        ) {
+          endNum = Number(nextMatch[2]);
+          j += 1;
+        } else {
+          break;
+        }
+      }
+      if (endNum > startNum) {
+        parts.push(`${prefix} ${startNum}–${endNum}`);
+      } else {
+        parts.push(raw);
+      }
+      i = j;
+    } else {
+      if (raw) parts.push(raw);
+      i += 1;
+    }
+  }
+
+  return `${sorted.length} slot · ${parts.join(', ')}`;
+}
+
 function clearKegiatanLocalCache() {
   if (typeof window === 'undefined') return;
   try {
@@ -164,6 +209,7 @@ export default function KegiatanPage() {
   const [personelOptions, setPersonelOptions] = useState<PersonelOption[]>([]);
   const [pengurusOptions, setPengurusOptions] = useState<PengurusAutocompleteOption[]>([]);
   const [openRundownPjId, setOpenRundownPjId] = useState<string | null>(null);
+  const [expandedFormatIds, setExpandedFormatIds] = useState<Record<string, boolean>>({});
 
   // Filters
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -934,41 +980,31 @@ export default function KegiatanPage() {
     <div className="space-y-6">
       {/* AREA TAMPILAN LAYAR (DISembunyikan SAAT PRINT) */}
       <div className="print:hidden space-y-6">
-        {/* TOAST NOTIFICATIONS */}
-        {toasts.length > 0 && (
-          <div className="fixed bottom-20 md:bottom-auto md:top-5 left-4 right-4 md:left-auto md:right-6 z-[110] flex flex-col gap-2 md:max-w-sm pointer-events-none">
-            {toasts.map((t) => (
-              <div
-                key={t.id}
-                className={`pointer-events-auto px-3.5 py-2.5 rounded-xl border shadow-md text-xs flex items-center gap-2 bg-white ${
-                  t.type === 'error'
-                    ? 'border-rose-200 text-rose-800'
-                    : t.type === 'success'
-                    ? 'border-emerald-200 text-emerald-900'
-                    : 'border-slate-200 text-slate-800'
-                }`}
-              >
-                <CheckCircle2
-                  className={`w-4 h-4 shrink-0 ${
-                    t.type === 'error'
-                      ? 'text-rose-600'
-                      : t.type === 'success'
-                      ? 'text-emerald-600'
-                      : 'text-sky-600'
-                  }`}
-                />
-                <span className="min-w-0 flex-1 font-semibold truncate">
-                  {t.title}
-                  {t.message ? ` · ${t.message}` : ''}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
+        {/* TOAST NOTIFICATION */}
+        {(() => {
+          const activeToast = toasts[toasts.length - 1];
+          return (
+            <ToastNotification
+              open={Boolean(activeToast)}
+              variant={activeToast?.type || 'info'}
+              message={
+                activeToast
+                  ? activeToast.message
+                    ? `${activeToast.title} · ${activeToast.message}`
+                    : activeToast.title
+                  : ''
+              }
+              onClose={() => {
+                if (!activeToast) return;
+                setToasts((prev) => prev.filter((t) => t.id !== activeToast.id));
+              }}
+            />
+          );
+        })()}
 
         {/* HEADER MODUL */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-3.5">
-          <div className="flex items-start justify-between gap-3 min-w-0">
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex flex-col gap-3.5">
+          <div className="flex items-center justify-between gap-3 min-w-0">
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-10 h-10 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
                 <Calendar className="w-5 h-5" />
@@ -988,27 +1024,17 @@ export default function KegiatanPage() {
               disabled={loading}
               title="Muat Ulang"
               aria-label="Muat Ulang"
-              className="md:hidden w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 flex items-center justify-center shrink-0 transition-colors disabled:opacity-50"
+              className="w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 flex items-center justify-center shrink-0 transition-colors disabled:opacity-50"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
           </div>
 
-          <div className="flex items-center gap-2 w-full md:w-auto shrink-0">
-            <button
-              type="button"
-              onClick={handleRefresh}
-              disabled={loading}
-              title="Muat Ulang"
-              aria-label="Muat Ulang"
-              className="hidden md:flex w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 items-center justify-center shrink-0 transition-colors disabled:opacity-50"
-            >
-              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-            </button>
+          <div className={`grid gap-2 ${canEdit ? 'grid-cols-2 sm:flex sm:items-center sm:justify-end' : 'grid-cols-1 sm:flex sm:items-center sm:justify-end'}`}>
             <button
               type="button"
               onClick={handleExportExcel}
-              className="flex-1 md:flex-none min-h-[38px] justify-center px-3 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold rounded-xl inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              className="min-h-[38px] justify-center px-3 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold rounded-xl inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <FileSpreadsheet className="w-3.5 h-3.5 siap-text-accent" />
               Export Excel
@@ -1017,7 +1043,7 @@ export default function KegiatanPage() {
               <button
                 type="button"
                 onClick={() => setAgendaModal({ open: true, editing: null })}
-                className="flex-1 md:flex-none min-h-[38px] justify-center px-4 py-2 siap-btn-primary text-xs font-semibold rounded-xl shadow-xs inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                className="min-h-[38px] justify-center px-4 py-2 siap-btn-primary text-xs font-semibold rounded-xl shadow-xs inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
               >
                 <Plus className="w-4 h-4" />
                 Jadwalkan
@@ -1028,43 +1054,24 @@ export default function KegiatanPage() {
 
         <TransparencyBanner moduleLabel="Jadwal & Pengisi Kegiatan" isReadOnly={!canEdit} />
 
-        {/* 4 SUMMARY KPI CARDS */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-          <div className="bg-white p-4 rounded-2xl border border-slate-200">
-            <span className="text-xs font-semibold text-slate-500 block">Agenda Aktif / Terjadwal</span>
-            <strong className="text-2xl font-bold text-slate-900 tabular-nums mt-1 block">
-              {loading ? '...' : summaryStats.terjadwal}
-            </strong>
-            <span className="text-[11px] text-slate-500">Kegiatan rutin &amp; event mendatang</span>
-          </div>
-
-          <div className="bg-white p-4 rounded-2xl border border-slate-200">
-            <span className="text-xs font-semibold text-slate-500 block">Event Hari Besar Aktif</span>
-            <strong className="text-2xl font-bold text-amber-700 tabular-nums mt-1 block">
-              {loading ? '...' : summaryStats.eventBesarAktif}
-            </strong>
-            <span className="text-[11px] text-slate-500">Dilengkapi susunan kepanitiaan</span>
-          </div>
-
-          <div className="bg-white p-4 rounded-2xl border border-slate-200">
-            <span className="text-xs font-semibold text-slate-500 block">Kesiapan Pengisi Acara</span>
-            <strong className="text-2xl font-bold siap-text-accent tabular-nums mt-1 block">
-              {loading ? '...' : `${summaryStats.persenSiap}%`}
-            </strong>
-            <span className="text-[11px] text-slate-500 tabular-nums">
-              {summaryStats.totalSlotTerisi}/{summaryStats.totalSlotAktif} slot pengisi terisi
+        {/* RINGKASAN KPI 1 BARIS */}
+        <div className="bg-white rounded-xl border border-slate-200 px-4 py-2.5 flex items-center justify-between gap-2 text-xs sm:text-sm tabular-nums">
+          <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 text-slate-700">
+            <span>
+              <strong className="font-bold text-slate-900">{loading ? '...' : summaryStats.terjadwal}</strong> Agenda
+            </span>
+            <span className="text-slate-300">·</span>
+            <span>
+              <strong className="font-bold text-amber-700">{loading ? '...' : summaryStats.eventBesarAktif}</strong> Event
+            </span>
+            <span className="text-slate-300">·</span>
+            <span>
+              <strong className="font-bold text-slate-900">{loading ? '...' : summaryStats.selesaiCount}</strong> Arsip
             </span>
           </div>
-
-          <div className="bg-white p-4 rounded-2xl border border-slate-200">
-            <span className="text-xs font-semibold text-slate-500 block">Terlaksana &amp; Arsip</span>
-            <strong className="text-2xl font-bold text-slate-900 tabular-nums mt-1 block">
-              {loading ? '...' : summaryStats.selesaiCount}
-            </strong>
-            <span className="text-[11px] text-slate-500 tabular-nums">
-              {summaryStats.totalFoto} foto dokumentasi tersimpan
-            </span>
-          </div>
+          <span className="text-[11px] sm:text-xs font-semibold text-emerald-700 whitespace-nowrap shrink-0">
+            {loading ? '...' : `${summaryStats.persenSiap}% siap`}
+          </span>
         </div>
 
         {/* NAVIGATION TABS */}
@@ -2195,79 +2202,104 @@ export default function KegiatanPage() {
         {/* TAB 2: FORMAT PENGISI (TEMPLATE BUILDER) */}
         {mainTab === 'format' && (
           <div className="space-y-4">
-            <div className="bg-white p-5 rounded-2xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="bg-white p-4 rounded-2xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h2 className="text-sm sm:text-base font-bold text-slate-900">
-                  Master Format Pengisi Kegiatan Pondok
+                <h2 className="text-sm font-bold text-slate-900">
+                  Format Pengisi Kegiatan
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Atur jumlah dan urutan slot pengisi untuk tiap jenis kegiatan (contoh: Burdah dengan 1 Tawasul, 10 Fashl, dan Doa = 12 slot).
+                  Template urutan slot pengisi untuk jadwal rutin &amp; event besar.
                 </p>
               </div>
               {canEdit && (
                 <button
                   type="button"
                   onClick={() => setFormatModal({ open: true, editing: null })}
-                  className="min-h-[40px] px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                  className="min-h-[38px] px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
                 >
                   <Plus className="w-4 h-4" />
-                  Buat Format Baru
+                  Buat Format
                 </button>
               )}
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
               {formats.map((fmt) => {
                 const sortedSlots = [...fmt.slots].sort((a, b) => a.urutan - b.urutan);
+                const isExpanded = Boolean(expandedFormatIds[fmt.id]);
+                const summaryText = summarizeFormatSlots(sortedSlots);
                 return (
                   <div
                     key={fmt.id}
-                    className="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col justify-between gap-4"
+                    className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col justify-between gap-3"
                   >
-                    <div className="space-y-3">
+                    <div className="space-y-2.5">
                       <div className="flex items-start justify-between gap-2">
-                        <div>
+                        <div className="min-w-0">
                           <span className="text-[11px] text-slate-500 block">
                             {fmt.kategori_default === 'event_besar'
                               ? 'Event Besar'
-                              : 'Rutin Mingguan'}{' '}
-                            &middot;{' '}
-                            <span className="font-mono tabular-nums font-semibold siap-text-accent">
-                              {sortedSlots.length} Slot Pengisi
-                            </span>
+                              : 'Rutin Mingguan'}
                           </span>
                           <h3 className="text-sm font-bold text-slate-900 mt-0.5">
                             {fmt.nama_format}
                           </h3>
                         </div>
+                        <span className="px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 text-[11px] font-semibold tabular-nums whitespace-nowrap shrink-0">
+                          {sortedSlots.length} slot
+                        </span>
                       </div>
 
                       {fmt.deskripsi && (
-                        <p className="text-xs text-slate-600">{fmt.deskripsi}</p>
+                        <p className="text-xs text-slate-500 line-clamp-2">{fmt.deskripsi}</p>
                       )}
 
-                      <div className="border-t border-slate-100 pt-2.5">
-                        <span className="text-[11px] font-semibold text-slate-500 block mb-1.5">
-                          Urutan Slot Pengisi:
-                        </span>
-                        <div className="max-h-40 overflow-y-auto space-y-1 pr-1">
-                          {sortedSlots.map((slot) => (
-                            <div
-                              key={slot.id}
-                              className="text-xs text-slate-700 flex items-center gap-2 py-0.5"
+                      <div className="bg-slate-50 rounded-xl border border-slate-100 px-3 py-2 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-xs text-slate-700 tabular-nums line-clamp-2 min-w-0">
+                            {summaryText}
+                          </p>
+                          {sortedSlots.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedFormatIds((prev) => ({
+                                  ...prev,
+                                  [fmt.id]: !prev[fmt.id],
+                                }))
+                              }
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 hover:text-emerald-800 whitespace-nowrap shrink-0"
                             >
-                              <span className="w-5 font-mono tabular-nums text-[11px] text-slate-400 shrink-0">
-                                {String(slot.urutan).padStart(2, '0')}.
-                              </span>
-                              <span className="truncate">{slot.peran}</span>
-                            </div>
-                          ))}
+                              {isExpanded ? 'Tutup' : 'Rincian'}
+                              {isExpanded ? (
+                                <ChevronUp className="w-3.5 h-3.5" />
+                              ) : (
+                                <ChevronDown className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                          )}
                         </div>
+
+                        {isExpanded && sortedSlots.length > 0 && (
+                          <div className="border-t border-slate-200/70 pt-2 max-h-44 overflow-y-auto space-y-1 pr-1">
+                            {sortedSlots.map((slot) => (
+                              <div
+                                key={slot.id}
+                                className="text-xs text-slate-700 flex items-center gap-2 py-0.5"
+                              >
+                                <span className="w-5 tabular-nums text-[11px] text-slate-400 shrink-0">
+                                  {String(slot.urutan).padStart(2, '0')}.
+                                </span>
+                                <span className="truncate">{slot.peran}</span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     </div>
 
                     {canEdit && (
-                      <div className="border-t border-slate-100 pt-3 flex flex-wrap items-center justify-between gap-2">
+                      <div className="border-t border-slate-100 pt-2.5 flex items-center justify-between gap-2">
                         <button
                           type="button"
                           onClick={() =>
@@ -2277,7 +2309,7 @@ export default function KegiatanPage() {
                               presetFormatId: fmt.id,
                             })
                           }
-                          className="min-h-[36px] px-3 py-1.5 siap-btn-primary text-xs font-bold rounded-lg inline-flex items-center gap-1 whitespace-nowrap"
+                          className="min-h-[34px] px-3 py-1.5 siap-btn-primary text-xs font-semibold rounded-lg inline-flex items-center gap-1 whitespace-nowrap"
                         >
                           <CalendarPlus className="w-3.5 h-3.5" />
                           Jadwalkan
@@ -2288,6 +2320,7 @@ export default function KegiatanPage() {
                             type="button"
                             onClick={() => handleDuplicateFormat(fmt)}
                             title="Duplikat format"
+                            aria-label="Duplikat format"
                             className="p-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
                           >
                             <Copy className="w-3.5 h-3.5" />
@@ -2296,6 +2329,7 @@ export default function KegiatanPage() {
                             type="button"
                             onClick={() => setFormatModal({ open: true, editing: fmt })}
                             title="Ubah urutan & slot"
+                            aria-label="Ubah format"
                             className="p-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
                           >
                             <Edit3 className="w-3.5 h-3.5" />
@@ -2310,6 +2344,7 @@ export default function KegiatanPage() {
                               })
                             }
                             title="Hapus format"
+                            aria-label="Hapus format"
                             className="p-2 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -2341,7 +2376,7 @@ export default function KegiatanPage() {
                   type="month"
                   value={archiveMonth}
                   onChange={(e) => setArchiveMonth(e.target.value)}
-                  className="min-h-[38px] px-3 py-1.5 text-xs font-mono tabular-nums border border-slate-200 rounded-xl bg-white"
+                  className="min-h-[38px] px-3 py-1.5 text-xs tabular-nums border border-slate-200 rounded-xl bg-white"
                 />
                 {archiveMonth && (
                   <button
@@ -2564,33 +2599,20 @@ export default function KegiatanPage() {
       )}
 
       {/* MODAL KONFIRMASI HAPUS */}
-      {deleteConfirm && (
-        <div className="print:hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-sm p-5 space-y-4">
-            <h3 className="text-sm font-bold text-slate-900">Konfirmasi Hapus</h3>
-            <p className="text-xs text-slate-600">
-              Yakin ingin menghapus <strong>{deleteConfirm.label}</strong>? Tindakan ini tidak
-              dapat dibatalkan.
-            </p>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setDeleteConfirm(null)}
-                className="min-h-[38px] px-4 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                onClick={handleExecuteDelete}
-                className="min-h-[38px] px-4 py-1.5 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-xl"
-              >
-                Ya, Hapus
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmModal
+        open={Boolean(deleteConfirm)}
+        title="Konfirmasi Hapus"
+        description={
+          deleteConfirm
+            ? `Yakin ingin menghapus "${deleteConfirm.label}"? Tindakan ini tidak dapat dibatalkan.`
+            : ''
+        }
+        confirmLabel="Ya, Hapus"
+        cancelLabel="Batal"
+        variant="danger"
+        onConfirm={handleExecuteDelete}
+        onCancel={() => setDeleteConfirm(null)}
+      />
 
       {/* LIGHTBOX FOTO */}
       {lightboxUrl && (

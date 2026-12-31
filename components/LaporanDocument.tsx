@@ -1046,7 +1046,7 @@ export default function LaporanDocument({
 
           {/* Lampiran Scan Nota Pembelian & Bukti Transfer */}
           {showNotaLampiran && (
-            <div className="mt-6 pt-4 border-t border-slate-300">
+            <div data-siap-nota-lampiran-block="true" className="mt-6 pt-4 border-t border-slate-300">
               <div className="flex items-center justify-between gap-2 mb-3">
                 <h5 className="text-xs font-bold text-slate-900 uppercase tracking-wide">
                   Lampiran Scan Nota Pembelian &amp; Bukti Transfer ({bundle.keuangan.lampiranNotaList.length} Berkas)

@@ -1,19 +1,25 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarDays,
   ChevronLeft,
   ChevronRight,
-  Clock,
   MapPin,
   Moon,
   Plus,
+  RefreshCw,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
-import { CustomDropdown } from '@/components/ui';
+import {
+  ConfirmModal,
+  CustomDatePicker,
+  CustomDropdown,
+  ToastNotification,
+} from '@/components/ui';
 import { useAuth, TransparencyBanner } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
 import {
@@ -86,12 +92,40 @@ export default function KalenderPage() {
   const [nowTick, setNowTick] = useState<Date | null>(null);
 
   const [showModalAgenda, setShowModalAgenda] = useState(false);
+  const [formTanggal, setFormTanggal] = useState('');
   const [formJudul, setFormJudul] = useState('');
   const [formKategori, setFormKategori] = useState<KategoriAgendaKalender>('pondok');
   const [formWaktu, setFormWaktu] = useState('08:00 WIB');
   const [formLokasi, setFormLokasi] = useState('Aula Pondok');
   const [formCatatan, setFormCatatan] = useState('');
   const [savingAgenda, setSavingAgenda] = useState(false);
+
+  const [refreshing, setRefreshing] = useState(false);
+  const [showKoreksiMenu, setShowKoreksiMenu] = useState(false);
+  const koreksiRef = useRef<HTMLDivElement>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; judul: string } | null>(null);
+  const [toastState, setToastState] = useState<{
+    open: boolean;
+    message: string;
+    variant: 'success' | 'error' | 'info';
+  }>({ open: false, message: '', variant: 'success' });
+
+  const showToast = useCallback(
+    (message: string, variant: 'success' | 'error' | 'info' = 'success') => {
+      setToastState({ open: true, message, variant });
+    },
+    []
+  );
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (koreksiRef.current && !koreksiRef.current.contains(e.target as Node)) {
+        setShowKoreksiMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, []);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -113,16 +147,15 @@ export default function KalenderPage() {
     };
   }, []);
 
-  useEffect(() => {
-    let active = true;
-    const loadAll = async () => {
+  const loadAll = useCallback(async (isManual = false) => {
+    if (isManual) setRefreshing(true);
+    try {
       const localExt = readExtendedLocal();
       const [pengaturanRes, kustomRows, kegiatanRows] = await Promise.all([
         supabase.from('pengaturan_aplikasi').select('*').eq('id', 1).maybeSingle(),
         fetchKalenderAgenda(),
         fetchKegiatanAgenda(),
       ]);
-      if (!active) return;
 
       const row = pengaturanRes.data as Record<string, unknown> | null;
       const mergedAturan = mergeAturanOperasional(
@@ -146,12 +179,17 @@ export default function KalenderPage() {
 
       setAgendaKustom(kustomRows);
       setKegiatanAgenda(kegiatanRows);
-    };
-    loadAll();
-    return () => {
-      active = false;
-    };
-  }, []);
+      if (isManual) showToast('Data kalender diperbarui', 'success');
+    } catch {
+      if (isManual) showToast('Gagal memuat ulang kalender', 'error');
+    } finally {
+      if (isManual) setRefreshing(false);
+    }
+  }, [showToast]);
+
+  useEffect(() => {
+    void loadAll(false);
+  }, [loadAll]);
 
   const cells = useMemo(
     () => (todayIso ? computeMonthCalendarGrid(viewYear, viewMonth, koreksiHijriyah) : []),
@@ -335,6 +373,7 @@ export default function KalenderPage() {
     if (!canEdit) return;
     const clamped = Math.max(-2, Math.min(2, nextVal));
     setKoreksiHijriyah(clamped);
+    setShowKoreksiMenu(false);
 
     const nextState: PengaturanFormState = {
       ...pengaturanState,
@@ -358,133 +397,211 @@ export default function KalenderPage() {
       if (error && !isMissingColumnError(error)) {
         // local already updated
       }
+      showToast(
+        `Koreksi Hijriyah disetel ${clamped > 0 ? `+${clamped}` : clamped} hari`,
+        'success'
+      );
     } catch {
       // ignore if column not yet migrated
     }
   };
 
+  const handleOpenAddAgenda = () => {
+    setFormTanggal(selectedIso || todayIso);
+    setFormJudul('');
+    setFormKategori('pondok');
+    setFormWaktu('08:00 WIB');
+    setFormLokasi('Aula Pondok');
+    setFormCatatan('');
+    setShowModalAgenda(true);
+  };
+
   const handleSaveNewAgenda = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canEdit || !formJudul.trim()) return;
+    const targetTanggal = formTanggal || selectedIso;
+    if (!targetTanggal) return;
     setSavingAgenda(true);
-    const item: KalenderAgendaItem = {
-      id: createKalenderId(),
-      tanggal: selectedIso,
-      judul: formJudul.trim(),
-      kategori: formKategori,
-      waktu: formWaktu.trim(),
-      lokasi: formLokasi.trim(),
-      catatan: formCatatan.trim(),
-      created_at: new Date().toISOString(),
-    };
-    await saveKalenderAgenda(item, false);
-    setAgendaKustom((prev) => [...prev, item]);
-    setSavingAgenda(false);
-    setShowModalAgenda(false);
-    setFormJudul('');
-    setFormCatatan('');
+    try {
+      const item: KalenderAgendaItem = {
+        id: createKalenderId(),
+        tanggal: targetTanggal,
+        judul: formJudul.trim(),
+        kategori: formKategori,
+        waktu: formWaktu.trim(),
+        lokasi: formLokasi.trim(),
+        catatan: formCatatan.trim(),
+        created_at: new Date().toISOString(),
+      };
+      await saveKalenderAgenda(item, false);
+      setAgendaKustom((prev) => [...prev, item]);
+      const parts = parseIsoParts(targetTanggal);
+      setSelectedIso(targetTanggal);
+      setViewYear(parts.year);
+      setViewMonth(parts.month);
+      setShowModalAgenda(false);
+      setFormJudul('');
+      setFormCatatan('');
+      showToast('Agenda berhasil ditambahkan', 'success');
+    } catch {
+      showToast('Gagal menyimpan agenda', 'error');
+    } finally {
+      setSavingAgenda(false);
+    }
   };
 
-  const handleDeleteAgenda = async (id: string) => {
-    if (!canEdit) return;
-    await deleteKalenderAgenda(id);
-    setAgendaKustom((prev) => prev.filter((a) => a.id !== id));
+  const handleConfirmDeleteAgenda = async () => {
+    if (!canEdit || !deleteTarget) return;
+    try {
+      await deleteKalenderAgenda(deleteTarget.id);
+      setAgendaKustom((prev) => prev.filter((a) => a.id !== deleteTarget.id));
+      showToast('Agenda berhasil dihapus', 'success');
+    } catch {
+      showToast('Gagal menghapus agenda', 'error');
+    } finally {
+      setDeleteTarget(null);
+    }
   };
+
+  const prayerSlots = [
+    { label: 'Imsak', time: jadwalSholatToday.imsak },
+    { label: 'Subuh', time: jadwalSholatToday.subuh },
+    { label: 'Terbit', time: jadwalSholatToday.terbit },
+    { label: 'Dhuha', time: jadwalSholatToday.dhuha },
+    { label: 'Dzuhur', time: jadwalSholatToday.dzuhur },
+    { label: 'Ashar', time: jadwalSholatToday.ashar },
+    { label: 'Maghrib', time: jadwalSholatToday.maghrib },
+    { label: 'Isya', time: jadwalSholatToday.isya },
+  ];
+  const isViewingToday = Boolean(todayIso && selectedIso === todayIso);
 
   return (
     <div className="max-w-7xl mx-auto space-y-4">
+      <ToastNotification
+        open={toastState.open}
+        message={toastState.message}
+        variant={toastState.variant}
+        onClose={() => setToastState((prev) => ({ ...prev, open: false }))}
+      />
+
       <TransparencyBanner moduleLabel="Kalender Pendidikan & Agenda Pondok" isReadOnly={!canEdit} />
-      {/* Header Mengikuti Preset Tema Pondok + Jadwal Sholat Bululawang */}
-      <section
-        className="rounded-2xl text-white p-4 sm:p-6 shadow-md"
-        style={{
-          background:
-            'linear-gradient(135deg, var(--siap-sidebar, #064e3b) 0%, var(--siap-primary, #047857) 100%)',
-        }}
-      >
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 text-white/80 text-xs font-medium">
-              <MapPin className="w-3.5 h-3.5" />
-              <span>Bululawang, Kab. Malang (WIB)</span>
+
+      {/* Header Cerah Emerald Lembut + Jadwal Sholat Bululawang */}
+      <section className="rounded-2xl bg-emerald-50/60 border border-emerald-200/80 text-slate-900 p-4 sm:p-5 space-y-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 space-y-0.5">
+            <div className="flex items-center gap-1.5 text-emerald-700 text-[11px] font-medium">
+              <MapPin className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Bululawang, Kab. Malang (WIB)</span>
             </div>
-            <h1 className="text-lg sm:text-2xl font-extrabold tracking-tight">
+            <h1 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900">
               {todayIso ? formatHariPasaranIndo(todayIso) : 'Memuat tanggal...'}
             </h1>
-            <p className="text-sm sm:text-base font-semibold text-white/85 flex items-center gap-2">
-              <Moon className="w-4 h-4" />
+            <p className="text-xs sm:text-sm font-semibold text-emerald-800 flex items-center gap-1.5">
+              <Moon className="w-3.5 h-3.5 shrink-0" />
               {todayHijri.formatted} H
             </p>
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 w-full lg:w-auto">
-            <div className="bg-white/10 border border-white/15 rounded-xl px-4 py-2.5 backdrop-blur-xs w-full sm:w-auto">
-              <p className="text-[11px] text-white/80 font-medium">Waktu Sholat Berikutnya</p>
-              <div className="flex items-baseline justify-between w-full gap-3 mt-0.5">
-                <span className="text-base sm:text-lg font-extrabold text-white tabular-nums">
-                  {nextPrayerToday.nextName} {nextPrayerToday.nextTime} WIB
-                </span>
-                <span className="text-xs font-mono text-white/80 tabular-nums shrink-0">
-                  {nextPrayerToday.remainingFormatted}
-                </span>
-              </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <div ref={koreksiRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setShowKoreksiMenu((prev) => !prev)}
+                disabled={!canEdit}
+                title="Koreksi tanggal Hijriyah"
+                className="h-9 px-2.5 rounded-xl border border-emerald-200 bg-white hover:bg-emerald-50 text-slate-700 text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap disabled:opacity-60 transition-colors tabular-nums"
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Koreksi: {koreksiHijriyah > 0 ? `+${koreksiHijriyah}` : koreksiHijriyah}</span>
+              </button>
+
+              {showKoreksiMenu && canEdit && (
+                <div className="absolute right-0 top-full mt-1.5 z-30 w-40 bg-white border border-slate-200 rounded-xl shadow-lg p-1.5 space-y-0.5">
+                  <p className="px-2 py-1 text-[10px] font-semibold text-slate-400 uppercase tracking-wide">
+                    Koreksi Hijriyah
+                  </p>
+                  {[
+                    { value: -2, label: '-2 hari' },
+                    { value: -1, label: '-1 hari' },
+                    { value: 0, label: '0 (Standar)' },
+                    { value: 1, label: '+1 hari' },
+                    { value: 2, label: '+2 hari' },
+                  ].map((opt) => {
+                    const active = koreksiHijriyah === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => handleUpdateKoreksi(opt.value)}
+                        className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                          active
+                            ? 'bg-emerald-50 text-emerald-800 font-semibold'
+                            : 'text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
-            <div className="bg-white/10 border border-white/15 rounded-xl px-3 py-1.5 flex items-center gap-2 w-full sm:w-auto">
-              <span className="text-[11px] font-medium text-white/90 whitespace-nowrap shrink-0">
-                Koreksi Hijriyah:
-              </span>
-              <div className="min-w-[125px] flex-1">
-                <CustomDropdown
-                  size="sm"
-                  align="right"
-                  disabled={!canEdit}
-                  value={String(koreksiHijriyah)}
-                  onChange={(val) => handleUpdateKoreksi(Number(val))}
-                  options={[
-                    { value: '-2', label: '-2 hari' },
-                    { value: '-1', label: '-1 hari' },
-                    { value: '0', label: '0 (Standar)' },
-                    { value: '1', label: '+1 hari' },
-                    { value: '2', label: '+2 hari' },
-                  ]}
-                />
-              </div>
-            </div>
+            <button
+              type="button"
+              onClick={() => void loadAll(true)}
+              disabled={refreshing}
+              title="Muat Ulang"
+              aria-label="Muat Ulang"
+              className="w-9 h-9 rounded-xl border border-emerald-200 bg-white hover:bg-emerald-50 text-slate-600 flex items-center justify-center shrink-0 transition-colors disabled:opacity-50"
+            >
+              <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
+            </button>
           </div>
         </div>
 
-        {/* Strip Jadwal Sholat Bululawang pada tanggal terpilih */}
-        <div className="mt-4 pt-3 border-t border-white/15">
-          <div className="flex items-center justify-between text-[11px] text-white/80 mb-2">
-            <span className="flex items-center gap-1.5 font-semibold">
-              <Clock className="w-3.5 h-3.5" />
-              Jadwal Sholat Bululawang (
-              {selectedIso ? formatHariPasaranIndo(selectedIso) : 'Memuat...'})
-            </span>
+        {/* Highlight Waktu Sholat Berikutnya */}
+        <div className="bg-emerald-700 text-white rounded-xl px-4 py-3 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[11px] text-emerald-100 font-medium">Sholat Berikutnya</p>
+            <p className="text-base sm:text-lg font-bold tabular-nums leading-tight mt-0.5 truncate">
+              {nextPrayerToday.nextName} {nextPrayerToday.nextTime} WIB
+            </p>
           </div>
-          <div className="grid grid-cols-4 sm:grid-cols-8 gap-1.5 sm:gap-2">
-            {[
-              { label: 'Imsak', time: jadwalSholatToday.imsak },
-              { label: 'Subuh', time: jadwalSholatToday.subuh },
-              { label: 'Terbit', time: jadwalSholatToday.terbit },
-              { label: 'Dhuha', time: jadwalSholatToday.dhuha },
-              { label: 'Dzuhur', time: jadwalSholatToday.dzuhur },
-              { label: 'Ashar', time: jadwalSholatToday.ashar },
-              { label: 'Maghrib', time: jadwalSholatToday.maghrib },
-              { label: 'Isya', time: jadwalSholatToday.isya },
-            ].map((slot) => (
+          <span className="text-xs sm:text-sm font-semibold text-emerald-50 bg-emerald-800/70 px-2.5 py-1 rounded-lg tabular-nums shrink-0 whitespace-nowrap">
+            {nextPrayerToday.remainingFormatted}
+          </span>
+        </div>
+
+        {/* Grid 4x2 Jadwal Sholat */}
+        <div className="grid grid-cols-4 sm:grid-cols-8 gap-1.5 sm:gap-2">
+          {prayerSlots.map((slot) => {
+            const isNext =
+              isViewingToday &&
+              nextPrayerToday.nextName.toLowerCase() === slot.label.toLowerCase();
+            return (
               <div
                 key={slot.label}
-                className="bg-black/20 border border-white/10 rounded-lg px-2 py-1.5 text-center"
+                className={`rounded-xl px-2 py-2 text-center border transition-colors ${
+                  isNext
+                    ? 'bg-emerald-100/90 border-emerald-400 text-emerald-950'
+                    : 'bg-white border-emerald-100 text-slate-800'
+                }`}
               >
-                <p className="text-[10px] text-white/80">{slot.label}</p>
-                <p className="text-xs sm:text-sm font-bold text-white tabular-nums mt-0.5">
+                <p
+                  className={`text-[10px] font-medium ${
+                    isNext ? 'text-emerald-800 font-semibold' : 'text-slate-500'
+                  }`}
+                >
+                  {slot.label}
+                </p>
+                <p className="text-xs sm:text-sm font-bold tabular-nums mt-0.5">
                   {slot.time}
                 </p>
               </div>
-            ))}
-          </div>
+            );
+          })}
         </div>
       </section>
 
@@ -570,27 +687,17 @@ export default function KalenderPage() {
                       setViewMonth(cell.month);
                     }
                   }}
-                  style={
-                    isSelected
-                      ? {
-                          borderColor: 'var(--siap-primary, #047857)',
-                          backgroundColor: 'var(--siap-primary-soft)',
-                        }
-                      : isToday
-                      ? { borderColor: 'var(--siap-primary, #047857)' }
-                      : undefined
-                  }
                   className={`relative flex flex-col items-center justify-between rounded-xl p-1 sm:p-2 min-h-[58px] sm:min-h-[68px] border text-center transition-all ${
                     isSelected
-                      ? 'shadow-xs ring-1 ring-[var(--siap-primary,#047857)]'
+                      ? 'bg-emerald-50 border-emerald-500 ring-1 ring-emerald-500/30'
                       : isToday
-                      ? 'bg-slate-50/70'
+                      ? 'bg-slate-50/70 border-emerald-400'
                       : cell.inCurrentMonth
                       ? 'bg-white border-slate-100 hover:bg-slate-50'
                       : 'bg-slate-50/60 border-transparent opacity-45 hover:opacity-75'
                   }`}
                 >
-                  <div className="flex items-baseline justify-center gap-0.5 sm:gap-1 leading-none">
+                  <div className="flex items-baseline justify-center gap-1 sm:gap-1.5 leading-none">
                     <span className="text-[10px] sm:text-xs font-semibold siap-text-accent">
                       {cell.hijri.arabicDay}
                     </span>
@@ -637,19 +744,19 @@ export default function KalenderPage() {
             })}
           </div>
 
-          {/* Legenda Ringkas */}
-          <div className="mt-3 pt-3 border-t border-slate-100 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500">
+          {/* Legenda Ringkas 1 Baris */}
+          <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-center sm:justify-start gap-3 sm:gap-4 text-[11px] text-slate-500 whitespace-nowrap overflow-x-auto">
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-amber-400" />
-              Puasa Sunnah / Wajib
+              <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />
+              Puasa
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-sky-500" />
-              Agenda / Kegiatan Pondok
+              <span className="w-2 h-2 rounded-full bg-sky-500 shrink-0" />
+              Agenda Pondok
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-rose-500" />
-              Hari Besar Islam / Nasional
+              <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0" />
+              Hari Besar
             </span>
           </div>
         </section>
@@ -705,18 +812,15 @@ export default function KalenderPage() {
             {activeTab === 'agenda' && (
               <>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-slate-700">
-                    Agenda Tanggal {selectedIso.split('-').reverse().join('/')}
-                  </span>
+                  <span className="text-xs font-bold text-slate-700">Agenda</span>
                   {canEdit && (
                     <button
                       type="button"
-                      onClick={() => setShowModalAgenda(true)}
-                      style={{ backgroundColor: 'var(--siap-primary, #047857)' }}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-white text-xs font-bold hover:opacity-95"
+                      onClick={handleOpenAddAgenda}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors"
                     >
                       <Plus className="w-3.5 h-3.5" />
-                      Tambah Agenda
+                      Tambah
                     </button>
                   )}
                 </div>
@@ -752,7 +856,12 @@ export default function KalenderPage() {
                         {canEdit && item.sumber === 'kustom' && item.rawKustom && (
                           <button
                             type="button"
-                            onClick={() => handleDeleteAgenda(item.rawKustom!.id)}
+                            onClick={() =>
+                              setDeleteTarget({
+                                id: item.rawKustom!.id,
+                                judul: item.judul,
+                              })
+                            }
                             aria-label="Hapus agenda"
                             className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 shrink-0"
                           >
@@ -909,7 +1018,9 @@ export default function KalenderPage() {
             <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
               <div>
                 <h3 className="text-base font-bold text-slate-900">Tambah Agenda Pondok</h3>
-                <p className="text-xs text-slate-500">{formatHariPasaranIndo(selectedIso)}</p>
+                <p className="text-xs text-slate-500">
+                  {formTanggal ? formatHariPasaranIndo(formTanggal) : formatHariPasaranIndo(selectedIso)}
+                </p>
               </div>
               <button
                 type="button"
@@ -920,6 +1031,14 @@ export default function KalenderPage() {
               </button>
             </div>
             <form onSubmit={handleSaveNewAgenda} className="p-5 space-y-3">
+              <div>
+                <CustomDatePicker
+                  label="Tanggal"
+                  size="sm"
+                  value={formTanggal || selectedIso}
+                  onChange={setFormTanggal}
+                />
+              </div>
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">Judul Agenda</label>
                 <input
@@ -954,7 +1073,7 @@ export default function KalenderPage() {
                     value={formWaktu}
                     onChange={(e) => setFormWaktu(e.target.value)}
                     placeholder="08:00 WIB"
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg outline-none siap-ring-focus"
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg outline-none tabular-nums siap-ring-focus"
                   />
                 </div>
               </div>
@@ -998,6 +1117,22 @@ export default function KalenderPage() {
           </div>
         </div>
       )}
+
+      {/* Modal Konfirmasi Hapus Agenda */}
+      <ConfirmModal
+        open={Boolean(deleteTarget)}
+        title="Hapus Agenda"
+        description={
+          deleteTarget
+            ? `Yakin ingin menghapus agenda "${deleteTarget.judul}"?`
+            : ''
+        }
+        confirmLabel="Ya, Hapus"
+        cancelLabel="Batal"
+        variant="danger"
+        onConfirm={handleConfirmDeleteAgenda}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }

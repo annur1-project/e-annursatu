@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import LaporanDocument from '@/components/LaporanDocument';
-import { CustomDatePicker } from '@/components/ui';
+import { CustomDatePicker, CustomDropdown, ToggleSwitch } from '@/components/ui';
 import { TransparencyBanner, useAuth } from '@/lib/auth';
 import { getTahunAjaranForDate } from '@/lib/pengaturan';
 import { supabase } from '@/lib/supabase';
@@ -831,6 +831,13 @@ export default function PusatLaporanPage() {
   const [showNotaLampiran, setShowNotaLampiran] = useState<boolean>(true);
   const [useDigitalSignature, setUseDigitalSignature] = useState<boolean>(true);
   const [mobilePreviewOpen, setMobilePreviewOpen] = useState<boolean>(false);
+  const [divAccordionOpen, setDivAccordionOpen] = useState<boolean>(false);
+  const a4OuterRef = useRef<HTMLDivElement>(null);
+  const a4InnerRef = useRef<HTMLDivElement>(null);
+  const [a4Scale, setA4Scale] = useState<{ scale: number; height: number | null }>({
+    scale: 1,
+    height: null,
+  });
 
   const [rawData, setRawData] = useState<AllLaporanRawData | null>(null);
   const [extraRaw, setExtraRaw] = useState<ExtraRawData>({
@@ -3623,7 +3630,7 @@ export default function PusatLaporanPage() {
       if (docRoot) {
         docRoot
           .querySelectorAll(
-            '[data-siap-personalia-clone="true"], [data-siap-approval-clone="true"], [data-siap-extra-clone="true"], [data-siap-kamar-grid="true"], [data-siap-kegiatan-table-clone="true"], [data-siap-kegiatan-foto-clone="true"], [data-siap-dapur-extra-clone="true"], [data-siap-chart-clone="true"], [data-siap-std-chart="true"], [data-siap-dapur-trend-inject="true"], [data-siap-kamar-total="true"], [data-siap-perizinan-clone="true"], [data-siap-tunggakan-clone="true"], [data-siap-cakupan-clone="true"], [data-siap-reordered-col-clone="true"]'
+            '[data-siap-personalia-clone="true"], [data-siap-approval-clone="true"], [data-siap-extra-clone="true"], [data-siap-nota-clone="true"], [data-siap-kamar-grid="true"], [data-siap-kegiatan-table-clone="true"], [data-siap-kegiatan-foto-clone="true"], [data-siap-dapur-extra-clone="true"], [data-siap-chart-clone="true"], [data-siap-std-chart="true"], [data-siap-dapur-trend-inject="true"], [data-siap-kamar-total="true"], [data-siap-perizinan-clone="true"], [data-siap-tunggakan-clone="true"], [data-siap-cakupan-clone="true"], [data-siap-reordered-col-clone="true"]'
           )
           .forEach((node) => node.remove());
         docRoot
@@ -3762,17 +3769,22 @@ export default function PusatLaporanPage() {
       const printBody = document.querySelector<HTMLElement>('[data-siap-print-body="true"]');
       if (!printShell || !tocSection || !printBody) return;
 
+      const rawScale =
+        printBody.offsetWidth > 100 && printBody.getBoundingClientRect().width > 50
+          ? printBody.getBoundingClientRect().width / printBody.offsetWidth
+          : 1;
+      const invScale = rawScale > 0.1 && rawScale < 1.5 ? 1 / rawScale : 1;
+
       const theadEl = printShell.querySelector<HTMLElement>(':scope > thead');
-      const kopHeightPx = theadEl && theadEl.getBoundingClientRect().height > 20
-        ? theadEl.getBoundingClientRect().height
-        : 74;
+      const rawKopH = theadEl ? theadEl.getBoundingClientRect().height * invScale : 0;
+      const kopHeightPx = rawKopH > 20 ? rawKopH : 74;
       // Tinggi A4 (297mm) - margin atas/bawah (18mm) = 279mm (~1054px) dikurangi kop ringkas
       const usablePagePx = Math.max(760, 1054 - kopHeightPx - 14);
-      const isLayoutVisible = printBody.getBoundingClientRect().width > 100;
+      const isLayoutVisible = printBody.offsetWidth > 100 || printBody.getBoundingClientRect().width > 100;
 
       let currentPage = showCoverAndApproval ? 2 : 1;
       if (showCoverAndApproval) {
-        const tocHeight = isLayoutVisible ? tocSection.getBoundingClientRect().height : 0;
+        const tocHeight = isLayoutVisible ? tocSection.getBoundingClientRect().height * invScale : 0;
         const tocPages =
           tocHeight > 0 ? Math.max(1, Math.ceil((tocHeight - 12) / usablePagePx)) : 1;
         currentPage += tocPages;
@@ -3810,12 +3822,13 @@ export default function PusatLaporanPage() {
           sec.querySelectorAll<HTMLElement>('[data-siap-toc-target]')
         );
         const secRect = isLayoutVisible ? sec.getBoundingClientRect() : null;
+        const secUnscaledH = secRect ? secRect.height * invScale : 0;
 
         nestedTargets.forEach((nested) => {
           const nKey = nested.getAttribute('data-siap-toc-target');
           if (!nKey || pageMap.has(nKey)) return;
           if (secRect && isLayoutVisible) {
-            const relTop = Math.max(0, nested.getBoundingClientRect().top - secRect.top);
+            const relTop = Math.max(0, (nested.getBoundingClientRect().top - secRect.top) * invScale);
             pageMap.set(nKey, secStartPage + Math.floor(relTop / usablePagePx));
           } else {
             pageMap.set(nKey, secStartPage);
@@ -3829,8 +3842,8 @@ export default function PusatLaporanPage() {
           sec.getAttribute('data-siap-approval') === 'true'
         ) {
           secPages = 1;
-        } else if (secRect && secRect.height > 20) {
-          secPages = Math.max(1, Math.ceil((secRect.height - 16) / usablePagePx));
+        } else if (secUnscaledH > 20) {
+          secPages = Math.max(1, Math.ceil((secUnscaledH - 16) / usablePagePx));
         }
         currentPage += secPages;
       });
@@ -6344,6 +6357,44 @@ export default function PusatLaporanPage() {
       }
     }
 
+    // 3a. Pindahkan Lampiran Nota Keuangan dari dalam Bab II ke setelah Bab XIII (atau bab terakhir) & tepat sebelum Lembar Pengesahan
+    if (showNotaLampiran && bundle.keuangan.lampiranNotaList.length > 0) {
+      const origNotaBlock = searchContainer.querySelector<HTMLElement>(
+        '[data-siap-nota-lampiran-block="true"]'
+      );
+      if (origNotaBlock) {
+        const notaSection = document.createElement('section');
+        notaSection.setAttribute('data-siap-nota-clone', 'true');
+        notaSection.setAttribute('data-siap-page-start', 'true');
+        notaSection.setAttribute('data-siap-toc-target', 'lampiran-nota');
+        notaSection.className =
+          'break-before-page print:break-before-page mt-6 pt-2 print:mt-0 space-y-3 bg-white';
+        notaSection.innerHTML = origNotaBlock.innerHTML;
+
+        origNotaBlock.setAttribute('data-siap-hidden-dup', 'true');
+
+        const activeExtraWrap = searchContainer.querySelector<HTMLElement>(
+          '[data-siap-extra-clone="true"]'
+        );
+        const currentApproval =
+          searchContainer.querySelector<HTMLElement>(
+            '[data-siap-approval-clone="true"]'
+          ) || approvalEl;
+        const lastBaseDivEl =
+          outermostDivSections[outermostDivSections.length - 1] || null;
+
+        if (activeExtraWrap && activeExtraWrap.parentElement) {
+          activeExtraWrap.insertAdjacentElement('afterend', notaSection);
+        } else if (currentApproval && currentApproval.parentElement) {
+          currentApproval.parentElement.insertBefore(notaSection, currentApproval);
+        } else if (lastBaseDivEl && lastBaseDivEl.parentElement) {
+          lastBaseDivEl.insertAdjacentElement('afterend', notaSection);
+        } else {
+          searchContainer.appendChild(notaSection);
+        }
+      }
+    }
+
     // 3b. Pastikan seluruh daftar bernomor 2 kolom mengalir ke bawah dulu (Kolom Kiri 1..N/2, Kolom Kanan N/2+1..N)
     Array.from(searchContainer.querySelectorAll<HTMLElement>('div, ul, ol')).forEach((gridEl) => {
       if (gridEl.closest('[data-siap-hidden-dup="true"]')) return;
@@ -6673,10 +6724,11 @@ export default function PusatLaporanPage() {
     tocTargetMappings.forEach(([el, tocKey]) => {
       if (el) el.setAttribute('data-siap-toc-target', tocKey);
     });
-    if (div2El) {
+    if (!searchContainer.querySelector('[data-siap-nota-clone="true"]') && div2El) {
       const notaTarget = Array.from(
         div2El.querySelectorAll<HTMLElement>('h3, h4, h5, p, div')
       ).find((el) => {
+        if (el.closest('[data-siap-hidden-dup="true"]')) return false;
         const txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
         return /Lampiran\s+(?:Scan\s+)?Nota\s+(?:Pembelian|Keuangan)/i.test(txt) && txt.length < 180;
       });
@@ -6777,6 +6829,42 @@ export default function PusatLaporanPage() {
     activeRange.start,
     activeRange.end,
   ]);
+
+  useEffect(() => {
+    const outer = a4OuterRef.current;
+    const inner = a4InnerRef.current;
+    if (!outer || !inner) return;
+
+    const recalc = () => {
+      if (typeof window === 'undefined') return;
+      if (window.matchMedia('(min-width: 1024px)').matches) {
+        setA4Scale((prev) =>
+          prev.scale === 1 && prev.height === null ? prev : { scale: 1, height: null }
+        );
+        return;
+      }
+      const availableW = outer.clientWidth;
+      if (availableW <= 0) return;
+      const baseW = 794;
+      const nextScale = Math.min(1, availableW / baseW);
+      const nextHeight = Math.ceil(inner.scrollHeight * nextScale);
+      setA4Scale((prev) =>
+        Math.abs(prev.scale - nextScale) < 0.005 && prev.height === nextHeight
+          ? prev
+          : { scale: nextScale, height: nextHeight }
+      );
+    };
+
+    recalc();
+    const ro = new ResizeObserver(recalc);
+    ro.observe(outer);
+    ro.observe(inner);
+    window.addEventListener('resize', recalc);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', recalc);
+    };
+  }, [mobilePreviewOpen, loading, bundle, scope, selectedDivisions, showCoverAndApproval, showNotaLampiran, useDigitalSignature]);
 
   const handleRefresh = () => {
     setRefreshing(true);
@@ -7817,44 +7905,46 @@ export default function PusatLaporanPage() {
       {/* ================================================================= */}
       {/* HEADER & TOMBOL EKSPOR (HIDDEN SAAT PRINT PDF)                    */}
       {/* ================================================================= */}
-      <div className="print:hidden bg-white border border-slate-200 rounded-xl p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
-            Pusat Laporan Pondok
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Laporan gabungan seluruh divisi & laporan per divisi siap cetak PDF atau ekspor Excel.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5 shrink-0">
+      <div className="print:hidden bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-3">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="text-lg sm:text-2xl font-extrabold text-slate-900 tracking-tight">
+              Pusat Laporan Pondok
+            </h1>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Laporan gabungan &amp; per divisi siap cetak A4 PDF atau ekspor Excel.
+            </p>
+          </div>
           <button
             type="button"
             onClick={handleRefresh}
             disabled={refreshing || loading}
-            className="inline-flex items-center justify-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+            aria-label="Perbarui data laporan"
+            title="Perbarui Data"
+            className="w-9 h-9 rounded-xl border border-slate-200 bg-white text-slate-600 hover:text-emerald-700 hover:bg-emerald-50 hover:border-emerald-200 inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer disabled:opacity-50"
           >
             <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
-            Perbarui Data
           </button>
+        </div>
 
+        <div className="grid grid-cols-2 gap-2.5 sm:flex sm:items-center sm:justify-end">
           <button
             type="button"
             onClick={handleDownloadExcel}
             disabled={!bundle}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 sm:py-2 text-xs font-semibold rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50"
           >
-            <FileSpreadsheet className="w-4 h-4" />
-            Unduh Excel (.xlsx)
+            <FileSpreadsheet className="w-4 h-4 shrink-0" />
+            Unduh Excel
           </button>
 
           <button
             type="button"
             onClick={handlePrintPdf}
             disabled={!bundle}
-            className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 text-xs font-bold rounded-lg bg-emerald-700 text-white hover:bg-emerald-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 sm:py-2 text-xs font-bold rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50"
           >
-            <Printer className="w-4 h-4" />
+            <Printer className="w-4 h-4 shrink-0" />
             Cetak / Simpan PDF
           </button>
         </div>
@@ -8019,111 +8109,118 @@ export default function PusatLaporanPage() {
 
           {/* Kanan: Jenis Laporan (Gabungan vs Per Divisi) */}
           <div className="space-y-3">
-            <div className="space-y-2.5">
+            <div className="space-y-2">
               <div className="w-full flex items-center gap-2 text-xs font-bold text-slate-700">
-                <Layers className="w-4 h-4 text-emerald-700 shrink-0" />
-                <span>2. Pilih Cakupan Laporan</span>
+                <Layers className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>2. Cakupan &amp; Jenis Laporan</span>
               </div>
 
-              <div className="space-y-2 w-full">
-                <div className="grid grid-cols-2 gap-2 w-full">
-                  <label className="w-full inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 min-w-0">
-                    <input
-                      type="checkbox"
-                      checked={showCoverAndApproval}
-                      onChange={(e) => setShowCoverAndApproval(e.target.checked)}
-                      className="rounded border-slate-300 text-emerald-700 focus:ring-emerald-600 shrink-0"
-                    />
-                    <span className="truncate">Sampul &amp; Pengesahan</span>
-                  </label>
-
-                  <label className="w-full inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 min-w-0">
-                    <input
-                      type="checkbox"
-                      checked={showNotaLampiran}
-                      onChange={(e) => setShowNotaLampiran(e.target.checked)}
-                      className="rounded border-slate-300 text-emerald-700 focus:ring-emerald-600 shrink-0"
-                    />
-                    <span className="truncate">
-                      Lampiran Nota
-                      {bundle ? ` (${bundle.keuangan.lampiranNotaList.length})` : ''}
-                    </span>
-                  </label>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 w-full">
+                <div className="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+                  <span className="text-xs font-medium text-slate-700 whitespace-nowrap">
+                    Sampul &amp; TTD
+                  </span>
+                  <ToggleSwitch
+                    size="sm"
+                    checked={showCoverAndApproval}
+                    onChange={setShowCoverAndApproval}
+                  />
                 </div>
 
-                <label className="w-full inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 min-w-0">
-                  <input
-                    type="checkbox"
-                    checked={useDigitalSignature}
-                    onChange={(e) => setUseDigitalSignature(e.target.checked)}
-                    className="rounded border-slate-300 text-emerald-700 focus:ring-emerald-600 shrink-0"
+                <div className="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+                  <span className="text-xs font-medium text-slate-700 whitespace-nowrap tabular-nums">
+                    Lampiran Nota{bundle ? ` (${bundle.keuangan.lampiranNotaList.length})` : ''}
+                  </span>
+                  <ToggleSwitch
+                    size="sm"
+                    checked={showNotaLampiran}
+                    onChange={setShowNotaLampiran}
                   />
-                  <span>Pakai TTD &amp; Stempel Digital</span>
-                </label>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+                  <span className="text-xs font-medium text-slate-700 whitespace-nowrap">
+                    Stempel Digital
+                  </span>
+                  <ToggleSwitch
+                    size="sm"
+                    checked={useDigitalSignature}
+                    onChange={setUseDigitalSignature}
+                  />
+                </div>
               </div>
             </div>
 
-            <div className="border-t border-slate-200 pt-3 space-y-2">
-              <span className="block text-[11px] font-semibold text-slate-600">
-                Pilih Jenis Laporan:
-              </span>
-              <div className="grid grid-cols-2 w-full gap-1.5 sm:flex sm:flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => setScope('gabungan')}
-                  className={`col-span-2 sm:col-span-1 w-full sm:w-auto px-3 py-2 sm:py-1.5 text-xs font-bold rounded-lg border transition-colors text-center cursor-pointer ${
-                    scope === 'gabungan'
-                      ? 'bg-emerald-700 border-emerald-700 text-white'
-                      : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                  }`}
-                >
-                  Laporan Gabungan (Semua Divisi)
-                </button>
-
-                {ALL_DIVISIONS.map((div) => (
-                  <button
-                    key={div.key}
-                    type="button"
-                    onClick={() => setScope(div.key)}
-                    className={`w-full sm:w-auto px-3 py-2 sm:py-1.5 text-xs font-medium rounded-lg border transition-colors text-left sm:text-center truncate cursor-pointer ${
-                      scope === div.key
-                        ? 'bg-emerald-700 border-emerald-700 text-white font-bold'
-                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                    }`}
-                  >
-                    {div.shortLabel}
-                  </button>
-                ))}
-              </div>
+            <div className="border-t border-slate-100 pt-3 space-y-2">
+              <label className="block text-[11px] font-semibold text-slate-600">
+                Pilih Jenis Laporan
+              </label>
+              <CustomDropdown
+                value={scope}
+                onChange={(val) => setScope(val as ExtendedScope)}
+                options={[
+                  { value: 'gabungan', label: 'Laporan Gabungan' },
+                  ...ALL_DIVISIONS.map((div) => ({
+                    value: div.key,
+                    label: div.shortLabel,
+                  })),
+                ]}
+                placeholder="Pilih jenis laporan..."
+              />
             </div>
 
             {scope === 'gabungan' && (
-              <div className="pt-2 border-t border-slate-100">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-[11px] font-semibold text-slate-500">
-                    Divisi yang dimuat dalam Laporan Gabungan ({selectedDivisions.length}/{ALL_DIVISIONS.length}):
+              <div className="border border-slate-200 rounded-xl overflow-hidden bg-white">
+                <button
+                  type="button"
+                  onClick={() => setDivAccordionOpen((prev) => !prev)}
+                  className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 transition-colors cursor-pointer"
+                >
+                  <span className="tabular-nums">
+                    Pilih Divisi ({selectedDivisions.length}/{ALL_DIVISIONS.length})
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedDivisions(ALL_DIV_KEYS)}
-                    className="text-[11px] font-semibold text-emerald-700 hover:underline shrink-0 cursor-pointer"
-                  >
-                    Pilih Semua
-                  </button>
-                </div>
-                <div className="grid grid-cols-2 w-full gap-x-3 gap-y-2 sm:flex sm:flex-wrap sm:gap-x-4 sm:gap-y-1.5 text-xs text-slate-700">
-                  {ALL_DIVISIONS.map((div) => (
-                    <label key={div.key} className="inline-flex items-center gap-1.5 cursor-pointer min-w-0">
-                      <input
-                        type="checkbox"
-                        checked={selectedDivisions.includes(div.key)}
-                        onChange={() => handleToggleDivision(div.key)}
-                        className="rounded border-slate-300 text-emerald-700 focus:ring-emerald-600 shrink-0"
-                      />
-                      <span className="truncate">{div.shortLabel}</span>
-                    </label>
-                  ))}
-                </div>
+                  <ChevronDown
+                    className={`w-4 h-4 text-slate-500 transition-transform ${
+                      divAccordionOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+                {divAccordionOpen && (
+                  <div className="px-3.5 pb-3 pt-2 border-t border-slate-100 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] text-slate-500">
+                        Ketuk divisi untuk memuat / menyembunyikan
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedDivisions(ALL_DIV_KEYS)}
+                        className="text-[11px] font-semibold text-emerald-700 hover:underline shrink-0 cursor-pointer"
+                      >
+                        Pilih Semua
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {ALL_DIVISIONS.map((div) => {
+                        const active = selectedDivisions.includes(div.key);
+                        return (
+                          <button
+                            key={div.key}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => handleToggleDivision(div.key)}
+                            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                              active
+                                ? 'bg-emerald-600 border-emerald-600 text-white'
+                                : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                            }`}
+                          >
+                            {div.shortLabel}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -9070,7 +9167,10 @@ export default function PusatLaporanPage() {
 
               <div className="pt-2 flex justify-center overflow-visible">
                 <div className="w-full max-w-[300px] text-center space-y-2 text-[9.5pt] leading-snug overflow-visible">
-                  <p className="font-semibold text-slate-700">Mengetahui, Pengasuh Pondok</p>
+                  <div className="leading-tight">
+                    <p className="text-slate-600">Mengetahui,</p>
+                    <p className="font-semibold text-slate-700">Pengasuh Pondok</p>
+                  </div>
                   <div className="h-28 w-full flex items-center justify-center relative overflow-visible">
                     <div className="relative inline-flex items-center justify-center overflow-visible min-w-[180px] min-h-[84px]">
                       {useDigitalSignature && pengaturanApproval.stempel_url && (
@@ -9109,7 +9209,20 @@ export default function PusatLaporanPage() {
               renderExtraDivisionSections()}
           </div>
 
-          <div className={`${mobilePreviewOpen ? 'block' : 'hidden'} lg:block print:block space-y-6 print:space-y-0`}>
+          <div
+            ref={a4OuterRef}
+            className={`${mobilePreviewOpen ? 'block' : 'hidden'} lg:block print:block overflow-hidden lg:overflow-visible print:overflow-visible print:!h-auto`}
+            style={a4Scale.height !== null && a4Scale.scale < 0.999 ? { height: `${a4Scale.height}px` } : undefined}
+          >
+            <div
+              ref={a4InnerRef}
+              className="space-y-6 print:space-y-0 lg:!w-auto lg:!transform-none print:!w-auto print:!transform-none"
+              style={
+                a4Scale.scale < 0.999
+                  ? { width: '794px', transform: `scale(${a4Scale.scale})`, transformOrigin: 'top left' }
+                  : undefined
+              }
+            >
             {/* HALAMAN 1: COVER GAYA COVER HSN (GELOMBANG HIJAU SOLID DI BAWAH, BEBAS KOP & BEBAS KATA GABUNGAN) */}
             {showCoverAndApproval && (
               <section
@@ -9201,11 +9314,6 @@ export default function PusatLaporanPage() {
                     <p className="text-[15pt] sm:text-[16.5pt] font-bold text-[#2A8E1B]">
                       {coverMeta.periodLabel}
                     </p>
-                    {coverMeta.comparisonLabel && (
-                      <p className="text-[11pt] font-semibold text-[#1E5C27]/80">
-                        {coverMeta.comparisonLabel}
-                      </p>
-                    )}
                   </div>
                   <div className="mt-9 space-y-1 text-[10.5pt] font-medium text-[#2A8E1B]">
                     {(pengaturan.alamat_lengkap || pengaturan.kota_surat) && (
@@ -9330,33 +9438,70 @@ export default function PusatLaporanPage() {
                             </span>
                           </div>
 
-                          <div className="space-y-1.5 border-b border-slate-200 pb-3">
-                            {tocItems.map((item, idx) => (
+                          {(() => {
+                            const frontItems = tocItems.filter(
+                              (i) => i.tocKey === 'personalia' || i.tocKey === 'musyrif'
+                            );
+                            const babItems = tocItems.filter((i) => i.tocKey.startsWith('bab-'));
+                            const tailItems = tocItems.filter(
+                              (i) => i.tocKey === 'lampiran-nota' || i.tocKey === 'penutup'
+                            );
+                            const col1 = babItems.slice(0, 5);
+                            const col2 = babItems.slice(5, 10);
+                            const col3 = babItems.slice(10);
+                            const renderRow = (item: (typeof tocItems)[number], idx: number) => (
                               <div
                                 key={`${item.tocKey}-${idx}`}
-                                className="py-1.5 flex items-baseline gap-2.5 text-[9.5pt]"
+                                className="py-1 flex items-baseline gap-2 text-[9pt] min-w-0"
                               >
                                 {item.code ? (
-                                  <span className="w-16 shrink-0 font-bold text-emerald-800 tabular-nums">
+                                  <span className="font-bold text-emerald-800 tabular-nums shrink-0">
                                     {item.code}
                                   </span>
                                 ) : null}
-                                <span className="font-bold text-slate-900 shrink-0">
+                                <span className="font-semibold text-slate-900 truncate">
                                   {item.title}
                                 </span>
                                 <span
                                   aria-hidden="true"
-                                  className="flex-1 border-b border-dotted border-slate-500 mb-0.5 min-w-[20px]"
+                                  className="flex-1 border-b border-dotted border-slate-400 mb-0.5 min-w-[10px]"
                                 />
                                 <span
                                   data-siap-toc-page-num={item.tocKey}
-                                  className="font-bold text-slate-900 tabular-nums shrink-0 text-right min-w-[1.5rem]"
+                                  className="font-bold text-slate-900 tabular-nums shrink-0 text-right min-w-[1.25rem]"
                                 >
                                   -
                                 </span>
                               </div>
-                            ))}
-                          </div>
+                            );
+                            return (
+                              <div className="space-y-3 border-b border-slate-200 pb-3">
+                                {frontItems.length > 0 && (
+                                  <div className="space-y-0.5 border-b border-slate-100 pb-2">
+                                    {frontItems.map((it, idx) => renderRow(it, idx))}
+                                  </div>
+                                )}
+                                {babItems.length > 0 && (
+                                  <div className="grid grid-cols-3 gap-x-5 gap-y-1 items-start">
+                                    <div className="space-y-0.5 min-w-0">
+                                      {col1.map((it, idx) => renderRow(it, idx))}
+                                    </div>
+                                    <div className="space-y-0.5 min-w-0">
+                                      {col2.map((it, idx) => renderRow(it, idx))}
+                                    </div>
+                                    <div className="space-y-0.5 min-w-0">
+                                      {col3.map((it, idx) => renderRow(it, idx))}
+                                    </div>
+                                  </div>
+                                )}
+                                {tailItems.length > 0 && (
+                                  <div className="space-y-0.5 border-t border-slate-100 pt-2">
+                                    {tailItems.map((it, idx) => renderRow(it, idx))}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })()}
                         </section>
                       </td>
                     </tr>
@@ -9452,7 +9597,10 @@ export default function PusatLaporanPage() {
 
                     <div className="pt-2 flex justify-center overflow-visible">
                       <div className="w-full max-w-[300px] text-center space-y-2 text-[9.5pt] leading-snug overflow-visible">
-                        <p className="font-semibold text-slate-700">Mengetahui, Pengasuh Pondok</p>
+                        <div className="leading-tight">
+                          <p className="text-slate-600">Mengetahui,</p>
+                          <p className="font-semibold text-slate-700">Pengasuh Pondok</p>
+                        </div>
                         <div className="h-28 w-full flex items-center justify-center relative overflow-visible">
                           <div className="relative inline-flex items-center justify-center overflow-visible min-w-[180px] min-h-[84px]">
                             {useDigitalSignature && pengaturanApproval.stempel_url && (
@@ -9488,6 +9636,7 @@ export default function PusatLaporanPage() {
                   </tr>
                 </tbody>
               </table>
+            </div>
             </div>
           </div>
         </>

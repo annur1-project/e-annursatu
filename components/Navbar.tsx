@@ -104,7 +104,6 @@ const menuItems: NavMenuItem[] = [
 
   { name: 'Pusat Laporan', shortName: 'Laporan', href: '/laporan', icon: FileSpreadsheet, moduleKey: 'laporan', group: 'SISTEM', tone: 'indigo' },
   { name: 'Pengaturan', shortName: 'Pengaturan', href: '/pengaturan', icon: Settings, moduleKey: 'pengaturan', group: 'SISTEM', tone: 'slate' },
-  { name: 'Ikon PWA', shortName: 'Ikon PWA', href: '/tools/pwa-icon', icon: ImageIcon, moduleKey: 'pwa-tools', group: 'SISTEM', tone: 'slate', adminOnly: true },
 ];
 
 export default function Navbar({ children }: { children: React.ReactNode }) {

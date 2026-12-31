@@ -1,12 +1,14 @@
 'use client';
 
 import React, { useState } from 'react';
-import Link from 'next/link';
 import {
   ArrowDown,
   ArrowUp,
   Building2,
   Calendar,
+  Check,
+  ChevronDown,
+  ChevronUp,
   CreditCard,
   Edit3,
   GraduationCap,
@@ -29,8 +31,9 @@ import {
   Type,
   Upload,
   Wallet,
+  X,
 } from 'lucide-react';
-import { CustomDropdown } from '@/components/ui';
+import { CustomDropdown, ToggleSwitch } from '@/components/ui';
 import {
   addKamarItem,
   computeTotalSaldoAwal,
@@ -48,6 +51,7 @@ import {
   moveKamarItem,
   NAMA_DOMPET_MAP,
   removeKamarItem,
+  renameKamarItem,
   runThemeTransitionWithAnimation,
   THEME_PRESETS,
   writeTemaModeOverride,
@@ -168,62 +172,6 @@ export function IdentitasRekeningTab({ formData, onUpdateField }: IdentitasReken
               type="text"
               value={formData.slogan}
               onChange={(e) => onUpdateField('slogan', e.target.value)}
-              className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-700"
-            />
-          </div>
-        </div>
-      </section>
-
-      <section className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-5">
-        <div className="border-b border-slate-100 pb-3">
-          <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-            <CreditCard className="w-4 h-4 siap-text-accent shrink-0" />
-            Rekening Transfer Resmi Pondok
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Ditampilkan sebagai rujukan transfer wali santri pada penagihan Syahriah dan catatan Laporan Keuangan.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-          <div>
-            <label htmlFor="rekening_bank" className="font-semibold text-slate-700 block mb-1.5">
-              Nama Bank
-            </label>
-            <input
-              id="rekening_bank"
-              type="text"
-              placeholder="BSI / BRI / Mandiri"
-              value={formData.rekening_bank}
-              onChange={(e) => onUpdateField('rekening_bank', e.target.value)}
-              className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-700"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="rekening_nomor" className="font-semibold text-slate-700 block mb-1.5">
-              Nomor Rekening
-            </label>
-            <input
-              id="rekening_nomor"
-              type="text"
-              placeholder="Contoh: 7123456789"
-              value={formData.rekening_nomor}
-              onChange={(e) => onUpdateField('rekening_nomor', e.target.value)}
-              className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono tabular-nums text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-700"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="rekening_atas_nama" className="font-semibold text-slate-700 block mb-1.5">
-              Atas Nama Rekening
-            </label>
-            <input
-              id="rekening_atas_nama"
-              type="text"
-              placeholder="Pondok Pesantren An-Nur 1"
-              value={formData.rekening_atas_nama}
-              onChange={(e) => onUpdateField('rekening_atas_nama', e.target.value)}
               className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-700"
             />
           </div>
@@ -1168,6 +1116,8 @@ interface AturanDivisiTabProps {
 export function AturanDivisiTab({ formData, onUpdateAturan }: AturanDivisiTabProps) {
   const [newKamarInput, setNewKamarInput] = useState('');
   const [kamarError, setKamarError] = useState<string | null>(null);
+  const [editingKamarIdx, setEditingKamarIdx] = useState<number | null>(null);
+  const [editingKamarValue, setEditingKamarValue] = useState('');
 
   const aturan = formData.aturan_operasional;
   const spValid = isKeamananThresholdValid(aturan.keamanan);
@@ -1180,6 +1130,24 @@ export function AturanDivisiTab({ formData, onUpdateAturan }: AturanDivisiTabPro
     }
     setKamarError(null);
     setNewKamarInput('');
+    onUpdateAturan((prev) => ({ ...prev, daftar_kamar: res.next }));
+  };
+
+  const handleStartEditKamar = (idx: number, currentName: string) => {
+    setKamarError(null);
+    setEditingKamarIdx(idx);
+    setEditingKamarValue(currentName);
+  };
+
+  const handleSaveEditKamar = (idx: number) => {
+    const res = renameKamarItem(aturan.daftar_kamar, idx, editingKamarValue);
+    if (res.error) {
+      setKamarError(res.error);
+      return;
+    }
+    setKamarError(null);
+    setEditingKamarIdx(null);
+    setEditingKamarValue('');
     onUpdateAturan((prev) => ({ ...prev, daftar_kamar: res.next }));
   };
 
@@ -1243,60 +1211,124 @@ export function AturanDivisiTab({ formData, onUpdateAturan }: AturanDivisiTabPro
         {kamarError && <p className="text-xs font-semibold text-rose-600">{kamarError}</p>}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-          {aturan.daftar_kamar.map((kamar, idx) => (
-            <div
-              key={kamar}
-              className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs"
-            >
-              <div className="min-w-0 flex items-center gap-2">
-                <span className="text-[11px] font-mono text-slate-400 tabular-nums w-5">{idx + 1}.</span>
-                <span className="font-semibold text-slate-800 truncate">{kamar}</span>
+          {aturan.daftar_kamar.map((kamar, idx) => {
+            const isEditing = editingKamarIdx === idx;
+            return (
+              <div
+                key={`${idx}-${kamar}`}
+                className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs"
+              >
+                <div className="min-w-0 flex-1 flex items-center gap-2">
+                  <span className="text-[11px] text-slate-400 tabular-nums w-5 shrink-0">{idx + 1}.</span>
+                  {isEditing ? (
+                    <input
+                      type="text"
+                      autoFocus
+                      value={editingKamarValue}
+                      onChange={(e) => {
+                        setEditingKamarValue(e.target.value);
+                        if (kamarError) setKamarError(null);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleSaveEditKamar(idx);
+                        } else if (e.key === 'Escape') {
+                          setEditingKamarIdx(null);
+                          setEditingKamarValue('');
+                          setKamarError(null);
+                        }
+                      }}
+                      className="flex-1 min-w-0 px-2 py-1 bg-white border border-emerald-400 rounded-lg text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                    />
+                  ) : (
+                    <span className="font-semibold text-slate-800 truncate">{kamar}</span>
+                  )}
+                </div>
+                <div className="flex items-center gap-0.5 shrink-0">
+                  {isEditing ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleSaveEditKamar(idx)}
+                        aria-label="Simpan nama kamar"
+                        title="Simpan"
+                        className="p-1 text-emerald-600 hover:bg-emerald-50 rounded-md cursor-pointer"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingKamarIdx(null);
+                          setEditingKamarValue('');
+                          setKamarError(null);
+                        }}
+                        aria-label="Batal ubah kamar"
+                        title="Batal"
+                        className="p-1 text-slate-500 hover:bg-slate-200/70 rounded-md cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleStartEditKamar(idx, kamar)}
+                        aria-label={`Edit nama kamar ${kamar}`}
+                        title="Edit nama kamar"
+                        className="p-1 text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 rounded-md cursor-pointer"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() =>
+                          onUpdateAturan((prev) => ({
+                            ...prev,
+                            daftar_kamar: moveKamarItem(prev.daftar_kamar, idx, 'up'),
+                          }))
+                        }
+                        aria-label={`Naikkan urutan kamar ${kamar}`}
+                        className="p-1 text-slate-500 hover:text-slate-900 disabled:opacity-30 cursor-pointer"
+                      >
+                        <ArrowUp className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === aturan.daftar_kamar.length - 1}
+                        onClick={() =>
+                          onUpdateAturan((prev) => ({
+                            ...prev,
+                            daftar_kamar: moveKamarItem(prev.daftar_kamar, idx, 'down'),
+                          }))
+                        }
+                        aria-label={`Turunkan urutan kamar ${kamar}`}
+                        className="p-1 text-slate-500 hover:text-slate-900 disabled:opacity-30 cursor-pointer"
+                      >
+                        <ArrowDown className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateAturan((prev) => ({
+                            ...prev,
+                            daftar_kamar: removeKamarItem(prev.daftar_kamar, kamar),
+                          }))
+                        }
+                        aria-label={`Hapus kamar ${kamar}`}
+                        className="p-1 text-rose-500 hover:text-rose-700 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
-              <div className="flex items-center gap-1 shrink-0">
-                <button
-                  type="button"
-                  disabled={idx === 0}
-                  onClick={() =>
-                    onUpdateAturan((prev) => ({
-                      ...prev,
-                      daftar_kamar: moveKamarItem(prev.daftar_kamar, idx, 'up'),
-                    }))
-                  }
-                  aria-label={`Naikkan urutan kamar ${kamar}`}
-                  className="p-1 text-slate-500 hover:text-slate-900 disabled:opacity-30 cursor-pointer"
-                >
-                  <ArrowUp className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  disabled={idx === aturan.daftar_kamar.length - 1}
-                  onClick={() =>
-                    onUpdateAturan((prev) => ({
-                      ...prev,
-                      daftar_kamar: moveKamarItem(prev.daftar_kamar, idx, 'down'),
-                    }))
-                  }
-                  aria-label={`Turunkan urutan kamar ${kamar}`}
-                  className="p-1 text-slate-500 hover:text-slate-900 disabled:opacity-30 cursor-pointer"
-                >
-                  <ArrowDown className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    onUpdateAturan((prev) => ({
-                      ...prev,
-                      daftar_kamar: removeKamarItem(prev.daftar_kamar, kamar),
-                    }))
-                  }
-                  aria-label={`Hapus kamar ${kamar}`}
-                  className="p-1 text-rose-500 hover:text-rose-700 cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </section>
 
@@ -1780,477 +1812,395 @@ export function TemaAplikasiTab({
   onSaveLocalTheme,
   onUpdateTema,
 }: TemaAplikasiTabProps) {
+  const [showAdvanced, setShowAdvanced] = useState(false);
+
   return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* KIRI: PENGATURAN WARNA, MODE, FONT & KEPADATAN */}
-        <div className="lg:col-span-8 space-y-6">
-          {/* 1. Warna Tema & Preset */}
-          <section className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
-              <div>
-                <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                  <Palette className="w-4 h-4 siap-text-accent shrink-0" />
-                  Palet Warna &amp; Sidebar Aplikasi
-                </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Pilih tema siap pakai atau atur sendiri warna sidebar dan tombol utama sesuka hati.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => onUpdateTema(() => ({ ...DEFAULT_TEMA_APLIKASI }))}
-                className="min-h-[36px] px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                Reset Tema Standar
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-              {THEME_PRESETS.map((p) => {
-                const active = tema.preset === p.key;
-                return (
-                  <button
-                    key={p.key}
-                    type="button"
-                    onClick={() =>
-                      onUpdateTema((prev) => ({
-                        ...prev,
-                        preset: p.key,
-                        primaryColor: p.primaryColor,
-                        sidebarColor: p.sidebarColor,
-                      }))
-                    }
-                    style={
-                      active
-                        ? {
-                            borderColor: 'var(--siap-primary)',
-                            boxShadow: '0 0 0 2px color-mix(in srgb, var(--siap-primary) 22%, transparent)',
-                          }
-                        : undefined
-                    }
-                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
-                      active
-                        ? 'bg-slate-50'
-                        : 'border-slate-200 hover:border-slate-300 bg-white'
-                    }`}
-                  >
-                    <div className="flex items-center gap-1.5 mb-2">
-                      <span
-                        className="w-5 h-5 rounded-md border border-black/10"
-                        style={{ backgroundColor: p.sidebarColor }}
-                      />
-                      <span
-                        className="w-5 h-5 rounded-md border border-black/10"
-                        style={{ backgroundColor: p.primaryColor }}
-                      />
-                    </div>
-                    <span className="text-xs font-semibold text-slate-800 block leading-snug">
-                      {p.label}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Custom Color Pickers */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-slate-100 text-xs">
-              <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200">
-                <div>
-                  <label htmlFor="tema_sidebar_color" className="font-semibold text-slate-800 block">
-                    Warna Sidebar &amp; Header HP
-                  </label>
-                  <span className="text-[11px] font-mono text-slate-500">{tema.sidebarColor}</span>
-                </div>
-                <input
-                  id="tema_sidebar_color"
-                  type="color"
-                  value={tema.sidebarColor}
-                  onChange={(e) =>
-                    onUpdateTema((prev) => ({
-                      ...prev,
-                      preset: 'custom',
-                      sidebarColor: e.target.value,
-                    }))
-                  }
-                  className="w-11 h-9 rounded-lg border border-slate-300 cursor-pointer bg-white p-0.5"
-                />
-              </div>
-
-              <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200">
-                <div>
-                  <label htmlFor="tema_primary_color" className="font-semibold text-slate-800 block">
-                    Warna Aksen &amp; Tombol Utama
-                  </label>
-                  <span className="text-[11px] font-mono text-slate-500">{tema.primaryColor}</span>
-                </div>
-                <input
-                  id="tema_primary_color"
-                  type="color"
-                  value={tema.primaryColor}
-                  onChange={(e) =>
-                    onUpdateTema((prev) => ({
-                      ...prev,
-                      preset: 'custom',
-                      primaryColor: e.target.value,
-                    }))
-                  }
-                  className="w-11 h-9 rounded-lg border border-slate-300 cursor-pointer bg-white p-0.5"
-                />
-              </div>
-            </div>
-          </section>
-
-          {/* 2. Mode Tampilan, Font, Sudut & Kepadatan */}
-          <section className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-5 text-xs">
-            <div className="border-b border-slate-100 pb-3">
-              <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <Type className="w-4 h-4 siap-text-accent shrink-0" />
-                Mode Layar, Jenis Huruf &amp; Gaya Antarmuka
-              </h2>
-            </div>
-
-            {/* Mode Terang / Gelap / Otomatis (Sistem) / Hangat */}
-            <div className="space-y-2">
-              <span className="font-semibold text-slate-700 block">Mode Latar Aplikasi</span>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-                {(
-                  [
-                    { key: 'light', label: 'Terang', desc: 'Latar putih bersih & tajam', icon: Sun },
-                    { key: 'dark', label: 'Gelap', desc: 'Nyaman untuk malam hari', icon: Moon },
-                    { key: 'system', label: 'Otomatis (Sistem)', desc: 'Ikuti setelan perangkat', icon: Monitor },
-                    { key: 'warm', label: 'Terang Hangat', desc: 'Nuansa kertas krem lembut', icon: Sparkles },
-                  ] as Array<{ key: ThemeMode; label: string; desc: string; icon: React.ComponentType<{ className?: string }> }>
-                ).map((m) => {
-                  const Icon = m.icon;
-                  const active = tema.mode === m.key;
-                  return (
-                    <button
-                      key={m.key}
-                      type="button"
-                      onClick={(e) => {
-                        const rect = e.currentTarget.getBoundingClientRect();
-                        const origin =
-                          e.clientX || e.clientY
-                            ? { x: e.clientX, y: e.clientY }
-                            : { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-                        runThemeTransitionWithAnimation({
-                          origin,
-                          applyFn: () => {
-                            writeTemaModeOverride(m.key);
-                            onUpdateTema((prev) => ({ ...prev, mode: m.key }));
-                          },
-                        });
-                      }}
-                      style={
-                        active
-                          ? {
-                              borderColor: 'var(--siap-primary)',
-                              boxShadow: '0 0 0 2px color-mix(in srgb, var(--siap-primary) 22%, transparent)',
-                            }
-                          : undefined
-                      }
-                      className={`p-3 rounded-xl border text-left flex items-start gap-2.5 transition-all cursor-pointer ${
-                        active
-                          ? 'bg-slate-50'
-                          : 'border-slate-200 bg-white hover:border-slate-300'
-                      }`}
-                    >
-                      <Icon className="w-4 h-4 siap-text-accent shrink-0 mt-0.5" />
-                      <div>
-                        <span className="font-bold text-slate-900 block">{m.label}</span>
-                        <span className="text-[11px] text-slate-500">{m.desc}</span>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Pilihan Font */}
-            <div className="space-y-2">
-              <span className="font-semibold text-slate-700 block">Jenis Huruf (Tipografi)</span>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {FONT_OPTIONS.map((f) => {
-                  const active = tema.fontFamily === f.key;
-                  return (
-                    <button
-                      key={f.key}
-                      type="button"
-                      onClick={() =>
-                        onUpdateTema((prev) => ({ ...prev, fontFamily: f.key as ThemeFont }))
-                      }
-                      style={
-                        active
-                          ? {
-                              borderColor: 'var(--siap-primary)',
-                              boxShadow: '0 0 0 2px color-mix(in srgb, var(--siap-primary) 22%, transparent)',
-                            }
-                          : undefined
-                      }
-                      className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
-                        active
-                          ? 'bg-slate-50'
-                          : 'border-slate-200 bg-white hover:border-slate-300'
-                      }`}
-                    >
-                      <span
-                        className="font-bold text-slate-900 text-sm block"
-                        style={{ fontFamily: f.cssVar }}
-                      >
-                        {f.label}
-                      </span>
-                      <span className="text-[11px] text-slate-500">{f.desc}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Sudut & Kepadatan */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
-              <div className="space-y-2">
-                <span className="font-semibold text-slate-700 block">Lengkungan Sudut Kartu</span>
-                <div className="grid grid-cols-3 gap-2">
-                  {(
-                    [
-                      { key: 'sharp', label: 'Tajam' },
-                      { key: 'medium', label: 'Standar' },
-                      { key: 'rounded', label: 'Halus' },
-                    ] as Array<{ key: ThemeRadius; label: string }>
-                  ).map((r) => (
-                    <button
-                      key={r.key}
-                      type="button"
-                      onClick={() => onUpdateTema((prev) => ({ ...prev, radius: r.key }))}
-                      className={`py-2 px-3 rounded-lg border text-xs font-semibold cursor-pointer ${
-                        tema.radius === r.key
-                          ? 'siap-btn-primary border-transparent'
-                          : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                      }`}
-                    >
-                      {r.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <span className="font-semibold text-slate-700 block">Kepadatan Tata Letak</span>
-                <div className="grid grid-cols-2 gap-2">
-                  {(
-                    [
-                      { key: 'comfortable', label: 'Nyaman' },
-                      { key: 'compact', label: 'Ringkas' },
-                    ] as Array<{ key: ThemeDensity; label: string }>
-                  ).map((d) => (
-                    <button
-                      key={d.key}
-                      type="button"
-                      onClick={() => onUpdateTema((prev) => ({ ...prev, density: d.key }))}
-                      className={`py-2 px-3 rounded-lg border text-xs font-semibold cursor-pointer ${
-                        tema.density === d.key
-                          ? 'siap-btn-primary border-transparent'
-                          : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                      }`}
-                    >
-                      {d.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            {/* Branding Sidebar & Generator Ikon PWA (Hanya Admin Utama / Super Admin) */}
-            {isSuperAdmin && (
-              <div className="space-y-4 pt-3 border-t border-slate-100">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label htmlFor="tema_app_title" className="font-semibold text-slate-700 block mb-1.5">
-                      Judul Aplikasi di Sidebar
-                    </label>
-                    <input
-                      id="tema_app_title"
-                      type="text"
-                      value={tema.appShortTitle}
-                      onChange={(e) =>
-                        onUpdateTema((prev) => ({ ...prev, appShortTitle: e.target.value }))
-                      }
-                      className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl"
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="tema_app_subtitle" className="font-semibold text-slate-700 block mb-1.5">
-                      Subjudul di Sidebar
-                    </label>
-                    <input
-                      id="tema_app_subtitle"
-                      type="text"
-                      value={tema.appSubtitle}
-                      onChange={(e) =>
-                        onUpdateTema((prev) => ({ ...prev, appSubtitle: e.target.value }))
-                      }
-                      className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl"
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="inline-flex items-center gap-2 cursor-pointer font-semibold text-slate-800">
-                      <input
-                        type="checkbox"
-                        checked={tema.sidebarShowLogo}
-                        onChange={(e) =>
-                          onUpdateTema((prev) => ({ ...prev, sidebarShowLogo: e.target.checked }))
-                        }
-                        className="w-4 h-4 siap-accent-control rounded"
-                      />
-                      Tampilkan Logo Kop Surat Pondok di pojok atas Sidebar (menggantikan inisial e1)
-                    </label>
-                  </div>
-                </div>
-
-                <div className="rounded-xl border siap-soft-box p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div>
-                    <p className="text-xs font-bold flex items-center gap-1.5">
-                      <Sparkles className="w-4 h-4 siap-text-accent" />
-                      Generator Paket Ikon PWA &amp; Favicon
-                    </p>
-                    <p className="text-[11px] opacity-85 mt-0.5">
-                      Kelola logo e1, maskable safe-zone 192/512, Apple Touch, dan monokrom Material You.
-                    </p>
-                  </div>
-                  <Link
-                    href="/tools/pwa-icon"
-                    className="min-h-[38px] px-3.5 py-2 rounded-xl siap-btn-primary text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
-                  >
-                    <ImageIcon className="w-3.5 h-3.5" />
-                    Buka Studio Ikon PWA
-                  </Link>
-                </div>
-              </div>
-            )}
-
-            {!isSuperAdmin && onSaveLocalTheme && (
-              <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
-                <p className="text-[11px] text-slate-500">
-                  Preferensi tema ini berlaku khusus di perangkat Anda tanpa mengubah tampilan global pondok.
-                </p>
-                <button
-                  type="button"
-                  onClick={onSaveLocalTheme}
-                  className="min-h-[40px] px-4 py-2 rounded-xl siap-btn-primary text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-                >
-                  <Save className="w-3.5 h-3.5" />
-                  Simpan Preferensi Tema Perangkat
-                </button>
-              </div>
-            )}
-          </section>
+    <div className="space-y-4">
+      {/* 1. PRATINJAU MINI DI PALING ATAS */}
+      <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wide">
+            Pratinjau Mini
+          </h3>
+          <button
+            type="button"
+            onClick={() => onUpdateTema(() => ({ ...DEFAULT_TEMA_APLIKASI }))}
+            className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+          >
+            <RotateCcw className="w-3 h-3" />
+            Reset
+          </button>
         </div>
 
-        {/* KANAN: PRATINJAU MINI LANGSUNG */}
-        <div className="lg:col-span-4">
-          <section className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 sticky top-6">
-            <h3 className="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2">
-              Pratinjau Tampilan Langsung
-            </h3>
-
-            <div className="rounded-xl overflow-hidden border border-slate-200 flex h-56 text-[11px]">
-              {/* Mini Sidebar */}
-              <div
-                className="w-28 p-3 text-white flex flex-col justify-between shrink-0"
-                style={{ backgroundColor: tema.sidebarColor }}
-              >
-                <div className="space-y-3">
-                  <div className="flex items-center gap-2">
-                    {tema.sidebarShowLogo && logoUrl ? (
-                      <div className="w-6 h-6 rounded-full bg-white p-0.5 shrink-0 overflow-hidden">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={logoUrl}
-                          alt="Logo Preview"
-                          referrerPolicy="no-referrer"
-                          className="w-full h-full object-contain"
-                        />
-                      </div>
-                    ) : (
-                      <div
-                        className="w-6 h-6 rounded-full flex items-center justify-center font-bold text-[10px] border border-white/30 shrink-0"
-                        style={{ backgroundColor: tema.primaryColor }}
-                      >
-                        e1
-                      </div>
-                    )}
-                    <div className="min-w-0">
-                      <div className="font-bold truncate leading-tight">{tema.appShortTitle || 'e-annursatu'}</div>
-                      <div className="text-[9px] opacity-75 truncate">{tema.appSubtitle || 'An-Nur 1'}</div>
-                    </div>
+        <div className="rounded-xl overflow-hidden border border-slate-200 flex h-36 sm:h-40 text-[11px]">
+          {/* Mini Sidebar */}
+          <div
+            className="w-28 sm:w-36 p-2.5 text-white flex flex-col justify-between shrink-0"
+            style={{ backgroundColor: tema.sidebarColor }}
+          >
+            <div className="space-y-2.5">
+              <div className="flex items-center gap-1.5">
+                {tema.sidebarShowLogo && logoUrl ? (
+                  <div className="w-5 h-5 rounded-full bg-white p-0.5 shrink-0 overflow-hidden">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={logoUrl}
+                      alt="Logo Preview"
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-contain"
+                    />
                   </div>
-
-                  <div className="space-y-1">
-                    <div
-                      className="px-2 py-1 rounded text-white font-semibold"
-                      style={{ backgroundColor: tema.primaryColor }}
-                    >
-                      Beranda
-                    </div>
-                    <div className="px-2 py-1 rounded text-white/75">Keuangan</div>
-                    <div className="px-2 py-1 rounded text-white/75">Pengaturan</div>
+                ) : (
+                  <div
+                    className="w-5 h-5 rounded-full flex items-center justify-center font-bold text-[9px] border border-white/30 shrink-0"
+                    style={{ backgroundColor: tema.primaryColor }}
+                  >
+                    e1
                   </div>
+                )}
+                <div className="min-w-0">
+                  <div className="font-bold truncate leading-tight text-[10px]">{tema.appShortTitle || 'e-annursatu'}</div>
+                  <div className="text-[8px] opacity-75 truncate">{tema.appSubtitle || 'An-Nur 1'}</div>
                 </div>
-                <div className="text-[9px] opacity-60">e-annursatu</div>
               </div>
 
-              {/* Mini Canvas */}
-              <div
-                className="flex-1 p-3 space-y-2.5"
-                style={{
-                  backgroundColor:
-                    tema.mode === 'dark' ? '#0b1120' : tema.mode === 'warm' ? '#f7f4ed' : '#f8fafc',
-                  color: tema.mode === 'dark' ? '#f1f5f9' : '#0f172a',
-                }}
-              >
+              <div className="space-y-1 text-[10px]">
                 <div
-                  className="p-2.5 border"
+                  className="px-2 py-0.5 rounded text-white font-semibold"
+                  style={{ backgroundColor: tema.primaryColor }}
+                >
+                  Beranda
+                </div>
+                <div className="px-2 py-0.5 rounded text-white/75">Keuangan</div>
+                <div className="px-2 py-0.5 rounded text-white/75">Pengaturan</div>
+              </div>
+            </div>
+            <div className="text-[8px] opacity-60">SIAP An-Nur 1</div>
+          </div>
+
+          {/* Mini Canvas */}
+          <div
+            className="flex-1 p-3 flex items-center"
+            style={{
+              backgroundColor:
+                tema.mode === 'dark' ? '#0b1120' : tema.mode === 'warm' ? '#f7f4ed' : '#f8fafc',
+              color: tema.mode === 'dark' ? '#f1f5f9' : '#0f172a',
+            }}
+          >
+            <div
+              className="w-full p-3 border"
+              style={{
+                backgroundColor:
+                  tema.mode === 'dark' ? '#111827' : tema.mode === 'warm' ? '#fffdf9' : '#ffffff',
+                borderColor: tema.mode === 'dark' ? '#1e293b' : '#e2e8f0',
+                borderRadius:
+                  tema.radius === 'sharp' ? '6px' : tema.radius === 'rounded' ? '16px' : '10px',
+              }}
+            >
+              <div className="font-bold text-xs">Ringkasan Pondok</div>
+              <div className="text-[10px] opacity-70 mt-0.5">
+                Tampilan langsung diperbarui saat opsi diubah.
+              </div>
+              <div className="mt-2.5 flex items-center gap-2">
+                <span
+                  className="inline-block px-2.5 py-1 rounded text-[10px] font-semibold text-white"
+                  style={{ backgroundColor: tema.primaryColor }}
+                >
+                  Tombol Utama
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 2. MODE LAYAR, PALET WARNA & FONT */}
+      <section className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-5 text-xs">
+        {/* Mode Layar */}
+        <div className="space-y-2">
+          <span className="font-semibold text-slate-700 block">Mode Layar</span>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {(
+              [
+                { key: 'light', label: 'Terang', icon: Sun },
+                { key: 'dark', label: 'Gelap', icon: Moon },
+                { key: 'system', label: 'Otomatis', icon: Monitor },
+                { key: 'warm', label: 'Hangat', icon: Sparkles },
+              ] as Array<{ key: ThemeMode; label: string; icon: React.ComponentType<{ className?: string }> }>
+            ).map((m) => {
+              const Icon = m.icon;
+              const active = tema.mode === m.key;
+              return (
+                <button
+                  key={m.key}
+                  type="button"
+                  onClick={(e) => {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const origin =
+                      e.clientX || e.clientY
+                        ? { x: e.clientX, y: e.clientY }
+                        : { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+                    runThemeTransitionWithAnimation({
+                      origin,
+                      applyFn: () => {
+                        writeTemaModeOverride(m.key);
+                        onUpdateTema((prev) => ({ ...prev, mode: m.key }));
+                      },
+                    });
+                  }}
+                  className={`min-h-[42px] px-3 py-2 rounded-xl border flex items-center justify-center gap-2 transition-colors cursor-pointer font-semibold ${
+                    active
+                      ? 'bg-emerald-50 border-emerald-500 text-emerald-800'
+                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span>{m.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Palet Warna Swatches */}
+        <div className="space-y-2.5 pt-3 border-t border-slate-100">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-semibold text-slate-700">Palet Warna</span>
+            <span className="text-[11px] text-slate-500">
+              {THEME_PRESETS.find((p) => p.key === tema.preset)?.label || 'Kustom'}
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            {THEME_PRESETS.map((p) => {
+              const active = tema.preset === p.key;
+              return (
+                <button
+                  key={p.key}
+                  type="button"
+                  title={p.label}
+                  aria-label={p.label}
+                  onClick={() =>
+                    onUpdateTema((prev) => ({
+                      ...prev,
+                      preset: p.key,
+                      primaryColor: p.primaryColor,
+                      sidebarColor: p.sidebarColor,
+                    }))
+                  }
+                  className={`relative w-9 h-9 rounded-full flex items-center justify-center transition-transform cursor-pointer border-2 ${
+                    active
+                      ? 'scale-110 border-emerald-600 ring-2 ring-emerald-500/25'
+                      : 'border-white shadow-xs hover:scale-105'
+                  }`}
                   style={{
-                    backgroundColor:
-                      tema.mode === 'dark' ? '#111827' : tema.mode === 'warm' ? '#fffdf9' : '#ffffff',
-                    borderColor: tema.mode === 'dark' ? '#1e293b' : '#e2e8f0',
-                    borderRadius:
-                      tema.radius === 'sharp' ? '6px' : tema.radius === 'rounded' ? '16px' : '10px',
+                    background: `linear-gradient(135deg, ${p.sidebarColor} 50%, ${p.primaryColor} 50%)`,
                   }}
                 >
-                  <div className="font-bold text-xs">Ringkasan Pondok</div>
-                  <div className="text-[10px] opacity-70 mt-0.5">
-                    Perubahan tema langsung terlihat pada menu dan seluruh halaman.
+                  {active && <Check className="w-3.5 h-3.5 text-white drop-shadow" />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Jenis Huruf (CustomDropdown) */}
+        <div className="pt-3 border-t border-slate-100">
+          <CustomDropdown
+            label="Jenis Huruf"
+            value={tema.fontFamily}
+            onChange={(val) =>
+              onUpdateTema((prev) => ({ ...prev, fontFamily: val as ThemeFont }))
+            }
+            options={FONT_OPTIONS.map((f) => ({
+              value: f.key,
+              label: f.label,
+              description: f.desc,
+            }))}
+          />
+        </div>
+
+        {/* ACCORDION OPSI LANJUTAN */}
+        <div className="pt-3 border-t border-slate-100">
+          <button
+            type="button"
+            onClick={() => setShowAdvanced((prev) => !prev)}
+            className="w-full flex items-center justify-between py-1.5 text-xs font-semibold text-slate-700 hover:text-slate-900 cursor-pointer"
+          >
+            <span>Opsi Lanjutan</span>
+            {showAdvanced ? (
+              <ChevronUp className="w-4 h-4 text-slate-400" />
+            ) : (
+              <ChevronDown className="w-4 h-4 text-slate-400" />
+            )}
+          </button>
+
+          {showAdvanced && (
+            <div className="mt-3 pt-3 border-t border-slate-100 space-y-4">
+              {/* Lengkung Sudut & Kepadatan */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <span className="font-semibold text-slate-700 block">Lengkung Sudut</span>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(
+                      [
+                        { key: 'sharp', label: 'Tajam' },
+                        { key: 'medium', label: 'Standar' },
+                        { key: 'rounded', label: 'Halus' },
+                      ] as Array<{ key: ThemeRadius; label: string }>
+                    ).map((r) => (
+                      <button
+                        key={r.key}
+                        type="button"
+                        onClick={() => onUpdateTema((prev) => ({ ...prev, radius: r.key }))}
+                        className={`py-2 px-3 rounded-lg border text-xs font-semibold cursor-pointer ${
+                          tema.radius === r.key
+                            ? 'siap-btn-primary border-transparent'
+                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        {r.label}
+                      </button>
+                    ))}
                   </div>
-                  <div className="mt-2">
-                    <span
-                      className="inline-block px-2.5 py-1 rounded text-[10px] font-bold text-white"
-                      style={{ backgroundColor: tema.primaryColor }}
-                    >
-                      Tombol Utama
-                    </span>
+                </div>
+
+                <div className="space-y-2">
+                  <span className="font-semibold text-slate-700 block">Kepadatan</span>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(
+                      [
+                        { key: 'comfortable', label: 'Nyaman' },
+                        { key: 'compact', label: 'Ringkas' },
+                      ] as Array<{ key: ThemeDensity; label: string }>
+                    ).map((d) => (
+                      <button
+                        key={d.key}
+                        type="button"
+                        onClick={() => onUpdateTema((prev) => ({ ...prev, density: d.key }))}
+                        className={`py-2 px-3 rounded-lg border text-xs font-semibold cursor-pointer ${
+                          tema.density === d.key
+                            ? 'siap-btn-primary border-transparent'
+                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        {d.label}
+                      </button>
+                    ))}
                   </div>
                 </div>
               </div>
-            </div>
 
-            <p className="text-[11px] text-slate-500 leading-relaxed">
-              {isSuperAdmin ? (
-                <>
-                  Setiap perubahan warna, mode, atau huruf langsung diterapkan sebagai pratinjau. Klik{' '}
-                  <strong>Simpan Pengaturan</strong> untuk menyimpannya permanen.
-                </>
-              ) : (
-                <>
-                  Perubahan tema langsung terlihat dan tersimpan khusus untuk perangkat Anda.
-                </>
+              {/* Warna Hex Manual */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <div>
+                    <label htmlFor="tema_sidebar_color" className="font-semibold text-slate-800 block">
+                      Warna Sidebar
+                    </label>
+                    <span className="text-[11px] text-slate-500 tabular-nums">{tema.sidebarColor}</span>
+                  </div>
+                  <input
+                    id="tema_sidebar_color"
+                    type="color"
+                    value={tema.sidebarColor}
+                    onChange={(e) =>
+                      onUpdateTema((prev) => ({
+                        ...prev,
+                        preset: 'custom',
+                        sidebarColor: e.target.value,
+                      }))
+                    }
+                    className="w-10 h-8 rounded-lg border border-slate-300 cursor-pointer bg-white p-0.5"
+                  />
+                </div>
+
+                <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <div>
+                    <label htmlFor="tema_primary_color" className="font-semibold text-slate-800 block">
+                      Warna Aksen Utama
+                    </label>
+                    <span className="text-[11px] text-slate-500 tabular-nums">{tema.primaryColor}</span>
+                  </div>
+                  <input
+                    id="tema_primary_color"
+                    type="color"
+                    value={tema.primaryColor}
+                    onChange={(e) =>
+                      onUpdateTema((prev) => ({
+                        ...prev,
+                        preset: 'custom',
+                        primaryColor: e.target.value,
+                      }))
+                    }
+                    className="w-10 h-8 rounded-lg border border-slate-300 cursor-pointer bg-white p-0.5"
+                  />
+                </div>
+              </div>
+
+              {/* Judul / Subjudul Sidebar (Admin Utama) */}
+              {isSuperAdmin && (
+                <div className="space-y-3 pt-2 border-t border-slate-100">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label htmlFor="tema_app_title" className="font-semibold text-slate-700 block mb-1">
+                        Judul Sidebar
+                      </label>
+                      <input
+                        id="tema_app_title"
+                        type="text"
+                        value={tema.appShortTitle}
+                        onChange={(e) =>
+                          onUpdateTema((prev) => ({ ...prev, appShortTitle: e.target.value }))
+                        }
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="tema_app_subtitle" className="font-semibold text-slate-700 block mb-1">
+                        Subjudul Sidebar
+                      </label>
+                      <input
+                        id="tema_app_subtitle"
+                        type="text"
+                        value={tema.appSubtitle}
+                        onChange={(e) =>
+                          onUpdateTema((prev) => ({ ...prev, appSubtitle: e.target.value }))
+                        }
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                      />
+                    </div>
+                  </div>
+                  <ToggleSwitch
+                    size="sm"
+                    label="Tampilkan Logo Kop di Sidebar"
+                    description="Menggantikan inisial e1 di pojok atas sidebar."
+                    checked={Boolean(tema.sidebarShowLogo)}
+                    onChange={(checked) =>
+                      onUpdateTema((prev) => ({ ...prev, sidebarShowLogo: checked }))
+                    }
+                  />
+                </div>
               )}
-            </p>
-          </section>
+            </div>
+          )}
         </div>
-      </div>
+
+        {!isSuperAdmin && onSaveLocalTheme && (
+          <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-[11px] text-slate-500">
+              Preferensi tema berlaku khusus di perangkat Anda.
+            </p>
+            <button
+              type="button"
+              onClick={onSaveLocalTheme}
+              className="min-h-[38px] px-4 py-2 rounded-xl siap-btn-primary text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+            >
+              <Save className="w-3.5 h-3.5" />
+              Simpan Tema Perangkat
+            </button>
+          </div>
+        )}
+      </section>
     </div>
   );
 }
