@@ -25,7 +25,11 @@ import {
 import { CustomDatePicker, CustomDropdown } from '@/components/ui';
 import { useAuth, TransparencyBanner } from '@/lib/auth';
 import { addDaysIso } from '@/lib/dapur';
-import { mergeAturanOperasional, readExtendedLocal } from '@/lib/pengaturan';
+import {
+  mergeAturanOperasional,
+  readExtendedLocal,
+  subscribePengaturanUpdated,
+} from '@/lib/pengaturan';
 import { supabase } from '@/lib/supabase';
 import {
   type HariLaundryKey,
@@ -177,8 +181,18 @@ export default function LaundryPage() {
       .finally(() => {
         if (active) setLoading(false);
       });
+    const unsub = subscribePengaturanUpdated(() => {
+      void loadAllData().then((data) => {
+        if (!active) return;
+        setHariLiburKey(data.liburKey);
+        setJadwalList(data.jdw);
+        setCatatanList(data.ctt);
+        setKamarOptions(data.kmr);
+      });
+    });
     return () => {
       active = false;
+      unsub();
     };
   }, [loadAllData]);
 

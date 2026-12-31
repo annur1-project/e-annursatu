@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   CalendarDays,
   ChevronLeft,
@@ -9,7 +9,6 @@ import {
   Moon,
   Plus,
   RefreshCw,
-  SlidersHorizontal,
   Sparkles,
   Trash2,
   X,
@@ -45,13 +44,9 @@ import {
 } from '@/lib/kalender';
 import { fetchKegiatanAgenda, type KegiatanAgendaItem } from '@/lib/kegiatan';
 import {
-  DEFAULT_PENGATURAN_FORM,
-  extractExtendedPayload,
-  isMissingColumnError,
   mergeAturanOperasional,
   readExtendedLocal,
-  writeExtendedLocal,
-  type PengaturanFormState,
+  subscribePengaturanUpdated,
 } from '@/lib/pengaturan';
 
 interface CombinedAgendaDisplay {
@@ -81,11 +76,9 @@ export default function KalenderPage() {
   const [selectedIso, setSelectedIso] = useState<string>('');
   const [activeTab, setActiveTab] = useState<'agenda' | 'hari_besar' | 'puasa'>('agenda');
 
-  const [koreksiHijriyah, setKoreksiHijriyah] = useState<number>(0);
   const [jatuhTempoTanggal, setJatuhTempoTanggal] = useState<number>(10);
   const [hariRapatPengasuh, setHariRapatPengasuh] = useState<string>('Jumat');
   const [hariLiburLaundry, setHariLiburLaundry] = useState<string>('Jumat');
-  const [pengaturanState, setPengaturanState] = useState<PengaturanFormState>(DEFAULT_PENGATURAN_FORM);
 
   const [agendaKustom, setAgendaKustom] = useState<KalenderAgendaItem[]>([]);
   const [kegiatanAgenda, setKegiatanAgenda] = useState<KegiatanAgendaItem[]>([]);
@@ -101,8 +94,6 @@ export default function KalenderPage() {
   const [savingAgenda, setSavingAgenda] = useState(false);
 
   const [refreshing, setRefreshing] = useState(false);
-  const [showKoreksiMenu, setShowKoreksiMenu] = useState(false);
-  const koreksiRef = useRef<HTMLDivElement>(null);
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; judul: string } | null>(null);
   const [toastState, setToastState] = useState<{
     open: boolean;
@@ -116,16 +107,6 @@ export default function KalenderPage() {
     },
     []
   );
-
-  useEffect(() => {
-    const handleOutside = (e: MouseEvent) => {
-      if (koreksiRef.current && !koreksiRef.current.contains(e.target as Node)) {
-        setShowKoreksiMenu(false);
-      }
-    };
-    document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
-  }, []);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -161,21 +142,9 @@ export default function KalenderPage() {
       const mergedAturan = mergeAturanOperasional(
         row?.aturan_operasional || localExt?.aturan_operasional
       );
-      setKoreksiHijriyah(mergedAturan.jadwal.koreksi_hijriyah);
       setHariRapatPengasuh(mergedAturan.jadwal.hari_rapat_pengasuh || 'Jumat');
       setHariLiburLaundry(mergedAturan.jadwal.hari_libur_laundry || 'Jumat');
       setJatuhTempoTanggal(Number(row?.jatuh_tempo_tanggal || 10));
-
-      setPengaturanState({
-        ...DEFAULT_PENGATURAN_FORM,
-        ...(row || {}),
-        kota_surat: String(row?.kota_surat || localExt?.kota_surat || DEFAULT_PENGATURAN_FORM.kota_surat),
-        rekening_bank: String(row?.rekening_bank || localExt?.rekening_bank || DEFAULT_PENGATURAN_FORM.rekening_bank),
-        rekening_nomor: String(row?.rekening_nomor || localExt?.rekening_nomor || ''),
-        rekening_atas_nama: String(row?.rekening_atas_nama || localExt?.rekening_atas_nama || DEFAULT_PENGATURAN_FORM.rekening_atas_nama),
-        kop_surat_url: String(row?.kop_surat_url || localExt?.kop_surat_url || ''),
-        aturan_operasional: mergedAturan,
-      });
 
       setAgendaKustom(kustomRows);
       setKegiatanAgenda(kegiatanRows);
@@ -189,11 +158,14 @@ export default function KalenderPage() {
 
   useEffect(() => {
     void loadAll(false);
+    return subscribePengaturanUpdated(() => {
+      void loadAll(false);
+    });
   }, [loadAll]);
 
   const cells = useMemo(
-    () => (todayIso ? computeMonthCalendarGrid(viewYear, viewMonth, koreksiHijriyah) : []),
-    [todayIso, viewYear, viewMonth, koreksiHijriyah]
+    () => (todayIso ? computeMonthCalendarGrid(viewYear, viewMonth, 0) : []),
+    [todayIso, viewYear, viewMonth]
   );
 
   const hijriSpanLabel = useMemo(
@@ -201,8 +173,8 @@ export default function KalenderPage() {
     [cells]
   );
   const hariBesarBulanIni = useMemo(
-    () => (todayIso ? getHariBesarInMonth(viewYear, viewMonth, koreksiHijriyah) : []),
-    [todayIso, viewYear, viewMonth, koreksiHijriyah]
+    () => (todayIso ? getHariBesarInMonth(viewYear, viewMonth, 0) : []),
+    [todayIso, viewYear, viewMonth]
   );
 
   const selectedCell: CalendarCell | undefined = useMemo(
@@ -214,17 +186,17 @@ export default function KalenderPage() {
     () =>
       selectedCell?.hijri ||
       (selectedIso
-        ? getHijriDate(selectedIso, koreksiHijriyah)
+        ? getHijriDate(selectedIso, 0)
         : { day: 1, month: 1, year: 1448, monthName: 'Muharram', arabicDay: '١', formatted: 'Memuat...' }),
-    [selectedCell, selectedIso, koreksiHijriyah]
+    [selectedCell, selectedIso]
   );
 
   const todayHijri = useMemo(
     () =>
       todayIso
-        ? getHijriDate(todayIso, koreksiHijriyah)
+        ? getHijriDate(todayIso, 0)
         : { day: 1, month: 1, year: 1448, monthName: 'Muharram', arabicDay: '١', formatted: 'Memuat...' },
-    [todayIso, koreksiHijriyah]
+    [todayIso]
   );
 
   const jadwalSholatToday = useMemo(
@@ -369,43 +341,6 @@ export default function KalenderPage() {
     setSelectedIso(todayIso);
   };
 
-  const handleUpdateKoreksi = async (nextVal: number) => {
-    if (!canEdit) return;
-    const clamped = Math.max(-2, Math.min(2, nextVal));
-    setKoreksiHijriyah(clamped);
-    setShowKoreksiMenu(false);
-
-    const nextState: PengaturanFormState = {
-      ...pengaturanState,
-      aturan_operasional: {
-        ...pengaturanState.aturan_operasional,
-        jadwal: {
-          ...pengaturanState.aturan_operasional.jadwal,
-          koreksi_hijriyah: clamped,
-        },
-      },
-    };
-    setPengaturanState(nextState);
-    const ext = extractExtendedPayload(nextState);
-    writeExtendedLocal(ext);
-
-    try {
-      const { error } = await supabase
-        .from('pengaturan_aplikasi')
-        .update({ aturan_operasional: ext.aturan_operasional })
-        .eq('id', 1);
-      if (error && !isMissingColumnError(error)) {
-        // local already updated
-      }
-      showToast(
-        `Koreksi Hijriyah disetel ${clamped > 0 ? `+${clamped}` : clamped} hari`,
-        'success'
-      );
-    } catch {
-      // ignore if column not yet migrated
-    }
-  };
-
   const handleOpenAddAgenda = () => {
     setFormTanggal(selectedIso || todayIso);
     setFormJudul('');
@@ -504,49 +439,6 @@ export default function KalenderPage() {
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            <div ref={koreksiRef} className="relative">
-              <button
-                type="button"
-                onClick={() => setShowKoreksiMenu((prev) => !prev)}
-                disabled={!canEdit}
-                title="Koreksi tanggal Hijriyah"
-                className="h-9 px-2.5 rounded-xl border border-emerald-200 bg-white hover:bg-emerald-50 text-slate-700 text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap disabled:opacity-60 transition-colors tabular-nums"
-              >
-                <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Koreksi: {koreksiHijriyah > 0 ? `+${koreksiHijriyah}` : koreksiHijriyah}</span>
-              </button>
-
-              {showKoreksiMenu && canEdit && (
-                <div className="absolute right-0 top-full mt-1.5 z-30 w-40 bg-white border border-slate-200 rounded-xl shadow-lg p-1.5 space-y-0.5">
-                  <p className="px-2 py-1 text-[10px] font-semibold text-slate-400 uppercase tracking-wide">
-                    Koreksi Hijriyah
-                  </p>
-                  {[
-                    { value: -2, label: '-2 hari' },
-                    { value: -1, label: '-1 hari' },
-                    { value: 0, label: '0 (Standar)' },
-                    { value: 1, label: '+1 hari' },
-                    { value: 2, label: '+2 hari' },
-                  ].map((opt) => {
-                    const active = koreksiHijriyah === opt.value;
-                    return (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        onClick={() => handleUpdateKoreksi(opt.value)}
-                        className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                          active
-                            ? 'bg-emerald-50 text-emerald-800 font-semibold'
-                            : 'text-slate-700 hover:bg-slate-50'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
 
             <button
               type="button"

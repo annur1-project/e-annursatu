@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   addKamarItem,
+  computeKamarRenames,
   computeTotalSaldoAwal,
   DEFAULT_KAMAR_MASTER,
   DEFAULT_MENU_CEPAT_IDS,
@@ -23,6 +24,7 @@ import {
   normalizeMobileNavHrefs,
   removeKamarItem,
   sanitizeCorePayload,
+  sortByKamarOrder,
 } from './pengaturan';
 import { buildSantriExcelImportPlan } from './santri-excel';
 
@@ -136,6 +138,16 @@ test('manajemen daftar kamar menjaga keunikan case-insensitive, urutan, dan peng
   assert.deepEqual(moveKamarItem(['A1', 'A2', 'B1'], 2, 'up'), ['A1', 'B1', 'A2']);
   assert.deepEqual(moveKamarItem(['A1', 'A2', 'B1'], 0, 'down'), ['A2', 'A1', 'B1']);
   assert.deepEqual(removeKamarItem(['A1', 'A2', 'B1'], 'A2'), ['A1', 'B1']);
+
+  assert.deepEqual(
+    computeKamarRenames(['A1', 'A2', 'VIP 1'], ['A1', 'A2', 'Al-Anwar 1 (VIP)']),
+    [{ from: 'VIP 1', to: 'Al-Anwar 1 (VIP)' }]
+  );
+  assert.deepEqual(computeKamarRenames(['A1', 'A2'], ['A2', 'A1']), []);
+  assert.deepEqual(
+    ['C1', 'A2', 'A1', 'Lain'].sort((a, b) => sortByKamarOrder(a, b, ['A1', 'A2', 'C1'])),
+    ['A1', 'A2', 'C1', 'Lain']
+  );
 });
 
 test('isKeamananThresholdValid memastikan SP1 < SP2 < SP3 dan bernilai positif', () => {
@@ -174,7 +186,6 @@ test('mergeTemaAplikasi & sanitizeCorePayload memvalidasi hex warna, kop_surat_u
         hari_libur_laundry: 'Jumat',
         jam_masak_pagi: '05:30',
         jam_masak_sore: '16:30',
-        koreksi_hijriyah: 5,
       },
     }),
   };
@@ -188,7 +199,7 @@ test('mergeTemaAplikasi & sanitizeCorePayload memvalidasi hex warna, kop_surat_u
   assert.equal(ext.kota_surat, 'Malang');
   assert.equal(ext.kop_surat_url, 'https://example.com/kop.jpg');
   assert.equal(ext.aturan_operasional.pendaftaran.uang_pangkal, 5500000);
-  assert.equal(ext.aturan_operasional.jadwal.koreksi_hijriyah, 2);
+  assert.equal(ext.aturan_operasional.jadwal.jam_masak_pagi, '05:30');
 });
 
 test('normalizeMenuCepatIds & normalizeMobileNavHrefs menjaga keunikan dan batas jumlah slot', () => {

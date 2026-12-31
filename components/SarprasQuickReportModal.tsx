@@ -17,6 +17,7 @@ import {
   type UrgensiSarpras,
   type KondisiAsetSarpras,
   SARPRAS_RUANGAN_DEFAULT,
+  buildSarprasRuanganList,
   compressImageForSarpras,
   uploadSarprasPhoto,
   createSarprasLaporanRow,
@@ -33,6 +34,7 @@ export interface SarprasQuickReportModalProps {
   onClose: () => void;
   inventarisList: SarprasInventarisItem[];
   existingLaporan: SarprasLaporanItem[];
+  daftarKamar?: string[];
   onSubmitted: (
     saved: SarprasLaporanItem,
     meta: {
@@ -52,6 +54,7 @@ function SarprasQuickReportForm({
   onClose,
   inventarisList,
   existingLaporan,
+  daftarKamar,
   onSubmitted,
 }: SarprasQuickReportModalProps) {
   const { pengurus } = useAuth();
@@ -80,12 +83,12 @@ function SarprasQuickReportForm({
   }, [ruanganMode, ruanganCustom, ruanganPreset]);
 
   const roomOptions = useMemo(() => {
-    const set = new Set<string>(SARPRAS_RUANGAN_DEFAULT);
+    const set = new Set<string>(buildSarprasRuanganList(daftarKamar));
     for (const item of inventarisList) {
       if (item.ruangan?.trim()) set.add(item.ruangan.trim());
     }
     return Array.from(set);
-  }, [inventarisList]);
+  }, [inventarisList, daftarKamar]);
 
   const matchingAssets = useMemo(() => {
     if (!activeRuangan) return inventarisList;

@@ -16,7 +16,7 @@ export interface DapurSesiMasak {
   id: string;
   tanggal: string; // YYYY-MM-DD
   shift: DapurShift;
-  target_selesai: '05:45' | '16:45';
+  target_selesai: string;
   started_at: string | null; // ISO timestamp
   finished_at: string | null; // ISO timestamp
   durasi_menit: number;
@@ -472,30 +472,39 @@ export function formatRupiah(nominal: number): string {
   }).format(nominal || 0);
 }
 
-export function getShiftDeadlineDate(tanggalIso: string, shift: DapurShift): Date {
+export function getShiftDeadlineDate(
+  tanggalIso: string,
+  shift: DapurShift,
+  customTarget?: string
+): Date {
   const parts = tanggalIso.split('-').map((n) => parseInt(n, 10));
   const now = new Date();
   const y = parts.length === 3 ? parts[0] : now.getFullYear();
   const m = parts.length === 3 ? parts[1] - 1 : now.getMonth();
   const d = parts.length === 3 ? parts[2] : now.getDate();
-  const hour = shift === 'pagi' ? 5 : 16;
-  return new Date(y, m, d, hour, 45, 0, 0);
+  const targetStr = (customTarget || SHIFT_TARGET_TIME[shift] || (shift === 'pagi' ? '05:45' : '16:45')).trim();
+  const match = targetStr.match(/^(\d{1,2}):(\d{2})$/);
+  const hour = match ? Math.min(23, Math.max(0, parseInt(match[1], 10))) : shift === 'pagi' ? 5 : 16;
+  const minute = match ? Math.min(59, Math.max(0, parseInt(match[2], 10))) : 45;
+  return new Date(y, m, d, hour, minute, 0, 0);
 }
 
 export function evaluateCookingCompletion(
   tanggal: string,
   shift: DapurShift,
   startedAtIso: string,
-  finishedAtIso: string
+  finishedAtIso: string,
+  customTarget?: string
 ): {
-  target_selesai: '05:45' | '16:45';
+  target_selesai: string;
   durasi_menit: number;
   status_waktu: 'tepat_waktu' | 'terlambat';
   selisih_menit: number;
 } {
+  const resolvedTarget = (customTarget || SHIFT_TARGET_TIME[shift]).trim();
   const startMs = new Date(startedAtIso).getTime();
   const finishMs = new Date(finishedAtIso).getTime();
-  const deadlineMs = getShiftDeadlineDate(tanggal, shift).getTime();
+  const deadlineMs = getShiftDeadlineDate(tanggal, shift, resolvedTarget).getTime();
   const durasi_menit = Number.isNaN(startMs)
     ? 0
     : Math.max(0, Math.round((finishMs - startMs) / 60000));
@@ -503,7 +512,7 @@ export function evaluateCookingCompletion(
   if (finishMs <= deadlineMs) {
     const aheadMin = Math.floor((deadlineMs - finishMs) / 60000);
     return {
-      target_selesai: SHIFT_TARGET_TIME[shift],
+      target_selesai: resolvedTarget,
       durasi_menit,
       status_waktu: 'tepat_waktu',
       selisih_menit: aheadMin > 0 ? -aheadMin : 0,
@@ -512,7 +521,7 @@ export function evaluateCookingCompletion(
 
   const lateMin = Math.max(1, Math.ceil((finishMs - deadlineMs) / 60000));
   return {
-    target_selesai: SHIFT_TARGET_TIME[shift],
+    target_selesai: resolvedTarget,
     durasi_menit,
     status_waktu: 'terlambat',
     selisih_menit: lateMin,

@@ -31,6 +31,15 @@ import {
   FileText,
 } from 'lucide-react';
 import { CustomDatePicker, CustomDropdown } from '@/components/ui';
+import {
+  DEFAULT_ATURAN_OPERASIONAL,
+  DEFAULT_KAMAR_MASTER,
+  mergeAturanOperasional,
+  readExtendedLocal,
+  sortByKamarOrder,
+  subscribePengaturanUpdated,
+  type AturanKeamanan,
+} from '@/lib/pengaturan';
 
 type ActiveTab = 'pelanggaran' | 'poin' | 'sita' | 'master';
 type TingkatPelanggaran = 'ringan' | 'sedang' | 'berat';
@@ -180,16 +189,6 @@ const LS_PELANGGARAN_KEY = 'siap_keamanan_pelanggaran_v1';
 const LS_SITA_KEY = 'siap_keamanan_sita_v1';
 const LS_MASTER_KEY = 'siap_keamanan_master_v1';
 
-const MASTER_KAMAR_ORDER = [
-  'A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'A9', 'A10',
-  'C1', 'C2', 'C3', 'C4', 'C5', 'C6',
-  'Al-Fachriyah 1 (VIP)',
-  'Al-Fachriyah 2 (VIP)',
-  'Al-Fachriyah 3 (VIP)',
-  'Al-Fachriyah 4 (VIP)',
-  'NDALEM',
-];
-
 const KATEGORI_BARANG_LIST: KategoriBarang[] = [
   'HP / Smartphone',
   'Rokok / Vape',
@@ -312,8 +311,8 @@ CREATE TABLE IF NOT EXISTS keamanan_sita_barang (
   created_at timestamptz DEFAULT now()
 );`;
 
-function getKamarSortWeight(kamar: string): number {
-  const idx = MASTER_KAMAR_ORDER.findIndex(
+function getKamarSortWeight(kamar: string, order: string[] = DEFAULT_KAMAR_MASTER): number {
+  const idx = order.findIndex(
     (k) => k.toLowerCase() === (kamar || '').trim().toLowerCase()
   );
   return idx >= 0 ? idx : 999;
@@ -405,26 +404,32 @@ function parseIzinBatasJam(alasan?: string | null): { batasJam: string; dn: numb
   }
 }
 
-function getSpClassification(totalPoin: number): {
+function getSpClassification(
+  totalPoin: number,
+  thresholds: AturanKeamanan = DEFAULT_ATURAN_OPERASIONAL.keamanan
+): {
   level: 0 | 1 | 2 | 3;
   label: string;
   keterangan: string;
 } {
-  if (totalPoin >= 100) {
+  const sp1 = Math.max(1, Number(thresholds.poin_sp1 || 25));
+  const sp2 = Math.max(sp1 + 1, Number(thresholds.poin_sp2 || 50));
+  const sp3 = Math.max(sp2 + 1, Number(thresholds.poin_sp3 || 100));
+  if (totalPoin >= sp3) {
     return {
       level: 3,
       label: 'SP 3 (Kritis)',
       keterangan: 'Peringatan Terakhir · Sidang Pengasuh & Wali',
     };
   }
-  if (totalPoin >= 50) {
+  if (totalPoin >= sp2) {
     return {
       level: 2,
       label: 'SP 2',
       keterangan: 'Surat Peringatan 2 & Panggilan Wali Santri',
     };
   }
-  if (totalPoin >= 25) {
+  if (totalPoin >= sp1) {
     return {
       level: 1,
       label: 'SP 1',
@@ -435,7 +440,7 @@ function getSpClassification(totalPoin: number): {
     return {
       level: 0,
       label: 'Pembinaan',
-      keterangan: 'Di bawah ambang SP 1 (< 25 poin)',
+      keterangan: `Di bawah ambang SP 1 (< ${sp1} poin)`,
     };
   }
   return {
@@ -580,6 +585,10 @@ export default function KeamananPage() {
     | null
   >(null);
   const [deleting, setDeleting] = useState<boolean>(false);
+  const [daftarKamar, setDaftarKamar] = useState<string[]>(DEFAULT_KAMAR_MASTER);
+  const [aturanKeamanan, setAturanKeamanan] = useState<AturanKeamanan>(
+    DEFAULT_ATURAN_OPERASIONAL.keamanan
+  );
 
   const showToast = useCallback((type: ToastState['type'], title: string, message: string) => {
     const id = Date.now() + Math.floor(Math.random() * 1000);
@@ -645,12 +654,16 @@ export default function KeamananPage() {
 
     if (santriRes.error) throw santriRes.error;
 
+    const localExt = readExtendedLocal();
+    const rawPeng = (pengaturanRes.data || null) as (Partial<PengaturanRow> & { aturan_operasional?: unknown }) | null;
+    const mergedAturan = mergeAturanOperasional(
+      rawPeng?.aturan_operasional ?? localExt?.aturan_operasional
+    );
+    const kamarOrder = mergedAturan.daftar_kamar;
+
     const sortedSantri = ((santriRes.data || []) as SantriRow[]).sort((a, b) => {
-      const wa = getKamarSortWeight(a.kamar);
-      const wb = getKamarSortWeight(b.kamar);
-      if (wa !== wb) return wa - wb;
-      const kc = (a.kamar || '').localeCompare(b.kamar || '', 'id', { numeric: true });
-      if (kc !== 0) return kc;
+      const cmp = sortByKamarOrder(a.kamar, b.kamar, kamarOrder);
+      if (cmp !== 0) return cmp;
       return (a.nama_lengkap || '').localeCompare(b.nama_lengkap || '', 'id');
     });
 
@@ -707,7 +720,9 @@ export default function KeamananPage() {
       santri: sortedSantri,
       pengurus: sortedPengurus,
       izin: (izinRes.error ? [] : izinRes.data || []) as IzinPulangRaw[],
-      pengaturan: (pengaturanRes.data || null) as Partial<PengaturanRow> | null,
+      pengaturan: rawPeng,
+      kamarOrder,
+      keamananConfig: mergedAturan.keamanan,
       master: masterItems,
       pelanggaran: pelanggaranItems,
       sita: sitaItems,
@@ -734,6 +749,8 @@ export default function KeamananPage() {
       if (res.pengaturan) {
         setPengaturan((prev) => ({ ...prev, ...res.pengaturan }));
       }
+      setDaftarKamar(res.kamarOrder);
+      setAturanKeamanan(res.keamananConfig);
     } catch (err: unknown) {
       const msg = extractSupabaseError(err, 'Gagal memuat data modul keamanan.');
       setFetchError(msg);
@@ -745,32 +762,39 @@ export default function KeamananPage() {
 
   useEffect(() => {
     let active = true;
-    fetchAllData()
-      .then((res) => {
-        if (!active) return;
-        setFetchError(null);
-        setSantriList(res.santri);
-        setPengurusList(res.pengurus);
-        setIzinList(res.izin);
-        setMasterList(res.master);
-        setPelanggaranList(res.pelanggaran);
-        setSitaList(res.sita);
-        setMasterLocalFallback(res.masterLocal);
-        setPelanggaranLocalFallback(res.pelanggaranLocal);
-        setSitaLocalFallback(res.sitaLocal);
-        if (res.pengaturan) {
-          setPengaturan((prev) => ({ ...prev, ...res.pengaturan }));
-        }
-      })
-      .catch((err: unknown) => {
-        if (!active) return;
-        setFetchError(extractSupabaseError(err, 'Gagal memuat data modul keamanan.'));
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    const loadLatest = () => {
+      fetchAllData()
+        .then((res) => {
+          if (!active) return;
+          setFetchError(null);
+          setSantriList(res.santri);
+          setPengurusList(res.pengurus);
+          setIzinList(res.izin);
+          setMasterList(res.master);
+          setPelanggaranList(res.pelanggaran);
+          setSitaList(res.sita);
+          setMasterLocalFallback(res.masterLocal);
+          setPelanggaranLocalFallback(res.pelanggaranLocal);
+          setSitaLocalFallback(res.sitaLocal);
+          if (res.pengaturan) {
+            setPengaturan((prev) => ({ ...prev, ...res.pengaturan }));
+          }
+          setDaftarKamar(res.kamarOrder);
+          setAturanKeamanan(res.keamananConfig);
+        })
+        .catch((err: unknown) => {
+          if (!active) return;
+          setFetchError(extractSupabaseError(err, 'Gagal memuat data modul keamanan.'));
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+    };
+    loadLatest();
+    const unsub = subscribePengaturanUpdated(loadLatest);
     return () => {
       active = false;
+      unsub();
     };
   }, [fetchAllData]);
 
@@ -870,7 +894,7 @@ export default function KeamananPage() {
         if (!lastTanggal || k.tanggal > lastTanggal) lastTanggal = k.tanggal;
       }
 
-      const spInfo = getSpClassification(totalPoin);
+      const spInfo = getSpClassification(totalPoin, aturanKeamanan);
       result.push({
         santri: s,
         totalPoin,
@@ -892,7 +916,7 @@ export default function KeamananPage() {
       if (b.totalKasus !== a.totalKasus) return b.totalKasus - a.totalKasus;
       return a.santri.nama_lengkap.localeCompare(b.santri.nama_lengkap, 'id');
     });
-  }, [santriList, pelanggaranViewItems]);
+  }, [santriList, pelanggaranViewItems, aturanKeamanan]);
 
   const santriTotalPoinMap = useMemo(
     () => new Map(santriPoinSummaries.map((item) => [item.santri.id, item.totalPoin])),
@@ -908,7 +932,9 @@ export default function KeamananPage() {
       (p) => p.status_takzir === 'belum_selesai'
     ).length;
     const barangDisita = sitaViewItems.filter((s) => s.status === 'disita').length;
-    const santriAmbangSp = santriPoinSummaries.filter((s) => s.totalPoin >= 25).length;
+    const santriAmbangSp = santriPoinSummaries.filter(
+      (s) => s.totalPoin >= aturanKeamanan.poin_sp1
+    ).length;
 
     return {
       kasusBulanIni,
@@ -916,20 +942,15 @@ export default function KeamananPage() {
       barangDisita,
       santriAmbangSp,
     };
-  }, [pelanggaranViewItems, sitaViewItems, santriPoinSummaries, todayStr]);
+  }, [pelanggaranViewItems, sitaViewItems, santriPoinSummaries, todayStr, aturanKeamanan.poin_sp1]);
 
   const kamarOptions = useMemo(() => {
-    const set = new Set<string>();
+    const set = new Set<string>(daftarKamar);
     for (const s of santriList) {
       if (s.kamar) set.add(s.kamar);
     }
-    return Array.from(set).sort((a, b) => {
-      const wa = getKamarSortWeight(a);
-      const wb = getKamarSortWeight(b);
-      if (wa !== wb) return wa - wb;
-      return a.localeCompare(b, 'id', { numeric: true });
-    });
-  }, [santriList]);
+    return Array.from(set).sort((a, b) => sortByKamarOrder(a, b, daftarKamar));
+  }, [santriList, daftarKamar]);
 
   const filteredPelanggaran = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -958,7 +979,7 @@ export default function KeamananPage() {
     const q = poinSearch.trim().toLowerCase();
     return santriPoinSummaries.filter((item) => {
       if (filterSpScope === 'berpoin' && item.totalPoin <= 0 && item.totalKasus <= 0) return false;
-      if (filterSpScope === 'ambang_sp' && item.totalPoin < 25) return false;
+      if (filterSpScope === 'ambang_sp' && item.totalPoin < aturanKeamanan.poin_sp1) return false;
 
       if (!q) return true;
       return (
@@ -967,7 +988,7 @@ export default function KeamananPage() {
         String(item.santri.kamar || '').toLowerCase().includes(q)
       );
     });
-  }, [santriPoinSummaries, poinSearch, filterSpScope]);
+  }, [santriPoinSummaries, poinSearch, filterSpScope, aturanKeamanan.poin_sp1]);
 
   const filteredSita = useMemo(() => {
     const q = sitaSearch.trim().toLowerCase();
@@ -1619,7 +1640,7 @@ export default function KeamananPage() {
     const kamar = item.santri?.kamar || '-';
     const wali = getDefaultWali(item.santri).nama || 'Bapak/Ibu Wali Santri';
     const totalPoin = santriTotalPoinMap.get(item.santri_id) || item.poin;
-    const sp = getSpClassification(totalPoin);
+    const sp = getSpClassification(totalPoin, aturanKeamanan);
     const tingkatLabel =
       item.tingkat === 'berat' ? 'Berat' : item.tingkat === 'sedang' ? 'Sedang' : 'Ringan';
 
@@ -2890,15 +2911,15 @@ export default function KeamananPage() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
               <div>
                 <h2 className="font-bold text-slate-900">Ambang Poin &amp; Surat Peringatan (SP)</h2>
-                <p className="text-slate-500 mt-0.5">
-                  1–24 Poin: Pembinaan &middot; 25–49 Poin: SP 1 &middot; 50–99 Poin: SP 2 &middot; &ge; 100 Poin: SP 3
+                <p className="text-slate-500 mt-0.5 tabular-nums">
+                  1–{Math.max(1, aturanKeamanan.poin_sp1 - 1)} Poin: Pembinaan &middot; {aturanKeamanan.poin_sp1}–{Math.max(aturanKeamanan.poin_sp1, aturanKeamanan.poin_sp2 - 1)} Poin: SP 1 &middot; {aturanKeamanan.poin_sp2}–{Math.max(aturanKeamanan.poin_sp2, aturanKeamanan.poin_sp3 - 1)} Poin: SP 2 &middot; &ge; {aturanKeamanan.poin_sp3} Poin: SP 3
                 </p>
               </div>
               <div className="grid grid-cols-3 sm:inline-flex gap-1.5 w-full sm:w-auto">
                 {(
                   [
                     { id: 'berpoin', label: 'Berpoin (>0)' },
-                    { id: 'ambang_sp', label: 'Ambang SP (≥25)' },
+                    { id: 'ambang_sp', label: `Ambang SP (≥${aturanKeamanan.poin_sp1})` },
                     { id: 'semua', label: 'Semua Santri' },
                   ] as const
                 ).map((opt) => (
@@ -2987,9 +3008,9 @@ export default function KeamananPage() {
                             <td className="py-3.5 px-3.5 align-top text-right whitespace-nowrap">
                               <strong
                                 className={`text-lg font-extrabold tabular-nums ${
-                                  summary.totalPoin >= 50
+                                  summary.totalPoin >= aturanKeamanan.poin_sp2
                                     ? 'text-rose-700'
-                                    : summary.totalPoin >= 25
+                                    : summary.totalPoin >= aturanKeamanan.poin_sp1
                                     ? 'text-amber-700'
                                     : 'text-slate-900'
                                 }`}
@@ -3098,9 +3119,9 @@ export default function KeamananPage() {
                           <div className="text-right shrink-0">
                             <strong
                               className={`text-lg font-extrabold tabular-nums block leading-none ${
-                                summary.totalPoin >= 50
+                                summary.totalPoin >= aturanKeamanan.poin_sp2
                                   ? 'text-rose-700'
-                                  : summary.totalPoin >= 25
+                                  : summary.totalPoin >= aturanKeamanan.poin_sp1
                                   ? 'text-amber-700'
                                   : 'text-slate-900'
                               }`}

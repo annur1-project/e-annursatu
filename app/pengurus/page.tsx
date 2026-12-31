@@ -15,9 +15,13 @@ import {
   normalizeAllowedModulesList,
 } from "@/lib/auth";
 import {
+  DEFAULT_KAMAR_MASTER,
   getDynamicMasaKhidmatOptions,
   getDynamicTahunAjaranAktif,
   getDynamicTahunSekarang,
+  mergeAturanOperasional,
+  readExtendedLocal,
+  subscribePengaturanUpdated,
 } from "@/lib/pengaturan";
 import { useUnitConfig } from "@/components/UnitConfigProvider";
 import { ConfirmModal, CustomDropdown, ToastNotification } from "@/components/ui";
@@ -131,29 +135,9 @@ const DIVISI_OPTIONS = [
   "Musyrif Kamar",
 ] as const;
 
-const DEFAULT_KAMAR_SANTRI = [
-  "A1",
-  "A2",
-  "A3",
-  "A4",
-  "A5",
-  "A6",
-  "A7",
-  "A8",
-  "A9",
-  "A10",
-  "C1",
-  "C2",
-  "C3",
-  "C4",
-  "C5",
-  "C6",
-  "Tahfidz",
-  "Al-Fachriyah 1 (VIP)",
-  "Al-Fachriyah 2 (VIP)",
-  "Al-Fachriyah 3 (VIP)",
-  "Al-Fachriyah 4 (VIP)",
-];
+const DEFAULT_KAMAR_SANTRI = DEFAULT_KAMAR_MASTER.filter(
+  (k) => k.toUpperCase() !== "NDALEM"
+);
 
 // Normalisasi nama divisi lama ke format baku
 function normalizeDivisi(divisi: string): string {
@@ -556,16 +540,24 @@ export default function DataPengurusPage() {
         .select("kamar")
         .not("kamar", "is", null);
 
+      const localExt = readExtendedLocal();
+      const mergedAturan = mergeAturanOperasional(
+        (settingData as Record<string, unknown> | null)?.aturan_operasional ??
+          localExt?.aturan_operasional
+      );
+      const masterRooms = mergedAturan.daftar_kamar.filter(
+        (k) => k.toUpperCase() !== "NDALEM"
+      );
+      const mergedRooms = masterRooms.length > 0 ? [...masterRooms] : [...DEFAULT_KAMAR_SANTRI];
       if (santriKamarData && santriKamarData.length > 0) {
-        const mergedRooms = [...DEFAULT_KAMAR_SANTRI];
         santriKamarData.forEach((row: { kamar: string }) => {
           const cleanRoom = (row.kamar || "").trim();
           if (cleanRoom && !mergedRooms.some((r) => r.toLowerCase() === cleanRoom.toLowerCase())) {
             mergedRooms.push(cleanRoom);
           }
         });
-        setKamarOptions(mergedRooms);
       }
+      setKamarOptions(mergedRooms);
 
       interface RawJabatanRow {
         id: string;
@@ -707,7 +699,13 @@ export default function DataPengurusPage() {
       setDynamicYearHint(`annur${getDynamicTahunSekarang()}`);
       void fetchAllData();
     }, 0);
-    return () => clearTimeout(timer);
+    const unsub = subscribePengaturanUpdated(() => {
+      void fetchAllData();
+    });
+    return () => {
+      clearTimeout(timer);
+      unsub();
+    };
   }, [fetchAllData]);
 
   // Fit-to-width ResizeObserver untuk Bagan Struktur Kepengurusan (mobile)

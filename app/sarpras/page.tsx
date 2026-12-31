@@ -35,6 +35,7 @@ import {
   type StatusLaporanSarpras,
   type UrgensiSarpras,
   SARPRAS_RUANGAN_DEFAULT,
+  buildSarprasRuanganList,
   SARPRAS_KATEGORI,
   SARPRAS_SATUAN_OPTIONS,
   createSarprasId,
@@ -53,6 +54,11 @@ import {
   updateSarprasLaporanRow,
   deleteSarprasLaporanRow,
 } from '@/lib/sarpras';
+import {
+  DEFAULT_KAMAR_MASTER,
+  subscribePengaturanUpdated,
+} from '@/lib/pengaturan';
+import { fetchLiveAturanOperasional } from '@/lib/pengaturan-sync';
 import { TransparencyBanner, useAuth } from '@/lib/auth';
 
 type ActiveTab = 'laporan' | 'inventaris' | 'rekap';
@@ -162,6 +168,7 @@ export default function SarprasPage() {
   // Core data
   const [inventarisList, setInventarisList] = useState<SarprasInventarisItem[]>([]);
   const [laporanList, setLaporanList] = useState<SarprasLaporanItem[]>([]);
+  const [daftarKamar, setDaftarKamar] = useState<string[]>(DEFAULT_KAMAR_MASTER);
 
   // Quick Report Modal
   const [showQuickReportModal, setShowQuickReportModal] = useState<boolean>(false);
@@ -257,12 +264,16 @@ export default function SarprasPage() {
   const loadAllData = useCallback(async () => {
     setLoading(true);
     try {
-      const [invRes, lapRes] = await Promise.all([
+      const [invRes, lapRes, aturanRes] = await Promise.all([
         fetchSarprasInventaris(),
         fetchSarprasLaporan(),
+        fetchLiveAturanOperasional(),
       ]);
       setInventarisList(invRes.rows || []);
       setLaporanList(lapRes.rows || []);
+      if (Array.isArray(aturanRes.daftar_kamar) && aturanRes.daftar_kamar.length > 0) {
+        setDaftarKamar(aturanRes.daftar_kamar);
+      }
     } catch (err) {
       showToast(
         'error',
@@ -284,8 +295,17 @@ export default function SarprasPage() {
       setInvTahun((prev) => prev || t.slice(0, 4));
       void loadAllData();
     });
+    const unsub = subscribePengaturanUpdated(() => {
+      void fetchLiveAturanOperasional().then((aturan) => {
+        if (!active) return;
+        if (Array.isArray(aturan.daftar_kamar) && aturan.daftar_kamar.length > 0) {
+          setDaftarKamar(aturan.daftar_kamar);
+        }
+      });
+    });
     return () => {
       active = false;
+      unsub();
     };
   }, [loadAllData]);
 
@@ -376,12 +396,12 @@ export default function SarprasPage() {
   }, [inventarisList, laporanList, selectedMonth]);
 
   const roomFilterOptions = useMemo(() => {
-    const set = new Set<string>(SARPRAS_RUANGAN_DEFAULT);
+    const set = new Set<string>(buildSarprasRuanganList(daftarKamar));
     for (const item of inventarisList) {
       if (item.ruangan?.trim()) set.add(item.ruangan.trim());
     }
     return Array.from(set);
-  }, [inventarisList]);
+  }, [inventarisList, daftarKamar]);
 
   const filteredLaporan = useMemo(() => {
     const q = laporanSearch.trim().toLowerCase();
@@ -2817,6 +2837,7 @@ export default function SarprasPage() {
           onClose={() => setShowQuickReportModal(false)}
           inventarisList={inventarisList}
           existingLaporan={laporanList}
+          daftarKamar={daftarKamar}
           onSubmitted={(saved, meta) => {
             setLaporanList((prev) => [saved, ...prev]);
             if (meta.updatedInventaris) {

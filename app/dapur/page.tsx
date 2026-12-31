@@ -42,6 +42,11 @@ import {
 import { CustomDatePicker, CustomDropdown } from '@/components/ui';
 import { useAuth, TransparencyBanner } from '@/lib/auth';
 import {
+  DEFAULT_ATURAN_OPERASIONAL,
+  subscribePengaturanUpdated,
+} from '@/lib/pengaturan';
+import { fetchLiveAturanOperasional } from '@/lib/pengaturan-sync';
+import {
   type DapurShift,
   type DapurSesiMasak,
   type DapurMenuJadwal,
@@ -217,6 +222,17 @@ export default function DapurPage() {
   const [bukuMasakList, setBukuMasakList] = useState<DapurBukuMasakItem[]>([]);
   const [jualanMalamList, setJualanMalamList] = useState<DapurJualanMalamItem[]>([]);
   const [pengurusSource, setPengurusSource] = useState<PengurusSourceRow[]>([]);
+  const [jadwalMasak, setJadwalMasak] = useState<{ pagi: string; sore: string }>({
+    pagi: DEFAULT_ATURAN_OPERASIONAL.jadwal.jam_masak_pagi || SHIFT_TARGET_TIME.pagi,
+    sore: DEFAULT_ATURAN_OPERASIONAL.jadwal.jam_masak_sore || SHIFT_TARGET_TIME.sore,
+  });
+  const getTargetMasak = useCallback(
+    (shift: DapurShift) =>
+      shift === 'pagi'
+        ? jadwalMasak.pagi || SHIFT_TARGET_TIME.pagi
+        : jadwalMasak.sore || SHIFT_TARGET_TIME.sore,
+    [jadwalMasak]
+  );
 
   // Tab 1: Timer Filters & Edit Modal
   const [riwayatFilterShift, setRiwayatFilterShift] = useState<'semua' | DapurShift>('semua');
@@ -400,6 +416,13 @@ export default function DapurPage() {
           supabase.auth.getUser(),
         ]);
 
+      void fetchLiveAturanOperasional().then((aturan) => {
+        setJadwalMasak({
+          pagi: aturan.jadwal.jam_masak_pagi || SHIFT_TARGET_TIME.pagi,
+          sore: aturan.jadwal.jam_masak_sore || SHIFT_TARGET_TIME.sore,
+        });
+      });
+
       if (authRes.data?.user) {
         const { data: prof } = await supabase
           .from('profiles')
@@ -493,8 +516,18 @@ export default function DapurPage() {
         void loadAllData();
       }
     });
+    const unsub = subscribePengaturanUpdated(() => {
+      void fetchLiveAturanOperasional().then((aturan) => {
+        if (!active) return;
+        setJadwalMasak({
+          pagi: aturan.jadwal.jam_masak_pagi || SHIFT_TARGET_TIME.pagi,
+          sore: aturan.jadwal.jam_masak_sore || SHIFT_TARGET_TIME.sore,
+        });
+      });
+    });
     return () => {
       active = false;
+      unsub();
     };
   }, [loadAllData]);
 
@@ -790,7 +823,7 @@ export default function DapurPage() {
         id: existing?.id || createDapurId('sesi'),
         tanggal: selectedDate,
         shift,
-        target_selesai: SHIFT_TARGET_TIME[shift],
+        target_selesai: getTargetMasak(shift),
         started_at: nowIso,
         finished_at: null,
         durasi_menit: 0,
@@ -808,7 +841,7 @@ export default function DapurPage() {
       showToast(
         'info',
         `Masak ${shift === 'pagi' ? 'Pagi' : 'Sore'} Dimulai`,
-        `Waktu mulai tercatat pukul ${formatTimeClock(nowIso)} WIB (${formatTanggalPendek(selectedDate)}). Batas matang ${SHIFT_TARGET_TIME[shift]} WIB.`
+        `Waktu mulai tercatat pukul ${formatTimeClock(nowIso)} WIB (${formatTanggalPendek(selectedDate)}). Batas matang ${getTargetMasak(shift)} WIB.`
       );
     } finally {
       setSaving(false);
@@ -836,7 +869,8 @@ export default function DapurPage() {
         existing.tanggal,
         shift,
         existing.started_at,
-        finishedIso
+        finishedIso,
+        getTargetMasak(shift)
       );
 
       const nextItem: DapurSesiMasak = {
@@ -885,19 +919,26 @@ export default function DapurPage() {
       return;
     }
     const defaultStart = shift === 'pagi' ? '04:00' : '15:00';
-    const defaultFinish = shift === 'pagi' ? '05:30' : '16:30';
+    const targetJam = getTargetMasak(shift);
+    const defaultFinish = targetJam;
     const menuText = menu
       ? [menu.menu_utama, menu.sayur_pendamping, menu.lauk_tambahan].filter(Boolean).join(' + ')
       : '';
     const startIso = new Date(`${selectedDate}T${defaultStart}:00+07:00`).toISOString();
     const finishIso = new Date(`${selectedDate}T${defaultFinish}:00+07:00`).toISOString();
-    const evalResult = evaluateCookingCompletion(selectedDate, shift, startIso, finishIso);
+    const evalResult = evaluateCookingCompletion(
+      selectedDate,
+      shift,
+      startIso,
+      finishIso,
+      targetJam
+    );
 
     const draftSesi: DapurSesiMasak = {
       id: createDapurId('sesi'),
       tanggal: selectedDate,
       shift,
-      target_selesai: SHIFT_TARGET_TIME[shift],
+      target_selesai: targetJam,
       started_at: startIso,
       finished_at: finishIso,
       durasi_menit: evalResult.durasi_menit,
@@ -951,7 +992,8 @@ export default function DapurPage() {
             editingSesi.tanggal,
             editingSesi.shift,
             startIso,
-            finishIso
+            finishIso,
+            getTargetMasak(editingSesi.shift)
           );
           nextItem = {
             ...nextItem,
@@ -2013,8 +2055,10 @@ export default function DapurPage() {
     menu: DapurMenuJadwal | null
   ) => {
     const isPagi = shift === 'pagi';
-    const targetLabel = SHIFT_TARGET_TIME[shift];
-    const deadlineMs = selectedDate ? getShiftDeadlineDate(selectedDate, shift).getTime() : 0;
+    const targetLabel = getTargetMasak(shift);
+    const deadlineMs = selectedDate
+      ? getShiftDeadlineDate(selectedDate, shift, targetLabel).getTime()
+      : 0;
 
     const status = sesi?.status_waktu || 'belum_mulai';
     const isRunning = status === 'sedang_masak' && Boolean(sesi?.started_at);

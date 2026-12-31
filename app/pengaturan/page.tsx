@@ -34,6 +34,7 @@ import { useAuth } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
 import {
   applyThemeToDocument,
+  computeKamarRenames,
   computeTotalSaldoAwal,
   DEFAULT_PENGATURAN_FORM,
   DEFAULT_SKEMA_PENDAFTARAN,
@@ -45,6 +46,7 @@ import {
   isMissingColumnError,
   mergeAturanOperasional,
   NAMA_DOMPET_MAP,
+  notifyPengaturanUpdated,
   readExtendedLocal,
   readTemaLocal,
   sanitizeCorePayload,
@@ -56,6 +58,7 @@ import {
   type PengaturanTabKey,
   type TarifRiwayatItem,
 } from '@/lib/pengaturan';
+import { cascadeRenameKamarInDatabase } from '@/lib/pengaturan-sync';
 import {
   AturanDivisiTab,
   IdentitasRekeningTab,
@@ -1503,6 +1506,20 @@ export default function PengaturanPage() {
       updated_at: updatedAt,
     });
 
+    const prevSnapshotObj = (() => {
+      try {
+        return JSON.parse(savedSnapshot) as PengaturanFormState;
+      } catch {
+        return null;
+      }
+    })();
+    const renames = prevSnapshotObj
+      ? computeKamarRenames(
+          prevSnapshotObj.aturan_operasional.daftar_kamar,
+          ext.aturan_operasional.daftar_kamar
+        )
+      : [];
+
     if (fullError && isMissingColumnError(fullError)) {
       const { error: coreWithPaketError } = await supabase.from('pengaturan_aplikasi').upsert({
         id: 1,
@@ -1512,17 +1529,23 @@ export default function PengaturanPage() {
       });
 
       if (!coreWithPaketError) {
+        if (renames.length > 0) {
+          await cascadeRenameKamarInDatabase(renames);
+        }
         setSaving(false);
         writeExtendedLocal(ext);
         writePsbPaketLocal(psbPaketList);
         writeTemaLocal(formData.aturan_operasional.tema);
         writeTemaModeOverride(null);
         applyThemeToDocument(formData.aturan_operasional.tema, { logoUrl: formData.logo_url });
+        notifyPengaturanUpdated();
         setSavedSnapshot(JSON.stringify(formData));
         setSavedPaketSnapshot(JSON.stringify(psbPaketList));
         showToast(
           'success',
-          'Pengaturan inti & paket PSB tersimpan ke database; aturan lanjutan tersimpan lokal.'
+          renames.length > 0
+            ? `Pengaturan tersimpan & ${renames.length} nama kamar disinkronkan.`
+            : 'Pengaturan inti & paket PSB tersimpan ke database; aturan lanjutan tersimpan lokal.'
         );
         return;
       }
@@ -1537,39 +1560,56 @@ export default function PengaturanPage() {
         showToast('error', 'Gagal menyimpan pengaturan: ' + coreError.message);
         return;
       }
+      if (renames.length > 0) {
+        await cascadeRenameKamarInDatabase(renames);
+      }
       writeExtendedLocal(ext);
       writePsbPaketLocal(psbPaketList);
       writeTemaLocal(formData.aturan_operasional.tema);
       writeTemaModeOverride(null);
       applyThemeToDocument(formData.aturan_operasional.tema, { logoUrl: formData.logo_url });
+      notifyPengaturanUpdated();
       setSavedSnapshot(JSON.stringify(formData));
       setSavedPaketSnapshot(JSON.stringify(psbPaketList));
       showToast(
         'success',
-        'Pengaturan inti tersimpan ke database; aturan lanjutan & paket PSB tersimpan lokal.'
+        renames.length > 0
+          ? `Pengaturan tersimpan & ${renames.length} nama kamar disinkronkan.`
+          : 'Pengaturan inti tersimpan ke database; aturan lanjutan & paket PSB tersimpan lokal.'
       );
       return;
     }
 
-    setSaving(false);
     if (fullError) {
+      setSaving(false);
       showToast('error', 'Gagal menyimpan: ' + fullError.message);
       return;
     }
 
+    const cascadeResult =
+      renames.length > 0 ? await cascadeRenameKamarInDatabase(renames) : { updatedTables: [], failedTables: [] };
+
+    setSaving(false);
     writeExtendedLocal(ext);
     writePsbPaketLocal(psbPaketList);
     writeTemaLocal(formData.aturan_operasional.tema);
     writeTemaModeOverride(null);
     applyThemeToDocument(formData.aturan_operasional.tema, { logoUrl: formData.logo_url });
+    notifyPengaturanUpdated();
     setSavedSnapshot(JSON.stringify(formData));
     setSavedPaketSnapshot(JSON.stringify(psbPaketList));
-    showToast('success', 'Seluruh pengaturan pondok, keuangan, legalitas, divisi & tema tersimpan!');
+    showToast(
+      'success',
+      renames.length > 0
+        ? `Pengaturan tersimpan! ${renames.length} nama kamar disinkronkan (${cascadeResult.updatedTables.length} modul).`
+        : 'Seluruh pengaturan pondok, keuangan, legalitas, divisi & tema tersimpan!'
+    );
   };
 
   const handlePersistKamarList = async (nextList: string[], successMsg?: string) => {
     if (!canEdit) return;
     setSavingKamar(true);
+    const prevList = formData.aturan_operasional.daftar_kamar;
     const nextForm: PengaturanFormState = {
       ...formData,
       aturan_operasional: {
@@ -1580,6 +1620,7 @@ export default function PengaturanPage() {
     const core = sanitizeCorePayload(nextForm);
     const ext = extractExtendedPayload(nextForm);
     const updatedAt = new Date().toISOString();
+    const renames = computeKamarRenames(prevList, ext.aturan_operasional.daftar_kamar);
 
     const { error: fullError } = await supabase.from('pengaturan_aplikasi').upsert({
       id: 1,
@@ -1590,24 +1631,43 @@ export default function PengaturanPage() {
     });
 
     if (fullError && isMissingColumnError(fullError)) {
+      if (renames.length > 0) {
+        await cascadeRenameKamarInDatabase(renames);
+      }
       writeExtendedLocal(ext);
+      notifyPengaturanUpdated();
       setFormData(nextForm);
       setSavedSnapshot(JSON.stringify(nextForm));
       setSavingKamar(false);
-      showToast('success', successMsg || 'Daftar kamar tersimpan secara lokal.');
+      showToast(
+        'success',
+        renames.length > 0
+          ? `${successMsg || 'Daftar kamar diperbarui'} & disinkronkan ke modul lain.`
+          : successMsg || 'Daftar kamar tersimpan secara lokal.'
+      );
       return;
     }
 
-    setSavingKamar(false);
     if (fullError) {
+      setSavingKamar(false);
       showToast('error', 'Gagal menyimpan perubahan kamar: ' + fullError.message);
       return;
     }
 
+    const cascadeResult =
+      renames.length > 0 ? await cascadeRenameKamarInDatabase(renames) : { updatedTables: [], failedTables: [] };
+
     writeExtendedLocal(ext);
+    notifyPengaturanUpdated();
     setFormData(nextForm);
     setSavedSnapshot(JSON.stringify(nextForm));
-    showToast('success', successMsg || 'Daftar kamar berhasil disimpan!');
+    setSavingKamar(false);
+    showToast(
+      'success',
+      renames.length > 0
+        ? `${successMsg || 'Nama kamar diperbarui'} & disinkronkan ke ${cascadeResult.updatedTables.length} tabel!`
+        : successMsg || 'Daftar kamar berhasil disimpan!'
+    );
   };
 
   const handleSaveEditTarif = async (e: React.FormEvent) => {

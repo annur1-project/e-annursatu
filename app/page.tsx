@@ -39,6 +39,7 @@ import {
   normalizeMenuCepatIds,
   readExtendedLocal,
   readMobileNavPrefs,
+  subscribePengaturanUpdated,
   writeExtendedLocal,
   writeMobileNavPrefs,
 } from '@/lib/pengaturan';
@@ -68,7 +69,6 @@ interface PengaturanRow {
   rekening_nomor?: string;
   rekening_atas_nama?: string;
   kop_surat_url?: string;
-  koreksi_hijriyah?: number | null;
   aturan_operasional?: unknown;
 }
 
@@ -297,7 +297,6 @@ export default function DashboardPage() {
 
   const [tahunAjaran, setTahunAjaran] = useState('');
   const [bulanLabel, setBulanLabel] = useState('Bulan Ini');
-  const [koreksiHijriyah, setKoreksiHijriyah] = useState(0);
   const [menuCepatIds, setMenuCepatIds] = useState<string[]>(DEFAULT_MENU_CEPAT_IDS);
   const [mobileNavHrefs, setMobileNavHrefs] = useState<string[]>(DEFAULT_MOBILE_NAV_HREFS);
   const [rawPengaturanDb, setRawPengaturanDb] = useState<PengaturanRow | null>(null);
@@ -389,17 +388,6 @@ export default function DashboardPage() {
     const mergedAturan = mergeAturanOperasional(
       setting.aturan_operasional ?? localExt?.aturan_operasional
     );
-    const rawAturanObj =
-      setting.aturan_operasional && typeof setting.aturan_operasional === 'object'
-        ? (setting.aturan_operasional as Record<string, unknown>)
-        : null;
-    const resolvedKoreksi =
-      Number(
-        setting.koreksi_hijriyah ??
-          rawAturanObj?.koreksi_hijriyah ??
-          mergedAturan.jadwal.koreksi_hijriyah ??
-          0
-      ) || 0;
 
     const santriList = (santriRes.data || []) as SantriLiteRow[];
     const activeAllIds = new Set(
@@ -502,7 +490,6 @@ export default function DashboardPage() {
 
     setTahunAjaran(activeTa || `${startYear}/${startYear + 1}`);
     setBulanLabel(`${namaBulan[Math.max(0, Math.min(11, mmNum - 1))]} ${yyyy}`);
-    setKoreksiHijriyah(resolvedKoreksi);
     setMenuCepatIds(mergedAturan.menu_cepat_ids);
     setRawPengaturanDb(setting);
     setJamaahStats({
@@ -558,8 +545,12 @@ export default function DashboardPage() {
       .finally(() => {
         if (active) setLoading(false);
       });
+    const unsub = subscribePengaturanUpdated(() => {
+      if (active) void fetchSummary();
+    });
     return () => {
       active = false;
+      unsub();
     };
   }, [fetchSummary]);
 
@@ -575,7 +566,7 @@ export default function DashboardPage() {
     }
     const todayIso = getWibTodayIso(nowClock);
     const masehiPasaran = formatHariPasaranIndo(todayIso);
-    const hijri = getHijriDate(todayIso, koreksiHijriyah);
+    const hijri = getHijriDate(todayIso, 0);
     const sholat = computeJadwalSholatBululawang(todayIso);
     const countdown = getNextPrayerCountdown(nowClock, sholat);
     return {
@@ -585,7 +576,7 @@ export default function DashboardPage() {
       nextTime: countdown.nextTime,
       countdown: formatCountdownCompact(countdown.remainingFormatted),
     };
-  }, [nowClock, koreksiHijriyah]);
+  }, [nowClock]);
 
   const quickMenuItems = useMemo(() => {
     const ids = normalizeMenuCepatIds(menuCepatIds);

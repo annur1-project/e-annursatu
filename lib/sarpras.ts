@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { DEFAULT_KAMAR_MASTER } from '@/lib/pengaturan';
 import {
   fetchTableWithFallback,
   getLocalTodayStr,
@@ -80,28 +81,7 @@ export const SARPRAS_STORAGE_BUCKET = 'sarpras-foto';
 export const LS_SARPRAS_INVENTARIS_KEY = 'siap_sarpras_inventaris_v1';
 export const LS_SARPRAS_LAPORAN_KEY = 'siap_sarpras_laporan_v1';
 
-export const SARPRAS_RUANGAN_DEFAULT: string[] = [
-  'Kamar A1',
-  'Kamar A2',
-  'Kamar A3',
-  'Kamar A4',
-  'Kamar A5',
-  'Kamar A6',
-  'Kamar A7',
-  'Kamar A8',
-  'Kamar A9',
-  'Kamar A10',
-  'Kamar C1',
-  'Kamar C2',
-  'Kamar C3',
-  'Kamar C4',
-  'Kamar C5',
-  'Kamar C6',
-  'Al-Fachriyah 1 (VIP)',
-  'Al-Fachriyah 2 (VIP)',
-  'Al-Fachriyah 3 (VIP)',
-  'Al-Fachriyah 4 (VIP)',
-  'Ndalem',
+export const SARPRAS_FASILITAS_UMUM: string[] = [
   'Masjid / Musholla',
   'Aula Pondok',
   'Kantor Pondok / TU',
@@ -112,6 +92,31 @@ export const SARPRAS_RUANGAN_DEFAULT: string[] = [
   'Halaman & Gerbang',
   'Gudang Sarpras',
 ];
+
+export function formatKamarLabelSarpras(kamar: string): string {
+  const clean = (kamar || '').trim();
+  if (!clean) return '';
+  if (/^(kamar\b|al-?fachriyah|al-?anwar|ndalem|tahfidz)/i.test(clean)) {
+    return clean;
+  }
+  return `Kamar ${clean}`;
+}
+
+export function buildSarprasRuanganList(daftarKamar?: string[]): string[] {
+  const source =
+    Array.isArray(daftarKamar) && daftarKamar.length > 0 ? daftarKamar : DEFAULT_KAMAR_MASTER;
+  const set = new Set<string>();
+  for (const k of source) {
+    const label = formatKamarLabelSarpras(k);
+    if (label) set.add(label);
+  }
+  for (const f of SARPRAS_FASILITAS_UMUM) {
+    set.add(f);
+  }
+  return Array.from(set);
+}
+
+export const SARPRAS_RUANGAN_DEFAULT: string[] = buildSarprasRuanganList(DEFAULT_KAMAR_MASTER);
 
 export const SARPRAS_KATEGORI: string[] = [
   'Bangunan & Kamar',

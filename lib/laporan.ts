@@ -30,6 +30,10 @@ import {
   type LaundryJadwalKamar,
 } from '@/lib/laundry';
 import {
+  mergeAturanOperasional,
+  sortByKamarOrder,
+} from '@/lib/pengaturan';
+import {
   computeWalletAndTransferSummary,
   readKeuanganLampiranMap,
   resolveTxLampiranUrl,
@@ -97,6 +101,7 @@ export interface PengaturanAplikasiRaw {
   saldo_awal_operasional?: number;
   saldo_awal_kas_pondok?: number;
   saldo_awal_mda?: number;
+  aturan_operasional?: unknown;
 }
 
 export interface SantriRaw {
@@ -884,14 +889,18 @@ export function buildPersonaliaSummary(pengurusList: PengurusRaw[]): PersonaliaG
 export function buildAdministrasiSummary(
   santriList: SantriRaw[],
   pengurusList: PengurusRaw[],
-  window: PeriodWindow
+  window: PeriodWindow,
+  daftarKamar?: string[]
 ): AdministrasiSummary {
+  const masterKamar =
+    Array.isArray(daftarKamar) && daftarKamar.length > 0 ? daftarKamar : DEFAULT_KAMAR_PONDOK;
+  const masterKamarNonNdalem = masterKamar.filter((k) => k.toUpperCase() !== 'NDALEM');
   const aktifOrNdalem = santriList.filter(
     (s) => s.status === 'aktif' || s.status === 'ndalem' || s.status === 'beasiswa_lazis' || !s.status
   );
   const countMap = new Map<string, number>();
 
-  for (const k of DEFAULT_KAMAR_PONDOK) {
+  for (const k of masterKamarNonNdalem) {
     countMap.set(k, 0);
   }
 
@@ -916,13 +925,8 @@ export function buildAdministrasiSummary(
   }
 
   const kamarCounts = Array.from(countMap.entries())
-    .filter(([k, cnt]) => DEFAULT_KAMAR_PONDOK.includes(k) || cnt > 0)
-    .sort((a, b) => {
-      const wa = getKamarSortWeight(a[0]);
-      const wb = getKamarSortWeight(b[0]);
-      if (wa !== wb) return wa - wb;
-      return a[0].localeCompare(b[0], 'id', { numeric: true });
-    })
+    .filter(([k, cnt]) => masterKamarNonNdalem.includes(k) || cnt > 0)
+    .sort((a, b) => sortByKamarOrder(a[0], b[0], masterKamar))
     .map(([kamar, jumlah]) => ({ kamar, jumlah }));
 
   const totalPengurusAktif = pengurusList.filter(
@@ -1946,7 +1950,13 @@ export function buildAllDivisionReports(
   const santriMap = new Map<string, SantriRaw>(raw.santri.map((s) => [s.id, s]));
 
   const personalia = buildPersonaliaSummary(raw.pengurus);
-  const administrasi = buildAdministrasiSummary(raw.santri, raw.pengurus, window);
+  const liveAturan = mergeAturanOperasional(raw.pengaturan?.aturan_operasional);
+  const administrasi = buildAdministrasiSummary(
+    raw.santri,
+    raw.pengurus,
+    window,
+    liveAturan.daftar_kamar
+  );
   const keuangan = buildKeuanganReport(
     raw.transaksi,
     raw.pembayaranDetails,

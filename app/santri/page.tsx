@@ -18,6 +18,7 @@ import {
   isMissingColumnError,
   mergeAturanOperasional,
   readExtendedLocal,
+  subscribePengaturanUpdated,
   type SkemaPendaftaranConfig,
 } from '@/lib/pengaturan';
 import { buildSantriExcelImportPlan } from '@/lib/santri-excel';
@@ -335,7 +336,14 @@ export default function DataSantriPage() {
       void fetchSantri();
       void fetchPengaturan();
     }, 0);
-    return () => clearTimeout(timer);
+    const unsub = subscribePengaturanUpdated(() => {
+      void fetchPengaturan();
+      void fetchSantri();
+    });
+    return () => {
+      clearTimeout(timer);
+      unsub();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canViewSensitiveSantri]);
 
@@ -381,9 +389,9 @@ export default function DataSantriPage() {
     const isCurrentVipRoom = formData.kamar.toUpperCase().includes('VIP');
     let nextKamar = formData.kamar;
     if (paket === 'vip' && !isCurrentVipRoom) {
-      nextKamar = daftarKamar.find((k) => k.toUpperCase().includes('VIP')) || 'Al-Fachriyah 1 (VIP)';
+      nextKamar = daftarKamar.find((k) => k.toUpperCase().includes('VIP')) || daftarKamar[0] || '';
     } else if (paket === 'reguler' && isCurrentVipRoom) {
-      nextKamar = daftarKamar.find((k) => !k.toUpperCase().includes('VIP') && k !== 'NDALEM') || 'A1';
+      nextKamar = daftarKamar.find((k) => !k.toUpperCase().includes('VIP') && k.toUpperCase() !== 'NDALEM') || daftarKamar[0] || '';
     }
     const nextSyahriyah =
       nextKamar === 'NDALEM'

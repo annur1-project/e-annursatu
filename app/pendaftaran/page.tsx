@@ -35,6 +35,7 @@ import {
   getTahunAjaranForDate,
   mergeAturanOperasional,
   readExtendedLocal,
+  subscribePengaturanUpdated,
   type SkemaPendaftaranConfig,
 } from '@/lib/pengaturan';
 import { formatRupiah } from '@/lib/laporan';
@@ -290,7 +291,13 @@ export default function PendaftaranInternalPage() {
       setDynamicPsbInfo(psbInfo);
       void loadAll();
     }, 0);
-    return () => clearTimeout(timer);
+    const unsub = subscribePengaturanUpdated(() => {
+      void loadAll();
+    });
+    return () => {
+      clearTimeout(timer);
+      unsub();
+    };
   }, [loadAll]);
 
   const maxKuota = useMemo(() => {

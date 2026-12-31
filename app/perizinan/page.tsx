@@ -3,7 +3,17 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useAuth, TransparencyBanner } from '@/lib/auth';
-import { getDynamicTahunAjaranAktif, isMissingColumnError } from '@/lib/pengaturan';
+import {
+  DEFAULT_ATURAN_OPERASIONAL,
+  DEFAULT_KAMAR_MASTER,
+  getDynamicTahunAjaranAktif,
+  isMissingColumnError,
+  mergeAturanOperasional,
+  readExtendedLocal,
+  sortByKamarOrder,
+  subscribePengaturanUpdated,
+  type AturanPerizinan,
+} from '@/lib/pengaturan';
 import * as XLSX from 'xlsx';
 import {
   FileText,
@@ -124,18 +134,8 @@ const KATEGORI_ALASAN_PEDOMAN = [
   'Keperluan Amat Penting',
 ] as const;
 
-const MASTER_KAMAR_ORDER = [
-  'A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'A9', 'A10',
-  'C1', 'C2', 'C3', 'C4', 'C5', 'C6',
-  'Al-Fachriyah 1 (VIP)',
-  'Al-Fachriyah 2 (VIP)',
-  'Al-Fachriyah 3 (VIP)',
-  'Al-Fachriyah 4 (VIP)',
-  'NDALEM',
-];
-
-function getKamarSortWeight(kamar: string): number {
-  const idx = MASTER_KAMAR_ORDER.findIndex(
+function getKamarSortWeight(kamar: string, order: string[] = DEFAULT_KAMAR_MASTER): number {
+  const idx = order.findIndex(
     (k) => k.toLowerCase() === (kamar || '').trim().toLowerCase()
   );
   return idx >= 0 ? idx : 999;
@@ -346,6 +346,10 @@ export default function PerizinanPage() {
   const [saving, setSaving] = useState<boolean>(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastState[]>([]);
+  const [daftarKamar, setDaftarKamar] = useState<string[]>(DEFAULT_KAMAR_MASTER);
+  const [aturanPerizinan, setAturanPerizinan] = useState<AturanPerizinan>(
+    DEFAULT_ATURAN_OPERASIONAL.perizinan
+  );
 
   // Filter Daftar & Rekap
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -431,12 +435,16 @@ export default function PerizinanPage() {
     if (santriRes.error) throw santriRes.error;
     if (izinRes.error) throw izinRes.error;
 
+    const localExt = readExtendedLocal();
+    const rawPeng = (pengaturanRes.data || null) as (Partial<PengaturanRow> & { aturan_operasional?: unknown }) | null;
+    const mergedAturan = mergeAturanOperasional(
+      rawPeng?.aturan_operasional ?? localExt?.aturan_operasional
+    );
+    const kamarOrder = mergedAturan.daftar_kamar;
+
     const sortedSantri = ((santriRes.data || []) as SantriRow[]).sort((a, b) => {
-      const wa = getKamarSortWeight(a.kamar);
-      const wb = getKamarSortWeight(b.kamar);
-      if (wa !== wb) return wa - wb;
-      const kc = (a.kamar || '').localeCompare(b.kamar || '', 'id', { numeric: true });
-      if (kc !== 0) return kc;
+      const cmp = sortByKamarOrder(a.kamar, b.kamar, kamarOrder);
+      if (cmp !== 0) return cmp;
       return (a.nama_lengkap || '').localeCompare(b.nama_lengkap || '', 'id');
     });
 
@@ -448,7 +456,9 @@ export default function PerizinanPage() {
       santri: sortedSantri,
       pengurus: sortedPengurus,
       izin: (izinRes.data || []) as IzinRecordRaw[],
-      pengaturan: (pengaturanRes.data || null) as Partial<PengaturanRow> | null,
+      pengaturan: rawPeng,
+      kamarOrder,
+      perizinanConfig: mergedAturan.perizinan,
     };
   }, []);
 
@@ -463,6 +473,8 @@ export default function PerizinanPage() {
       if (res.pengaturan) {
         setPengaturan((prev) => ({ ...prev, ...res.pengaturan }));
       }
+      setDaftarKamar(res.kamarOrder);
+      setAturanPerizinan(res.perizinanConfig);
     } catch (err: unknown) {
       const msg = extractSupabaseError(err, 'Gagal memuat data perizinan pulang.');
       setFetchError(msg);
@@ -474,16 +486,19 @@ export default function PerizinanPage() {
 
   useEffect(() => {
     let active = true;
-    fetchAllData()
-      .then((res) => {
-        if (!active) return;
-        setFetchError(null);
-        setSantriList(res.santri);
-        setPengurusList(res.pengurus);
-        setIzinList(res.izin);
-        if (res.pengaturan) {
-          setPengaturan((prev) => ({ ...prev, ...res.pengaturan }));
-        }
+    const loadLatest = () => {
+      fetchAllData()
+        .then((res) => {
+          if (!active) return;
+          setFetchError(null);
+          setSantriList(res.santri);
+          setPengurusList(res.pengurus);
+          setIzinList(res.izin);
+          if (res.pengaturan) {
+            setPengaturan((prev) => ({ ...prev, ...res.pengaturan }));
+          }
+          setDaftarKamar(res.kamarOrder);
+          setAturanPerizinan(res.perizinanConfig);
 
         if (!queryHandledRef.current && typeof window !== 'undefined') {
           const params = new URLSearchParams(window.location.search);
@@ -504,7 +519,7 @@ export default function PerizinanPage() {
               setFormJenis('tidak_menginap');
               setFormTglPulang(baseDate);
               setFormTglRencanaKembali(baseDate);
-              setFormBatasJam('17:00');
+              setFormBatasJam(res.perizinanConfig.batas_jam_harian || '17:00');
               setFormPenjemput(wali.nama);
               setFormWaPenjemput(wali.wa);
               setFormPetugasId(pengurus?.id || '');
@@ -534,8 +549,12 @@ export default function PerizinanPage() {
       .finally(() => {
         if (active) setLoading(false);
       });
+    };
+    loadLatest();
+    const unsub = subscribePengaturanUpdated(loadLatest);
     return () => {
       active = false;
+      unsub();
     };
   }, [fetchAllData]);
 
@@ -559,17 +578,12 @@ export default function PerizinanPage() {
   }, [izinList, santriList, pengurusList, todayStr, currentHm]);
 
   const kamarOptions = useMemo(() => {
-    const set = new Set<string>();
+    const set = new Set<string>(daftarKamar);
     for (const s of santriList) {
       if (s.kamar) set.add(s.kamar);
     }
-    return Array.from(set).sort((a, b) => {
-      const wa = getKamarSortWeight(a);
-      const wb = getKamarSortWeight(b);
-      if (wa !== wb) return wa - wb;
-      return a.localeCompare(b, 'id', { numeric: true });
-    });
-  }, [santriList]);
+    return Array.from(set).sort((a, b) => sortByKamarOrder(a, b, daftarKamar));
+  }, [santriList, daftarKamar]);
 
   const kpiStats = useMemo(() => {
     let sedangPulang = 0;
@@ -703,7 +717,7 @@ export default function PerizinanPage() {
     setFormAlasanDetail('');
     setFormTglPulang(baseDate);
     setFormTglRencanaKembali(baseDate);
-    setFormBatasJam('17:00');
+    setFormBatasJam(aturanPerizinan.batas_jam_harian || '17:00');
     setFormPenjemput('');
     setFormWaPenjemput('');
     setFormSuratDokter(false);
@@ -728,7 +742,7 @@ export default function PerizinanPage() {
     const basePulang = formTglPulang || todayStr || getLocalTodayStr();
     if (nextJenis === 'tidak_menginap') {
       setFormTglRencanaKembali(basePulang);
-      if (!formBatasJam) setFormBatasJam('17:00');
+      if (!formBatasJam) setFormBatasJam(aturanPerizinan.batas_jam_harian || '17:00');
     } else {
       setFormTglRencanaKembali(addDaysToIso(basePulang, 3));
     }
@@ -786,7 +800,10 @@ export default function PerizinanPage() {
 
     setSaving(true);
     try {
-      const infaqNominal = formJenis === 'tidak_menginap' ? 5000 : 10000;
+      const infaqNominal =
+        formJenis === 'tidak_menginap'
+          ? aturanPerizinan.infaq_tidak_menginap
+          : aturanPerizinan.infaq_menginap;
       const monthPrefix = formTglPulang.slice(0, 7).replace('-', '/');
       const seq = String(izinList.length + 1).padStart(3, '0');
       const nomorSurat = `SIP/${monthPrefix}/${seq}`;
@@ -801,7 +818,10 @@ export default function PerizinanPage() {
 
       const meta: IzinMeta = {
         k: formKategori,
-        b: formJenis === 'tidak_menginap' ? formBatasJam || '17:00' : '',
+        b:
+          formJenis === 'tidak_menginap'
+            ? formBatasJam || aturanPerizinan.batas_jam_harian || '17:00'
+            : '',
         p: formPenjemput.trim(),
         w: formWaPenjemput.trim(),
         d: formSuratDokter,
@@ -942,7 +962,7 @@ export default function PerizinanPage() {
       const nextStatus: StatusIzinDb = returnForceTerlambat ? 'terlambat' : 'kembali';
       const nextDendaNominal =
         returnForceTerlambat && returnDendaStatus !== 'dibebaskan' && returnDendaStatus !== 'tidak_ada'
-          ? 20000
+          ? aturanPerizinan.denda_terlambat
           : 0;
 
       const nextMeta: IzinMeta = {
@@ -973,7 +993,7 @@ export default function PerizinanPage() {
         'success',
         returnForceTerlambat ? 'Kepulangan Terlambat Dicatat' : 'Santri Kembali Tepat Waktu',
         returnForceTerlambat
-          ? `Status diperbarui ke Terlambat dengan opsi denda Rp 20.000 (${
+          ? `Status diperbarui ke Terlambat dengan opsi denda ${formatRupiah(aturanPerizinan.denda_terlambat)} (${
               returnDendaStatus === 'lunas'
                 ? 'Lunas'
                 : returnDendaStatus === 'belum_bayar'
@@ -1000,7 +1020,7 @@ export default function PerizinanPage() {
       const nextStatusDenda: StatusDenda = item.meta.ds === 'lunas' ? 'belum_bayar' : 'lunas';
       const nextMeta: IzinMeta = {
         ...item.meta,
-        dn: 20000,
+        dn: aturanPerizinan.denda_terlambat,
         ds: nextStatusDenda,
       };
       const { error } = await supabase
@@ -1013,7 +1033,9 @@ export default function PerizinanPage() {
       setIzinList(refreshed.izin);
       showToast(
         'success',
-        nextStatusDenda === 'lunas' ? 'Denda Rp 20.000 Lunas' : 'Denda Ditandai Belum Bayar',
+        nextStatusDenda === 'lunas'
+          ? `Denda ${formatRupiah(aturanPerizinan.denda_terlambat)} Lunas`
+          : 'Denda Ditandai Belum Bayar',
         `Status denda infaq keterlambatan ${item.santri?.nama_lengkap || ''} diperbarui.`
       );
     } catch (err: unknown) {
@@ -1062,7 +1084,7 @@ export default function PerizinanPage() {
         `• Batas Kembali: ${batasWaktu}`,
         `• Status: *${item.overdueLabel}*`,
         ``,
-        `Mohon konfirmasi kepada Keamanan Pondok terkait kepulangan ananda. Sesuai Pedoman Tata Tertib, keterlambatan tanpa konfirmasi dikenakan denda infaq Rp 20.000.`,
+        `Mohon konfirmasi kepada Keamanan Pondok terkait kepulangan ananda. Sesuai Pedoman Tata Tertib, keterlambatan tanpa konfirmasi dikenakan denda infaq ${formatRupiah(aturanPerizinan.denda_terlambat)}.`,
         `Wassalamu'alaikum Wr. Wb.`,
       ].join('\n');
     }
@@ -1080,7 +1102,7 @@ export default function PerizinanPage() {
         `• Keterangan: Terlambat (${item.overdueLabel})`,
         ...(item.meta.dn > 0
           ? [
-              `• Denda Infaq: Rp 20.000 (${
+              `• Denda Infaq: ${formatRupiah(item.meta.dn || aturanPerizinan.denda_terlambat)} (${
                 item.meta.ds === 'lunas' ? 'Sudah Lunas' : 'Belum Dibayar'
               })`,
             ]
@@ -1329,7 +1351,7 @@ export default function PerizinanPage() {
               <p>1. Santri wajib diantar/dijemput oleh orang tua atau wali yang sah.</p>
               <p>
                 2. Apabila berhalangan kembali tepat waktu wajib konfirmasi ke Keamanan Pondok;
-                melampaui batas izin tanpa keterangan dikenakan denda infaq Rp 20.000,-.
+                melampaui batas izin tanpa keterangan dikenakan denda infaq {formatRupiah(aturanPerizinan.denda_terlambat)},-.
               </p>
               {printTarget.jenis_izin === 'menginap' && (
                 <p>
@@ -1458,7 +1480,7 @@ export default function PerizinanPage() {
                   Perizinan Pulang Santri
                 </h1>
                 <p className="text-xs text-slate-500 mt-0.5 truncate tabular-nums">
-                  {tahunAjaranLabel || 'Aktif'} &middot; Harian Rp 5.000 &middot; Menginap Rp 10.000
+                  {tahunAjaranLabel || 'Aktif'} &middot; Harian {formatRupiah(aturanPerizinan.infaq_tidak_menginap)} &middot; Menginap {formatRupiah(aturanPerizinan.infaq_menginap)}
                 </p>
               </div>
             </div>
@@ -2310,7 +2332,7 @@ export default function PerizinanPage() {
               <div className="min-w-0">
                 <h2 className="text-base font-bold text-slate-900">Buat Surat Izin Pulang</h2>
                 <p className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
-                  {tahunAjaranLabel || 'Aktif'} &middot; Harian Rp 5.000 / Menginap Rp 10.000
+                  {tahunAjaranLabel || 'Aktif'} &middot; Harian {formatRupiah(aturanPerizinan.infaq_tidak_menginap)} / Menginap {formatRupiah(aturanPerizinan.infaq_menginap)}
                 </p>
               </div>
               <button
@@ -2429,8 +2451,8 @@ export default function PerizinanPage() {
                       }`}
                     >
                       <div className="font-bold">Pulang Tidak Menginap</div>
-                      <div className="text-[11px] mt-0.5 text-slate-600">
-                        Infaq Rp 5.000 &middot; Batas default 17:00 WIB (bisa diubah)
+                      <div className="text-[11px] mt-0.5 text-slate-600 tabular-nums">
+                        Infaq {formatRupiah(aturanPerizinan.infaq_tidak_menginap)} &middot; Batas default {aturanPerizinan.batas_jam_harian || '17:00'} WIB (bisa diubah)
                       </div>
                     </button>
 
@@ -2444,8 +2466,8 @@ export default function PerizinanPage() {
                       }`}
                     >
                       <div className="font-bold">Pulang Menginap</div>
-                      <div className="text-[11px] mt-0.5 text-slate-600">
-                        Infaq Rp 10.000 &middot; Maksimal 3 hari &middot; TTD Kep. Pondok &amp; Pengasuh
+                      <div className="text-[11px] mt-0.5 text-slate-600 tabular-nums">
+                        Infaq {formatRupiah(aturanPerizinan.infaq_menginap)} &middot; Maksimal 3 hari &middot; TTD Kep. Pondok &amp; Pengasuh
                       </div>
                     </button>
                   </div>
@@ -2497,11 +2519,11 @@ export default function PerizinanPage() {
                 {formJenis === 'tidak_menginap' && (
                   <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-[11px] text-slate-600">
                     <span>
-                      Default batas pukul <strong>17:00 WIB</strong>, dapat diubah jika ada keperluan
+                      Default batas pukul <strong className="tabular-nums">{aturanPerizinan.batas_jam_harian || '17:00'} WIB</strong>, dapat diubah jika ada keperluan
                       khusus (misal periksa dokter malam).
                     </span>
                     <div className="flex items-center gap-1.5">
-                      {['17:00', '20:30', '21:30', '22:00'].map((jam) => (
+                      {Array.from(new Set([aturanPerizinan.batas_jam_harian || '17:00', '20:30', '21:30', '22:00'])).map((jam) => (
                         <button
                           key={jam}
                           type="button"
@@ -2781,16 +2803,16 @@ export default function PerizinanPage() {
 
               {returnForceTerlambat && (
                 <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl space-y-2.5">
-                  <div className="font-bold text-rose-900">
-                    Sanksi Melampaui Batas Izin: Denda Infaq Rp 20.000
+                  <div className="font-bold text-rose-900 tabular-nums">
+                    Sanksi Melampaui Batas Izin: Denda Infaq {formatRupiah(aturanPerizinan.denda_terlambat)}
                   </div>
                   <CustomDropdown
                     size="sm"
                     value={returnDendaStatus}
                     onChange={(val) => setReturnDendaStatus(val as StatusDenda)}
                     options={[
-                      { value: 'belum_bayar', label: 'Denda Rp 20.000 — Belum Dibayar' },
-                      { value: 'lunas', label: 'Denda Rp 20.000 — Sudah Lunas' },
+                      { value: 'belum_bayar', label: `Denda ${formatRupiah(aturanPerizinan.denda_terlambat)} — Belum Dibayar` },
+                      { value: 'lunas', label: `Denda ${formatRupiah(aturanPerizinan.denda_terlambat)} — Sudah Lunas` },
                       { value: 'dibebaskan', label: 'Dibebaskan (Konfirmasi Keamanan)' },
                     ]}
                   />
@@ -2845,8 +2867,8 @@ export default function PerizinanPage() {
                 <span className="text-slate-500">Jenis Izin:</span>
                 <strong>
                   {printTarget.jenis_izin === 'tidak_menginap'
-                    ? 'Pulang Tidak Menginap (Infaq Rp 5.000)'
-                    : 'Pulang Menginap (Infaq Rp 10.000)'}
+                    ? `Pulang Tidak Menginap (Infaq ${formatRupiah(printTarget.infaq_nominal || aturanPerizinan.infaq_tidak_menginap)})`
+                    : `Pulang Menginap (Infaq ${formatRupiah(printTarget.infaq_nominal || aturanPerizinan.infaq_menginap)})`}
                 </strong>
               </div>
               <div className="flex justify-between">

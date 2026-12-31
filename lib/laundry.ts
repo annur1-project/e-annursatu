@@ -9,6 +9,11 @@ import {
   readLocalArray,
   writeLocalArray,
 } from '@/lib/dapur';
+import {
+  DEFAULT_KAMAR_MASTER,
+  mergeAturanOperasional,
+  readExtendedLocal,
+} from '@/lib/pengaturan';
 
 export {
   extractSupabaseError,
@@ -78,29 +83,9 @@ export const HARI_LABEL_MAP: Record<HariLaundryKey, string> = {
   ahad: 'Ahad',
 };
 
-export const DEFAULT_KAMAR_PONDOK: string[] = [
-  'A1',
-  'A2',
-  'A3',
-  'A4',
-  'A5',
-  'A6',
-  'A7',
-  'A8',
-  'A9',
-  'A10',
-  'C1',
-  'C2',
-  'C3',
-  'C4',
-  'C5',
-  'C6',
-  'Tahfidz',
-  'Al-Fachriyah 1 (VIP)',
-  'Al-Fachriyah 2 (VIP)',
-  'Al-Fachriyah 3 (VIP)',
-  'Al-Fachriyah 4 (VIP)',
-];
+export const DEFAULT_KAMAR_PONDOK: string[] = DEFAULT_KAMAR_MASTER.filter(
+  (k) => k.toUpperCase() !== 'NDALEM'
+);
 
 export function createLaundryId(prefix = 'lnd'): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -318,8 +303,27 @@ export async function deleteLaundryCatatanRow(id: string): Promise<void> {
 }
 
 export async function fetchAllKamarOptions(): Promise<string[]> {
-  const seen = new Set<string>(DEFAULT_KAMAR_PONDOK);
-  const list = [...DEFAULT_KAMAR_PONDOK];
+  let masterList: string[] = [...DEFAULT_KAMAR_PONDOK];
+  try {
+    const localExt = readExtendedLocal();
+    const { data: pengRow } = await supabase
+      .from('pengaturan_aplikasi')
+      .select('aturan_operasional')
+      .eq('id', 1)
+      .maybeSingle();
+    const merged = mergeAturanOperasional(
+      (pengRow as { aturan_operasional?: unknown } | null)?.aturan_operasional ??
+        localExt?.aturan_operasional
+    );
+    if (Array.isArray(merged.daftar_kamar) && merged.daftar_kamar.length > 0) {
+      masterList = merged.daftar_kamar.filter((k) => k.toUpperCase() !== 'NDALEM');
+    }
+  } catch {
+    // fallback to default kamar list
+  }
+
+  const seen = new Set<string>(masterList.map((k) => k.toLowerCase()));
+  const list = [...masterList];
 
   try {
     const { data, error } = await supabase
@@ -328,14 +332,14 @@ export async function fetchAllKamarOptions(): Promise<string[]> {
     if (!error && Array.isArray(data)) {
       for (const s of data as Array<{ kamar?: string | null; status?: string }>) {
         const km = (s.kamar || '').trim();
-        if (km && !seen.has(km)) {
-          seen.add(km);
+        if (km && km.toUpperCase() !== 'NDALEM' && !seen.has(km.toLowerCase())) {
+          seen.add(km.toLowerCase());
           list.push(km);
         }
       }
     }
   } catch {
-    // fallback to default kamar list
+    // fallback to master list
   }
 
   return list;

@@ -41,6 +41,7 @@ import {
   Upload,
 } from 'lucide-react';
 import {
+  DEFAULT_KAMAR_MASTER,
   DEFAULT_SKEMA_PENDAFTARAN,
   getDynamicTahunAjaranAktif,
   getDynamicTahunSekarang,
@@ -48,6 +49,8 @@ import {
   hitungRincianPendaftaran,
   mergeAturanOperasional,
   readExtendedLocal,
+  sortByKamarOrder,
+  subscribePengaturanUpdated,
   type SkemaPendaftaranConfig,
 } from '@/lib/pengaturan';
 import {
@@ -246,16 +249,6 @@ interface ConfirmDialogState {
   onConfirm: () => Promise<void> | void;
 }
 
-const MASTER_KAMAR_LIST = [
-  'A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'A9', 'A10',
-  'C1', 'C2', 'C3', 'C4', 'C5', 'C6',
-  'Tahfidz',
-  'Al-Fachriyah 1 (VIP)',
-  'Al-Fachriyah 2 (VIP)',
-  'Al-Fachriyah 3 (VIP)',
-  'Al-Fachriyah 4 (VIP)',
-];
-
 const BULAN_TAHUN_AJARAN = [
   { index: 7, nama: 'Juli', singkatan: 'Jul', tahunOffset: 0 },
   { index: 8, nama: 'Agustus', singkatan: 'Agu', tahunOffset: 0 },
@@ -393,29 +386,16 @@ function terbilang(nilai: number): string {
   return `${convert(angka).replace(/\s+/g, ' ').trim()} Rupiah`;
 }
 
-function getKamarSortWeight(kamar: string): number {
+function getKamarSortWeight(kamar: string, order: string[] = DEFAULT_KAMAR_MASTER): number {
   const clean = (kamar || '').trim().toUpperCase();
-  const idx = MASTER_KAMAR_LIST.findIndex((m) => m.toUpperCase() === clean);
+  const idx = order.findIndex((m) => m.trim().toUpperCase() === clean);
   if (idx !== -1) return idx;
-  if (clean.startsWith('A')) {
-    const num = parseInt(clean.replace(/\D/g, ''), 10);
-    return isNaN(num) ? 50 : num;
-  }
-  if (clean.startsWith('C')) {
-    const num = parseInt(clean.replace(/\D/g, ''), 10);
-    return isNaN(num) ? 60 : 20 + num;
-  }
-  if (clean.includes('TAHFIDZ')) return 70;
-  if (clean.includes('FACHRIYAH') || clean.includes('VIP')) return 80;
   return 999;
 }
 
-function sortSantriNatural(a: SantriItem, b: SantriItem): number {
-  const wa = getKamarSortWeight(a.kamar);
-  const wb = getKamarSortWeight(b.kamar);
-  if (wa !== wb) return wa - wb;
-  const kamarCmp = (a.kamar || '').localeCompare(b.kamar || '', 'id', { numeric: true });
-  if (kamarCmp !== 0) return kamarCmp;
+function sortSantriNatural(a: SantriItem, b: SantriItem, order: string[] = DEFAULT_KAMAR_MASTER): number {
+  const cmp = sortByKamarOrder(a.kamar, b.kamar, order);
+  if (cmp !== 0) return cmp;
   return (a.nama_lengkap || '').localeCompare(b.nama_lengkap || '', 'id');
 }
 
@@ -525,6 +505,7 @@ export default function KeuanganPage() {
   const [skemaPendaftaran, setSkemaPendaftaran] = useState<SkemaPendaftaranConfig>(
     DEFAULT_SKEMA_PENDAFTARAN
   );
+  const [daftarKamar, setDaftarKamar] = useState<string[]>(DEFAULT_KAMAR_MASTER);
 
   // Tahun Ajaran & Tanggal Hari Ini (Client-safe dinamis)
   const [tahunAjaran, setTahunAjaran] = useState<string>('');
@@ -758,8 +739,18 @@ export default function KeuanganPage() {
           .order('urutan_tampil', { ascending: true }),
       ]);
 
+      const localExt = readExtendedLocal();
+      const rawPengaturan = pengaturanRes.data as (PengaturanAplikasi & { aturan_operasional?: unknown }) | null;
+      const aturanMerged = mergeAturanOperasional(
+        rawPengaturan?.aturan_operasional ?? localExt?.aturan_operasional
+      );
+      setSkemaPendaftaran(aturanMerged.pendaftaran);
+      setDaftarKamar(aturanMerged.daftar_kamar);
+
       if (santriRes.data) {
-        const sorted = [...(santriRes.data as SantriItem[])].sort(sortSantriNatural);
+        const sorted = [...(santriRes.data as SantriItem[])].sort((a, b) =>
+          sortSantriNatural(a, b, aturanMerged.daftar_kamar)
+        );
         setSantriList(sorted);
         if (!selectedSantriId && sorted.length > 0) {
           const aktifPertama = sorted.find((s) => s.status === 'aktif' || s.status === 'ndalem' || s.status === 'beasiswa_lazis') || sorted[0];
@@ -781,13 +772,6 @@ export default function KeuanganPage() {
       if (detailRes.data) setPembayaranDetails(detailRes.data as PembayaranDetailItem[]);
       if (kasRes.data) setKasTransaksi(kasRes.data as KeuanganTransaksiItem[]);
       setLampiranMap(readKeuanganLampiranMap());
-
-      const localExt = readExtendedLocal();
-      const rawPengaturan = pengaturanRes.data as (PengaturanAplikasi & { aturan_operasional?: unknown }) | null;
-      const aturanMerged = mergeAturanOperasional(
-        rawPengaturan?.aturan_operasional ?? localExt?.aturan_operasional
-      );
-      setSkemaPendaftaran(aturanMerged.pendaftaran);
 
       if (rawPengaturan) {
         setPengaturan((prev) => ({
@@ -842,9 +826,11 @@ export default function KeuanganPage() {
       void fetchAllData();
     };
     window.addEventListener(UNIT_CONFIG_UPDATED_EVENT, handleUnitUpdated);
+    const unsubPengaturan = subscribePengaturanUpdated(handleUnitUpdated);
     return () => {
       clearTimeout(timer);
       window.removeEventListener(UNIT_CONFIG_UPDATED_EVENT, handleUnitUpdated);
+      unsubPengaturan();
     };
   }, [fetchAllData]);
 
@@ -1131,20 +1117,15 @@ export default function KeuanganPage() {
   // ==========================================================================
   const allKamarOptions = useMemo(() => {
     const map = new Map<string, string>();
-    MASTER_KAMAR_LIST.forEach((k) => map.set(k.toUpperCase(), k));
+    daftarKamar.forEach((k) => map.set(k.trim().toUpperCase(), k));
     santriList.forEach((s) => {
       if (s.kamar && s.kamar.trim()) {
         const key = s.kamar.trim().toUpperCase();
         if (!map.has(key)) map.set(key, s.kamar.trim());
       }
     });
-    return Array.from(map.values()).sort((a, b) => {
-      const wa = getKamarSortWeight(a);
-      const wb = getKamarSortWeight(b);
-      if (wa !== wb) return wa - wb;
-      return a.localeCompare(b, 'id', { numeric: true });
-    });
-  }, [santriList]);
+    return Array.from(map.values()).sort((a, b) => sortByKamarOrder(a, b, daftarKamar));
+  }, [santriList, daftarKamar]);
 
   // ==========================================================================
   // PENYARINGAN KETAT DATA BISYAROH (HANYA PIMPINAN INTI & BENDAHARA)

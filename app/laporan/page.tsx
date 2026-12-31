@@ -16,7 +16,13 @@ import * as XLSX from 'xlsx';
 import LaporanDocument from '@/components/LaporanDocument';
 import { CustomDatePicker, CustomDropdown, ToggleSwitch } from '@/components/ui';
 import { TransparencyBanner, useAuth } from '@/lib/auth';
-import { getTahunAjaranForDate } from '@/lib/pengaturan';
+import {
+  DEFAULT_KAMAR_MASTER,
+  getTahunAjaranForDate,
+  mergeAturanOperasional,
+  readExtendedLocal,
+  subscribePengaturanUpdated,
+} from '@/lib/pengaturan';
 import { supabase } from '@/lib/supabase';
 import {
   addDaysIso,
@@ -167,29 +173,9 @@ const PLENO_DIVISI_ORDER: Array<{
   { letter: 'K', label: 'Musyrif Kamar', aliases: ['musyrif kamar', 'musyrif'] },
 ];
 
-const DEFAULT_KAMAR_ORDER = [
-  'A1',
-  'A2',
-  'A3',
-  'A4',
-  'A5',
-  'A6',
-  'A7',
-  'A8',
-  'A9',
-  'A10',
-  'C1',
-  'C2',
-  'C3',
-  'C4',
-  'C5',
-  'C6',
-  'Tahfidz',
-  'Al-Fachriyah 1 (VIP)',
-  'Al-Fachriyah 2 (VIP)',
-  'Al-Fachriyah 3 (VIP)',
-  'Al-Fachriyah 4 (VIP)',
-];
+const DEFAULT_KAMAR_ORDER = DEFAULT_KAMAR_MASTER.filter(
+  (k) => k.toUpperCase() !== 'NDALEM'
+);
 
 function normalizeDivisiName(raw: string): string {
   const trimmed = (raw || '').trim();
@@ -1305,14 +1291,22 @@ export default function PusatLaporanPage() {
         }
       }
 
-      const mergedRooms = [...DEFAULT_KAMAR_ORDER];
+      const localExt = readExtendedLocal();
+      const liveAturanLaporan = mergeAturanOperasional(
+        (settingRows?.[0] as Record<string, unknown> | undefined)?.aturan_operasional ??
+          rawPengaturan?.aturan_operasional ??
+          localExt?.aturan_operasional
+      );
+      const mergedRooms = liveAturanLaporan.daftar_kamar.filter(
+        (k) => k.toUpperCase() !== 'NDALEM'
+      );
       for (const s of santriKamarRows) {
         const km = String(s.kamar || '').trim();
         if (km && !mergedRooms.some((r) => r.toLowerCase() === km.toLowerCase())) {
           mergedRooms.push(km);
         }
       }
-      setKamarOrder(mergedRooms);
+      setKamarOrder(mergedRooms.length > 0 ? mergedRooms : DEFAULT_KAMAR_ORDER);
 
       let resolvedPengurus: RawPengurusPersonalia[] = [];
       const parseRawJabList = (rawJab: unknown): RawJabatanPersonalia[] => {
@@ -1483,8 +1477,12 @@ export default function PusatLaporanPage() {
       setRangeEnd(t);
       void loadData();
     });
+    const unsub = subscribePengaturanUpdated(() => {
+      void loadData();
+    });
     return () => {
       active = false;
+      unsub();
     };
   }, [loadData]);
 

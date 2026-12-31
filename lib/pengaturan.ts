@@ -50,7 +50,6 @@ export interface AturanJadwalRutin {
   hari_libur_laundry: string;
   jam_masak_pagi: string;
   jam_masak_sore: string;
-  koreksi_hijriyah: number;
 }
 
 export interface SkemaPendaftaranConfig {
@@ -288,7 +287,6 @@ export const DEFAULT_ATURAN_OPERASIONAL: AturanOperasional = {
     hari_libur_laundry: 'Jumat',
     jam_masak_pagi: '05:30',
     jam_masak_sore: '16:30',
-    koreksi_hijriyah: 0,
   },
   pendaftaran: { ...DEFAULT_SKEMA_PENDAFTARAN },
   profil_pondok: { ...DEFAULT_PROFIL_PONDOK_PSB },
@@ -400,8 +398,10 @@ export const LS_PENGATURAN_EXTENDED_KEY = 'siap_pengaturan_extended_v1';
 export const LS_TEMA_APLIKASI_KEY = 'siap_tema_aplikasi_v1';
 export const LS_TEMA_MODE_OVERRIDE_KEY = 'siap_tema_mode_override_v1';
 export const LS_MOBILE_NAV_KEY = 'siap_mobile_nav_v1';
+export const LS_PENGATURAN_UPDATED_AT_KEY = 'siap_pengaturan_updated_at_v1';
 export const THEME_UPDATED_EVENT = 'siap-theme-updated';
 export const MOBILE_NAV_UPDATED_EVENT = 'siap-mobile-nav-updated';
+export const PENGATURAN_UPDATED_EVENT = 'siap:pengaturan-updated';
 
 export const PENGATURAN_EXTENDED_SQL = `ALTER TABLE pengaturan_aplikasi
   ADD COLUMN IF NOT EXISTS kota_surat text DEFAULT 'Bululawang, Malang',
@@ -733,6 +733,73 @@ export function moveKamarItem(list: string[], index: number, direction: 'up' | '
   return next;
 }
 
+export function sortByKamarOrder(a: string, b: string, order: string[]): number {
+  const cleanA = String(a || '').trim().toLowerCase();
+  const cleanB = String(b || '').trim().toLowerCase();
+  const idxA = order.findIndex((k) => k.trim().toLowerCase() === cleanA);
+  const idxB = order.findIndex((k) => k.trim().toLowerCase() === cleanB);
+  const rankA = idxA === -1 ? Number.MAX_SAFE_INTEGER : idxA;
+  const rankB = idxB === -1 ? Number.MAX_SAFE_INTEGER : idxB;
+  if (rankA !== rankB) return rankA - rankB;
+  return String(a || '').localeCompare(String(b || ''), 'id', { numeric: true });
+}
+
+export function computeKamarRenames(
+  prevList: string[],
+  nextList: string[]
+): Array<{ from: string; to: string }> {
+  if (!Array.isArray(prevList) || !Array.isArray(nextList)) return [];
+  if (prevList.length !== nextList.length) return [];
+  const renames: Array<{ from: string; to: string }> = [];
+  const prevLower = new Set(prevList.map((k) => k.trim().toLowerCase()));
+  const nextLower = new Set(nextList.map((k) => k.trim().toLowerCase()));
+  for (let i = 0; i < prevList.length; i += 1) {
+    const from = String(prevList[i] || '').trim();
+    const to = String(nextList[i] || '').trim();
+    if (!from || !to || from === to) continue;
+    // Pastikan memang perubahan nama pada posisi yang sama (bukan sekadar tukar urutan / reorder)
+    if (!nextLower.has(from.toLowerCase()) && !prevLower.has(to.toLowerCase())) {
+      renames.push({ from, to });
+    }
+  }
+  return renames;
+}
+
+export function notifyPengaturanUpdated(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(LS_PENGATURAN_UPDATED_AT_KEY, String(Date.now()));
+  } catch {
+    // Abaikan jika storage penuh
+  }
+  try {
+    window.dispatchEvent(new CustomEvent(PENGATURAN_UPDATED_EVENT));
+  } catch {
+    // Abaikan jika event gagal dikirim
+  }
+}
+
+export function subscribePengaturanUpdated(callback: () => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const handleCustom = () => {
+    callback();
+  };
+  const handleStorage = (e: StorageEvent) => {
+    if (
+      e.key === LS_PENGATURAN_UPDATED_AT_KEY ||
+      e.key === LS_PENGATURAN_EXTENDED_KEY
+    ) {
+      callback();
+    }
+  };
+  window.addEventListener(PENGATURAN_UPDATED_EVENT, handleCustom);
+  window.addEventListener('storage', handleStorage);
+  return () => {
+    window.removeEventListener(PENGATURAN_UPDATED_EVENT, handleCustom);
+    window.removeEventListener('storage', handleStorage);
+  };
+}
+
 export function isKeamananThresholdValid(keamanan: AturanKeamanan): boolean {
   const sp1 = Number(keamanan.poin_sp1 || 0);
   const sp2 = Number(keamanan.poin_sp2 || 0);
@@ -847,10 +914,6 @@ export function mergeAturanOperasional(raw: unknown): AturanOperasional {
         typeof obj.jadwal?.jam_masak_sore === 'string' && obj.jadwal.jam_masak_sore
           ? obj.jadwal.jam_masak_sore
           : DEFAULT_ATURAN_OPERASIONAL.jadwal.jam_masak_sore,
-      koreksi_hijriyah: Math.max(
-        -2,
-        Math.min(2, Math.trunc(Number(obj.jadwal?.koreksi_hijriyah ?? DEFAULT_ATURAN_OPERASIONAL.jadwal.koreksi_hijriyah) || 0))
-      ),
     },
     pendaftaran: {
       uang_pangkal: Number(obj.pendaftaran?.uang_pangkal ?? DEFAULT_SKEMA_PENDAFTARAN.uang_pangkal),

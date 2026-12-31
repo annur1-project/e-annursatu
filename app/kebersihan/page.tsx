@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { TransparencyBanner, useAuth } from '@/lib/auth';
-import { DEFAULT_KAMAR_MASTER } from '@/lib/pengaturan';
+import { DEFAULT_KAMAR_MASTER, subscribePengaturanUpdated } from '@/lib/pengaturan';
 import {
   formatTanggalIndoKebersihan,
   getWibTodayDateStr,
@@ -182,7 +182,13 @@ export default function KebersihanPage() {
       }
       void fetchAll();
     }, 0);
-    return () => clearTimeout(timer);
+    const unsub = subscribePengaturanUpdated(() => {
+      void fetchAll();
+    });
+    return () => {
+      clearTimeout(timer);
+      unsub();
+    };
   }, [fetchAll]);
 
   const activeAreas = useMemo(() => areas.filter((a) => a.aktif !== false), [areas]);

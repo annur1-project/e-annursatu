@@ -32,6 +32,13 @@ import {
   ChevronUp,
 } from 'lucide-react';
 import { CustomDatePicker, CustomDropdown } from '@/components/ui';
+import {
+  DEFAULT_KAMAR_MASTER,
+  mergeAturanOperasional,
+  readExtendedLocal,
+  sortByKamarOrder,
+  subscribePengaturanUpdated,
+} from '@/lib/pengaturan';
 
 type StatusSakitDb = 'rawat_uks' | 'dirujuk' | 'sembuh';
 type LokasiPerawatan = 'Kamar' | 'Poskestren' | 'Klinik / Puskesmas' | 'Rumah Sakit';
@@ -148,16 +155,6 @@ const META_SUFFIX = ']';
 const LS_OBAT_KEY = 'siap_poskestren_obat_v1';
 const LS_PENYULUHAN_KEY = 'siap_poskestren_penyuluhan_v1';
 
-const MASTER_KAMAR_ORDER = [
-  'A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'A9', 'A10',
-  'C1', 'C2', 'C3', 'C4', 'C5', 'C6',
-  'Al-Fachriyah 1 (VIP)',
-  'Al-Fachriyah 2 (VIP)',
-  'Al-Fachriyah 3 (VIP)',
-  'Al-Fachriyah 4 (VIP)',
-  'NDALEM',
-];
-
 const OPTIONAL_TABLES_SQL = `CREATE TABLE IF NOT EXISTS poskestren_obat (
   id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
   nama_obat text NOT NULL,
@@ -240,8 +237,8 @@ function getStarterObatP3K(baseYear: number): Omit<ObatItem, 'id'>[] {
   ];
 }
 
-function getKamarSortWeight(kamar: string): number {
-  const idx = MASTER_KAMAR_ORDER.findIndex(
+function getKamarSortWeight(kamar: string, order: string[] = DEFAULT_KAMAR_MASTER): number {
+  const idx = order.findIndex(
     (k) => k.toLowerCase() === (kamar || '').trim().toLowerCase()
   );
   return idx >= 0 ? idx : 999;
@@ -408,6 +405,7 @@ export default function KesehatanPage() {
   const [todayStr, setTodayStr] = useState<string>('');
 
   const [santriList, setSantriList] = useState<SantriRow[]>([]);
+  const [daftarKamar, setDaftarKamar] = useState<string[]>(DEFAULT_KAMAR_MASTER);
   const [pengurusList, setPengurusList] = useState<PengurusRow[]>([]);
   const [sakitList, setSakitList] = useState<SakitRecordRaw[]>([]);
   const [obatList, setObatList] = useState<ObatItem[]>([]);
@@ -581,12 +579,16 @@ export default function KesehatanPage() {
     if (santriRes.error) throw santriRes.error;
     if (sakitRes.error) throw sakitRes.error;
 
+    const localExt = readExtendedLocal();
+    const rawPeng = (pengaturanRes.data || null) as (Partial<PengaturanRow> & { aturan_operasional?: unknown }) | null;
+    const mergedAturan = mergeAturanOperasional(
+      rawPeng?.aturan_operasional ?? localExt?.aturan_operasional
+    );
+    const kamarOrder = mergedAturan.daftar_kamar;
+
     const sortedSantri = ((santriRes.data || []) as SantriRow[]).sort((a, b) => {
-      const wa = getKamarSortWeight(a.kamar);
-      const wb = getKamarSortWeight(b.kamar);
-      if (wa !== wb) return wa - wb;
-      const kc = (a.kamar || '').localeCompare(b.kamar || '', 'id', { numeric: true });
-      if (kc !== 0) return kc;
+      const cmp = sortByKamarOrder(a.kamar, b.kamar, kamarOrder);
+      if (cmp !== 0) return cmp;
       return (a.nama_lengkap || '').localeCompare(b.nama_lengkap || '', 'id');
     });
 
@@ -601,7 +603,8 @@ export default function KesehatanPage() {
       santri: sortedSantri,
       pengurus: sortedPengurus,
       sakit: (sakitRes.data || []) as SakitRecordRaw[],
-      pengaturan: (pengaturanRes.data || null) as Partial<PengaturanRow> | null,
+      pengaturan: rawPeng,
+      kamarOrder,
       obat: isObatMissing ? readLocalObat() : ((obatRes.data || []) as ObatItem[]),
       penyuluhan: isPyMissing
         ? readLocalPenyuluhan()
@@ -626,6 +629,7 @@ export default function KesehatanPage() {
       if (res.pengaturan) {
         setPengaturan((prev) => ({ ...prev, ...res.pengaturan }));
       }
+      setDaftarKamar(res.kamarOrder);
     } catch (err: unknown) {
       const msg = extractSupabaseError(err, 'Gagal memuat data kesehatan santri.');
       setFetchError(msg);
@@ -637,30 +641,36 @@ export default function KesehatanPage() {
 
   useEffect(() => {
     let active = true;
-    fetchAllData()
-      .then((res) => {
-        if (!active) return;
-        setFetchError(null);
-        setSantriList(res.santri);
-        setPengurusList(res.pengurus);
-        setSakitList(res.sakit);
-        setObatList(res.obat);
-        setPenyuluhanList(res.penyuluhan);
-        setObatLocalFallback(res.obatLocal);
-        setPenyuluhanLocalFallback(res.pyLocal);
-        if (res.pengaturan) {
-          setPengaturan((prev) => ({ ...prev, ...res.pengaturan }));
-        }
-      })
-      .catch((err: unknown) => {
-        if (!active) return;
-        setFetchError(extractSupabaseError(err, 'Gagal memuat data kesehatan santri.'));
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    const loadLatest = () => {
+      fetchAllData()
+        .then((res) => {
+          if (!active) return;
+          setFetchError(null);
+          setSantriList(res.santri);
+          setPengurusList(res.pengurus);
+          setSakitList(res.sakit);
+          setObatList(res.obat);
+          setPenyuluhanList(res.penyuluhan);
+          setObatLocalFallback(res.obatLocal);
+          setPenyuluhanLocalFallback(res.pyLocal);
+          if (res.pengaturan) {
+            setPengaturan((prev) => ({ ...prev, ...res.pengaturan }));
+          }
+          setDaftarKamar(res.kamarOrder);
+        })
+        .catch((err: unknown) => {
+          if (!active) return;
+          setFetchError(extractSupabaseError(err, 'Gagal memuat data kesehatan santri.'));
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+    };
+    loadLatest();
+    const unsub = subscribePengaturanUpdated(loadLatest);
     return () => {
       active = false;
+      unsub();
     };
   }, [fetchAllData]);
 
@@ -682,17 +692,12 @@ export default function KesehatanPage() {
   }, [sakitList, santriList, todayStr]);
 
   const kamarOptions = useMemo(() => {
-    const set = new Set<string>();
+    const set = new Set<string>(daftarKamar);
     for (const s of santriList) {
       if (s.kamar) set.add(s.kamar);
     }
-    return Array.from(set).sort((a, b) => {
-      const wa = getKamarSortWeight(a);
-      const wb = getKamarSortWeight(b);
-      if (wa !== wb) return wa - wb;
-      return a.localeCompare(b, 'id', { numeric: true });
-    });
-  }, [santriList]);
+    return Array.from(set).sort((a, b) => sortByKamarOrder(a, b, daftarKamar));
+  }, [santriList, daftarKamar]);
 
   const kpiStats = useMemo(() => {
     const monthPrefix = todayStr ? todayStr.slice(0, 7) : '';

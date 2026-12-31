@@ -27,6 +27,13 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { CustomDatePicker, CustomDropdown } from '@/components/ui';
+import {
+  DEFAULT_KAMAR_MASTER,
+  mergeAturanOperasional,
+  readExtendedLocal,
+  sortByKamarOrder,
+  subscribePengaturanUpdated,
+} from '@/lib/pengaturan';
 
 type WaktuSholat = 'subuh' | 'dzuhur' | 'ashar' | 'maghrib' | 'isya';
 type StatusAbsen = 'hadir' | 'alpha' | 'izin' | 'sakit';
@@ -179,16 +186,6 @@ const STATUS_META: Record<
   },
 };
 
-const MASTER_KAMAR_ORDER = [
-  'A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'A9', 'A10',
-  'C1', 'C2', 'C3', 'C4', 'C5', 'C6',
-  'Al-Fachriyah 1 (VIP)',
-  'Al-Fachriyah 2 (VIP)',
-  'Al-Fachriyah 3 (VIP)',
-  'Al-Fachriyah 4 (VIP)',
-  'NDALEM',
-];
-
 function parseCatatan(raw?: string | null): { sudahTakzir: boolean; alasan: string } {
   const val = (raw || '').trim();
   if (!val) return { sudahTakzir: false, alasan: '' };
@@ -209,8 +206,8 @@ function encodeCatatan(alasan: string, sudahTakzir: boolean): string | null {
   return clean || null;
 }
 
-function getKamarSortWeight(kamar: string): number {
-  const idx = MASTER_KAMAR_ORDER.findIndex((k) => k.toLowerCase() === (kamar || '').trim().toLowerCase());
+function getKamarSortWeight(kamar: string, order: string[] = DEFAULT_KAMAR_MASTER): number {
+  const idx = order.findIndex((k) => k.toLowerCase() === (kamar || '').trim().toLowerCase());
   return idx >= 0 ? idx : 999;
 }
 
@@ -301,6 +298,7 @@ export default function AbsenJamaahPage() {
   const [alphaThreshold, setAlphaThreshold] = useState<number>(3);
 
   const [santriList, setSantriList] = useState<SantriRow[]>([]);
+  const [daftarKamar, setDaftarKamar] = useState<string[]>(DEFAULT_KAMAR_MASTER);
   const [absenList, setAbsenList] = useState<AbsenRecord[]>([]);
   const [pengaturan, setPengaturan] = useState<PengaturanRow>({
     nama_pesantren: 'Pondok Pesantren An-Nur 1 Bululawang',
@@ -400,19 +398,24 @@ export default function AbsenJamaahPage() {
 
     if (santriRes.error) throw santriRes.error;
 
+    const localExt = readExtendedLocal();
+    const rawPeng = (pengaturanRes.data || null) as (Partial<PengaturanRow> & { aturan_operasional?: unknown }) | null;
+    const mergedAturan = mergeAturanOperasional(
+      rawPeng?.aturan_operasional ?? localExt?.aturan_operasional
+    );
+    const kamarOrder = mergedAturan.daftar_kamar;
+
     const activeSantri = ((santriRes.data || []) as SantriRow[]).sort((a, b) => {
-      const wa = getKamarSortWeight(a.kamar);
-      const wb = getKamarSortWeight(b.kamar);
-      if (wa !== wb) return wa - wb;
-      const kc = (a.kamar || '').localeCompare(b.kamar || '', 'id', { numeric: true });
-      if (kc !== 0) return kc;
+      const cmp = sortByKamarOrder(a.kamar, b.kamar, kamarOrder);
+      if (cmp !== 0) return cmp;
       return (a.nama_lengkap || '').localeCompare(b.nama_lengkap || '', 'id');
     });
 
     return {
       santri: activeSantri,
       absen: absenRows,
-      pengaturan: (pengaturanRes.data || null) as Partial<PengaturanRow> | null,
+      pengaturan: rawPeng,
+      kamarOrder,
     };
   }, [rangeStart, rangeEnd]);
 
@@ -439,26 +442,32 @@ export default function AbsenJamaahPage() {
   useEffect(() => {
     if (!selectedDate) return;
     let active = true;
-    fetchData()
-      .then((res) => {
-        if (!active) return;
-        setFetchError(null);
-        setSantriList(res.santri);
-        setAbsenList(res.absen);
-        if (res.pengaturan) {
-          setPengaturan((prev) => ({ ...prev, ...res.pengaturan }));
-        }
-      })
-      .catch((err: unknown) => {
-        if (!active) return;
-        const { message } = extractSupabaseError(err, 'Gagal memuat data absen jamaah.');
-        setFetchError(message);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    const loadLatest = () => {
+      fetchData()
+        .then((res) => {
+          if (!active) return;
+          setFetchError(null);
+          setSantriList(res.santri);
+          setAbsenList(res.absen);
+          if (res.pengaturan) {
+            setPengaturan((prev) => ({ ...prev, ...res.pengaturan }));
+          }
+          setDaftarKamar(res.kamarOrder);
+        })
+        .catch((err: unknown) => {
+          if (!active) return;
+          const { message } = extractSupabaseError(err, 'Gagal memuat data absen jamaah.');
+          setFetchError(message);
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+    };
+    loadLatest();
+    const unsub = subscribePengaturanUpdated(loadLatest);
     return () => {
       active = false;
+      unsub();
     };
   }, [fetchData, selectedDate]);
 
@@ -501,30 +510,20 @@ export default function AbsenJamaahPage() {
   }, [absenList, santriList, selectedDate, draftOverrides]);
 
   const kamarOptions = useMemo(() => {
-    const unique = new Set<string>();
+    const unique = new Set<string>(daftarKamar);
     for (const s of santriList) {
       if (s.kamar) unique.add(s.kamar);
     }
-    return Array.from(unique).sort((a, b) => {
-      const wa = getKamarSortWeight(a);
-      const wb = getKamarSortWeight(b);
-      if (wa !== wb) return wa - wb;
-      return a.localeCompare(b, 'id', { numeric: true });
-    });
-  }, [santriList]);
+    return Array.from(unique).sort((a, b) => sortByKamarOrder(a, b, daftarKamar));
+  }, [santriList, daftarKamar]);
 
   const allRoomsForWaReport = useMemo(() => {
-    const set = new Set<string>(MASTER_KAMAR_ORDER);
+    const set = new Set<string>(daftarKamar);
     for (const s of santriList) {
       if (s.kamar) set.add(s.kamar);
     }
-    return Array.from(set).sort((a, b) => {
-      const wa = getKamarSortWeight(a);
-      const wb = getKamarSortWeight(b);
-      if (wa !== wb) return wa - wb;
-      return a.localeCompare(b, 'id', { numeric: true });
-    });
-  }, [santriList]);
+    return Array.from(set).sort((a, b) => sortByKamarOrder(a, b, daftarKamar));
+  }, [santriList, daftarKamar]);
 
   const filteredSantri = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -1044,17 +1043,12 @@ export default function AbsenJamaahPage() {
     }
 
     return Array.from(kamarStats.values())
-      .sort((a, b) => {
-        const wa = getKamarSortWeight(a.kamar);
-        const wb = getKamarSortWeight(b.kamar);
-        if (wa !== wb) return wa - wb;
-        return a.kamar.localeCompare(b.kamar, 'id', { numeric: true });
-      })
+      .sort((a, b) => sortByKamarOrder(a.kamar, b.kamar, daftarKamar))
       .map((item) => ({
         ...item,
         pct: item.total > 0 ? Math.round((item.hadir / item.total) * 100) : 0,
       }));
-  }, [santriList, rekapRecords, selectedKamar]);
+  }, [santriList, rekapRecords, selectedKamar, daftarKamar]);
 
   const rekapTotals = useMemo(() => {
     return rekapPerSantri.reduce(

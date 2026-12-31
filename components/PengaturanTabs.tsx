@@ -1584,26 +1584,6 @@ export function AturanDivisiTab({
                 className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl tabular-nums"
               />
             </div>
-
-            <div className="sm:col-span-2">
-              <CustomDropdown
-                label="Koreksi Kalender Hijriyah (Sesuai Rukyatul Hilal / PBNU)"
-                value={String(aturan.jadwal.koreksi_hijriyah)}
-                onChange={(val) =>
-                  onUpdateAturan((prev) => ({
-                    ...prev,
-                    jadwal: { ...prev.jadwal, koreksi_hijriyah: Number(val || 0) },
-                  }))
-                }
-                options={[
-                  { value: '-2', label: '-2 Hari' },
-                  { value: '-1', label: '-1 Hari' },
-                  { value: '0', label: '0 Hari (Hisab Ummul Qura / Standar)' },
-                  { value: '1', label: '+1 Hari' },
-                  { value: '2', label: '+2 Hari' },
-                ]}
-              />
-            </div>
           </div>
         </section>
         )}
@@ -2032,7 +2012,7 @@ export function TemaAplikasiTab({
                       {p.label.replace(' (Default)', '')}
                     </span>
                     {p.tag === 'putri' ? (
-                      <span className="block text-[10px] text-slate-500">Pastel Putri</span>
+                      <span className="block text-[10px] text-slate-500">Pastel</span>
                     ) : p.key === 'emerald' ? (
                       <span className="block text-[10px] text-emerald-700 font-medium">Default</span>
                     ) : (
