@@ -1873,18 +1873,18 @@ export default function PengaturanPage() {
     <div className="space-y-5 max-w-6xl mx-auto pb-24">
       {toast && (
         <div
-          className={`fixed top-5 right-5 z-50 px-4 py-3 rounded-xl shadow-lg text-xs font-bold flex items-center gap-2 border ${
+          className={`fixed bottom-20 md:bottom-auto md:top-5 left-4 right-4 md:left-auto md:right-6 z-[110] md:max-w-sm px-3.5 py-2.5 rounded-xl shadow-md text-xs font-semibold flex items-center gap-2 border bg-white print:hidden ${
             toast.type === 'success'
-              ? 'bg-emerald-900 text-white border-emerald-700'
-              : 'bg-rose-600 text-white border-rose-700'
+              ? 'border-emerald-200 text-emerald-900'
+              : 'border-rose-200 text-rose-800'
           }`}
         >
           {toast.type === 'success' ? (
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
           ) : (
-            <AlertCircle className="w-4 h-4 shrink-0" />
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
           )}
-          {toast.message}
+          <span className="truncate">{toast.message}</span>
         </div>
       )}
 

@@ -2204,39 +2204,41 @@ export default function KeamananPage() {
       )}
 
       {/* TOAST NOTIFICATIONS */}
-      <div className="fixed top-4 right-4 left-4 sm:left-auto z-[100] flex flex-col gap-2.5 sm:max-w-sm sm:w-full pointer-events-none print:hidden">
-        {toasts.map((t) => (
-          <div
-            key={t.id}
-            className={`pointer-events-auto p-3.5 rounded-xl shadow-lg border bg-white flex items-start gap-3 ${
-              t.type === 'success'
-                ? 'border-emerald-200'
-                : t.type === 'error'
-                ? 'border-rose-200'
-                : 'border-sky-200'
-            }`}
-          >
-            {t.type === 'success' && (
-              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
-            )}
-            {t.type === 'error' && (
-              <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
-            )}
-            {t.type === 'info' && <Info className="w-5 h-5 text-sky-600 shrink-0 mt-0.5" />}
-            <div className="min-w-0 flex-1">
-              <div className="text-xs font-bold text-slate-900">{t.title}</div>
-              <div className="text-[11px] text-slate-600 mt-0.5 leading-snug">{t.message}</div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setToasts((prev) => prev.filter((item) => item.id !== t.id))}
-              className="text-slate-400 hover:text-slate-600 p-0.5"
+      {toasts.length > 0 && (
+        <div className="fixed bottom-20 md:bottom-auto md:top-5 left-4 right-4 md:left-auto md:right-6 z-[110] flex flex-col gap-2 md:max-w-sm pointer-events-none print:hidden">
+          {toasts.map((t) => (
+            <div
+              key={t.id}
+              className={`pointer-events-auto px-3.5 py-2.5 rounded-xl shadow-md border bg-white flex items-center gap-2 text-xs ${
+                t.type === 'success'
+                  ? 'border-emerald-200 text-emerald-900'
+                  : t.type === 'error'
+                  ? 'border-rose-200 text-rose-800'
+                  : 'border-slate-200 text-slate-800'
+              }`}
             >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        ))}
-      </div>
+              {t.type === 'success' && (
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              )}
+              {t.type === 'error' && (
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+              )}
+              {t.type === 'info' && <Info className="w-4 h-4 text-sky-600 shrink-0" />}
+              <span className="min-w-0 flex-1 font-semibold truncate">
+                {t.title}
+                {t.message ? ` · ${t.message}` : ''}
+              </span>
+              <button
+                type="button"
+                onClick={() => setToasts((prev) => prev.filter((item) => item.id !== t.id))}
+                className="text-slate-400 hover:text-slate-600 p-0.5 shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* HEADER UTAMA */}
       <div className="print:hidden bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs space-y-3">

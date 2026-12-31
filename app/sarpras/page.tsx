@@ -959,29 +959,29 @@ export default function SarprasPage() {
       <div className="print:hidden max-w-7xl mx-auto space-y-6">
         {/* TOAST NOTIFICATIONS */}
         {toasts.length > 0 && (
-          <div className="fixed top-4 right-4 z-[60] space-y-2 max-w-sm w-full px-4 sm:px-0 pointer-events-none">
+          <div className="fixed bottom-20 md:bottom-auto md:top-5 left-4 right-4 md:left-auto md:right-6 z-[110] flex flex-col gap-2 md:max-w-sm pointer-events-none">
             {toasts.map((t) => (
               <div
                 key={t.id}
-                className={`pointer-events-auto p-3.5 rounded-xl border shadow-lg text-xs flex items-start gap-2.5 bg-white ${
+                className={`pointer-events-auto px-3.5 py-2.5 rounded-xl border shadow-md text-xs flex items-center gap-2 bg-white ${
                   t.type === 'success'
-                    ? 'border-emerald-300 text-emerald-950'
+                    ? 'border-emerald-200 text-emerald-900'
                     : t.type === 'error'
-                    ? 'border-rose-300 text-rose-950'
-                    : 'border-sky-300 text-sky-950'
+                    ? 'border-rose-200 text-rose-800'
+                    : 'border-slate-200 text-slate-800'
                 }`}
               >
                 {t.type === 'success' ? (
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                 ) : t.type === 'error' ? (
-                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
                 ) : (
-                  <Info className="w-4 h-4 text-sky-600 shrink-0 mt-0.5" />
+                  <Info className="w-4 h-4 text-sky-600 shrink-0" />
                 )}
-                <div className="flex-1 min-w-0">
-                  <strong className="block font-bold">{t.title}</strong>
-                  <p className="text-[11px] opacity-85 mt-0.5">{t.message}</p>
-                </div>
+                <span className="flex-1 min-w-0 font-semibold truncate">
+                  {t.title}
+                  {t.message ? ` · ${t.message}` : ''}
+                </span>
               </div>
             ))}
           </div>

@@ -1264,20 +1264,27 @@ export default function DataSantriPage() {
       {/* CUSTOM TOAST NOTIFICATION */}
       {toast && (
         <div
-          className="fixed top-5 right-5 z-[100] max-w-sm w-full bg-white border-l-4 rounded-2xl shadow-xl p-4 flex items-start gap-3 border border-slate-200 print:hidden"
-          style={{
-            borderLeftColor: toast.type === 'success' ? '#047857' : toast.type === 'error' ? '#e11d48' : '#d97706'
-          }}
+          className={`fixed bottom-20 md:bottom-auto md:top-5 left-4 right-4 md:left-auto md:right-6 z-[110] md:max-w-sm px-3.5 py-2.5 bg-white rounded-xl shadow-md flex items-center gap-2 border text-xs print:hidden ${
+            toast.type === 'success'
+              ? 'border-emerald-200 text-emerald-900'
+              : toast.type === 'error'
+              ? 'border-rose-200 text-rose-800'
+              : 'border-slate-200 text-slate-800'
+          }`}
         >
-          {toast.type === 'success' && <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />}
-          {toast.type === 'error' && <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />}
-          {toast.type === 'info' && <Info className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />}
-          <div className="flex-1 text-xs">
-            <h4 className="font-bold text-slate-800">{toast.title}</h4>
-            <p className="text-slate-600 mt-0.5 leading-relaxed">{toast.message}</p>
-          </div>
-          <button onClick={() => setToast(null)} className="text-slate-400 hover:text-slate-600">
-            <X className="w-4 h-4" />
+          {toast.type === 'success' && <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />}
+          {toast.type === 'error' && <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />}
+          {toast.type === 'info' && <Info className="w-4 h-4 text-amber-600 shrink-0" />}
+          <span className="flex-1 min-w-0 font-semibold truncate">
+            {toast.title}
+            {toast.message ? ` · ${toast.message}` : ''}
+          </span>
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            className="text-slate-400 hover:text-slate-600 p-0.5 shrink-0"
+          >
+            <X className="w-3.5 h-3.5" />
           </button>
         </div>
       )}

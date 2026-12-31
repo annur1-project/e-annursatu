@@ -111,11 +111,23 @@ const NAMA_BULAN = [
   'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
 ];
 
+const NAMA_BULAN_SINGKAT = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+  'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+];
+
 function formatMonthLabel(ym: string): string {
   if (!ym || !/^\d{4}-\d{2}$/.test(ym)) return 'Semua Periode';
   const [y, m] = ym.split('-');
   const idx = parseInt(m, 10) - 1;
   return `${NAMA_BULAN[idx] || m} ${y}`;
+}
+
+function formatMonthShortLabel(ym: string): string {
+  if (!ym || !/^\d{4}-\d{2}$/.test(ym)) return 'Semua';
+  const [y, m] = ym.split('-');
+  const idx = parseInt(m, 10) - 1;
+  return `${NAMA_BULAN_SINGKAT[idx] || m} ${y}`;
 }
 
 function createUuidFallback(): string {
@@ -1122,7 +1134,7 @@ export default function DapurPage() {
     }
     try {
       await navigator.clipboard.writeText(lines.join('\n'));
-      showToast('success', 'Jadwal Menu Disalin', 'Format pesan WhatsApp jadwal menu mingguan siap ditempel.');
+      showToast('success', 'Teks WA berhasil disalin', '');
     } catch {
       showToast('error', 'Gagal Menyalin', 'Browser memblokir akses clipboard.');
     }
@@ -1476,11 +1488,7 @@ export default function DapurPage() {
     );
     try {
       await navigator.clipboard.writeText(text);
-      showToast(
-        'success',
-        'Laporan Disiplin Disalin',
-        'Ringkasan ketepatan masak & analisis otomatis petugas siap ditempel ke WhatsApp.'
-      );
+      showToast('success', 'Teks WA berhasil disalin', '');
     } catch {
       showToast('error', 'Gagal Menyalin', 'Browser memblokir akses clipboard.');
     }
@@ -2298,29 +2306,29 @@ export default function DapurPage() {
       <TransparencyBanner moduleLabel="Dapur & Masak Pondok" isReadOnly={!canOperateDapur} />
       {/* TOAST NOTIFICATIONS */}
       {toasts.length > 0 && (
-        <div className="print:hidden fixed top-14 md:top-5 right-4 left-4 md:left-auto z-50 flex flex-col gap-2 md:w-96">
+        <div className="print:hidden fixed bottom-20 md:bottom-auto md:top-5 left-4 right-4 md:left-auto md:right-6 z-[110] flex flex-col gap-2 md:max-w-sm pointer-events-none">
           {toasts.map((t) => (
             <div
               key={t.id}
-              className={`p-3.5 rounded-xl border shadow-lg flex items-start gap-2.5 text-xs bg-white ${
+              className={`pointer-events-auto px-3.5 py-2.5 rounded-xl border shadow-md flex items-center gap-2 text-xs bg-white ${
                 t.type === 'success'
-                  ? 'border-emerald-300 text-emerald-950'
+                  ? 'border-emerald-200 text-emerald-900'
                   : t.type === 'error'
-                  ? 'border-rose-300 text-rose-950'
-                  : 'border-sky-300 text-sky-950'
+                  ? 'border-rose-200 text-rose-800'
+                  : 'border-slate-200 text-slate-800'
               }`}
             >
               {t.type === 'success' ? (
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
               ) : t.type === 'error' ? (
-                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
               ) : (
-                <Info className="w-4 h-4 text-sky-600 shrink-0 mt-0.5" />
+                <Info className="w-4 h-4 text-sky-600 shrink-0" />
               )}
-              <div className="flex-1 min-w-0">
-                <p className="font-bold">{t.title}</p>
-                <p className="text-slate-600 mt-0.5">{t.message}</p>
-              </div>
+              <span className="flex-1 min-w-0 font-semibold truncate">
+                {t.title}
+                {t.message ? ` · ${t.message}` : ''}
+              </span>
             </div>
           ))}
         </div>
@@ -2343,7 +2351,7 @@ export default function DapurPage() {
               </span>
             </div>
             <p className="text-xs text-slate-500 mt-0.5 truncate">
-              Timer masak (05:45 &bull; 16:45), menu, absen &amp; kas
+              Pantau masak, menu, absen &amp; kas
             </p>
           </div>
         </div>
@@ -2585,7 +2593,7 @@ export default function DapurPage() {
               <div className="flex items-center gap-2 min-w-0">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                 <span className="font-bold text-sm text-slate-900 truncate">
-                  Rekap Ketepatan Waktu ({formatMonthLabel(selectedMonth)})
+                  Rekap Ketepatan ({formatMonthShortLabel(selectedMonth)})
                 </span>
               </div>
               <div className="flex items-center gap-2 shrink-0">
@@ -2623,22 +2631,23 @@ export default function DapurPage() {
                   </button>
                 </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-                <span className="text-xs font-semibold text-slate-600 block">
-                  Total Tepat Waktu
-                </span>
-                <div className="flex items-baseline gap-2 mt-1">
-                  <strong className="text-2xl font-extrabold text-slate-900 tabular-nums">
-                    {timelinessStats.persenTepatWaktu !== null
-                      ? `${timelinessStats.persenTepatWaktu}%`
-                      : '-'}
-                  </strong>
-                  <span className="text-xs text-slate-500 tabular-nums">
-                    ({timelinessStats.tepatWaktuCount}/{timelinessStats.totalSelesai} sesi)
-                  </span>
+            <div className="space-y-2.5">
+              {/* Total Tepat Waktu — 1 slim top row */}
+              <div className="px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold text-slate-700">Total Tepat Waktu</span>
+                  <div className="flex items-baseline gap-1.5 tabular-nums">
+                    <strong className="text-base font-extrabold text-slate-900">
+                      {timelinessStats.persenTepatWaktu !== null
+                        ? `${timelinessStats.persenTepatWaktu}%`
+                        : '-'}
+                    </strong>
+                    <span className="text-[11px] text-slate-500">
+                      ({timelinessStats.tepatWaktuCount}/{timelinessStats.totalSelesai} sesi)
+                    </span>
+                  </div>
                 </div>
-                <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden mt-2">
+                <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
                   <div
                     className="h-full bg-emerald-600 transition-all"
                     style={{ width: `${timelinessStats.persenTepatWaktu ?? 0}%` }}
@@ -2646,72 +2655,65 @@ export default function DapurPage() {
                 </div>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200">
-                <span className="text-xs font-semibold text-amber-900 block">
-                  Shift Pagi (≤ 05:45)
-                </span>
-                <div className="flex items-baseline gap-2 mt-1">
-                  <strong className="text-2xl font-extrabold text-amber-950 tabular-nums">
-                    {timelinessStats.persenPagi !== null ? `${timelinessStats.persenPagi}%` : '-'}
-                  </strong>
-                  <span className="text-xs text-amber-800 tabular-nums">
-                    ({timelinessStats.pagiTepatWaktu} tepat &bull; {timelinessStats.pagiTerlambat} telat)
+              {/* Shift Pagi & Sore — side-by-side 2 cols */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="px-3 py-2.5 rounded-xl bg-amber-50/70 border border-amber-200 space-y-1.5">
+                  <span className="text-[11px] font-semibold text-amber-900 block truncate">
+                    Shift Pagi (≤ 05:45)
                   </span>
-                </div>
-                <div className="w-full h-2 bg-amber-200/70 rounded-full overflow-hidden mt-2">
-                  <div
-                    className="h-full bg-amber-600 transition-all"
-                    style={{ width: `${timelinessStats.persenPagi ?? 0}%` }}
-                  />
-                </div>
-              </div>
-
-              <div className="p-3.5 rounded-xl bg-indigo-50/70 border border-indigo-200">
-                <span className="text-xs font-semibold text-indigo-900 block">
-                  Shift Sore (≤ 16:45)
-                </span>
-                <div className="flex items-baseline gap-2 mt-1">
-                  <strong className="text-2xl font-extrabold text-indigo-950 tabular-nums">
-                    {timelinessStats.persenSore !== null ? `${timelinessStats.persenSore}%` : '-'}
-                  </strong>
-                  <span className="text-xs text-indigo-800 tabular-nums">
-                    ({timelinessStats.soreTepatWaktu} tepat &bull; {timelinessStats.soreTerlambat} telat)
-                  </span>
-                </div>
-                <div className="w-full h-2 bg-indigo-200/70 rounded-full overflow-hidden mt-2">
-                  <div
-                    className="h-full bg-indigo-600 transition-all"
-                    style={{ width: `${timelinessStats.persenSore ?? 0}%` }}
-                  />
-                </div>
-              </div>
-
-              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-                <span className="text-xs font-semibold text-slate-600 block">
-                  Rata-Rata Durasi &amp; Telat
-                </span>
-                <div className="mt-1 space-y-1 text-xs tabular-nums">
-                  <div className="flex justify-between">
-                    <span className="text-slate-500">Durasi Masak:</span>
-                    <strong className="text-slate-900">{timelinessStats.avgDurasiMenit} menit</strong>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-500">Rata-rata Telat:</span>
-                    <strong className="text-rose-700">
-                      {timelinessStats.terlambatCount > 0
-                        ? `+${timelinessStats.avgTerlambatMenit} menit`
-                        : '0 menit'}
+                  <div className="flex items-baseline justify-between gap-1 tabular-nums">
+                    <strong className="text-lg font-extrabold text-amber-950">
+                      {timelinessStats.persenPagi !== null ? `${timelinessStats.persenPagi}%` : '-'}
                     </strong>
+                    <span className="text-[10px] text-amber-800 whitespace-nowrap">
+                      {timelinessStats.pagiTepatWaktu} tepat &bull; {timelinessStats.pagiTerlambat} telat
+                    </span>
                   </div>
-                  <div className="text-[11px] text-slate-600 pt-0.5">
-                    {timelinessStats.shiftLebihSeringTelat === 'pagi'
-                      ? 'Shift Pagi lebih sering melewati 05:45.'
-                      : timelinessStats.shiftLebihSeringTelat === 'sore'
-                      ? 'Shift Sore lebih sering melewati 16:45.'
-                      : timelinessStats.totalSelesai > 0
-                      ? 'Kedua shift terjaga baik.'
-                      : 'Mulai rekam masak untuk melihat tren.'}
+                  <div className="w-full h-1.5 bg-amber-200/70 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-amber-600 transition-all"
+                      style={{ width: `${timelinessStats.persenPagi ?? 0}%` }}
+                    />
                   </div>
+                </div>
+
+                <div className="px-3 py-2.5 rounded-xl bg-indigo-50/70 border border-indigo-200 space-y-1.5">
+                  <span className="text-[11px] font-semibold text-indigo-900 block truncate">
+                    Shift Sore (≤ 16:45)
+                  </span>
+                  <div className="flex items-baseline justify-between gap-1 tabular-nums">
+                    <strong className="text-lg font-extrabold text-indigo-950">
+                      {timelinessStats.persenSore !== null ? `${timelinessStats.persenSore}%` : '-'}
+                    </strong>
+                    <span className="text-[10px] text-indigo-800 whitespace-nowrap">
+                      {timelinessStats.soreTepatWaktu} tepat &bull; {timelinessStats.soreTerlambat} telat
+                    </span>
+                  </div>
+                  <div className="w-full h-1.5 bg-indigo-200/70 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-indigo-600 transition-all"
+                      style={{ width: `${timelinessStats.persenSore ?? 0}%` }}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Rata-rata Durasi & Telat — 1 compact bottom row */}
+              <div className="px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
+                <span className="font-semibold text-slate-600">Rata-rata Durasi &amp; Telat</span>
+                <div className="flex items-center gap-3">
+                  <span className="text-slate-600">
+                    Durasi <strong className="text-slate-900">{timelinessStats.avgDurasiMenit} mnt</strong>
+                  </span>
+                  <span className="text-slate-300" aria-hidden="true">|</span>
+                  <span className="text-slate-600">
+                    Telat{' '}
+                    <strong className={timelinessStats.terlambatCount > 0 ? 'text-rose-700' : 'text-emerald-700'}>
+                      {timelinessStats.terlambatCount > 0
+                        ? `+${timelinessStats.avgTerlambatMenit} mnt`
+                        : '0 mnt'}
+                    </strong>
+                  </span>
                 </div>
               </div>
             </div>
@@ -2727,7 +2729,7 @@ export default function DapurPage() {
               className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-slate-50 transition-colors"
             >
               <span className="font-bold text-sm text-slate-900 truncate">
-                Riwayat Waktu Memasak ({formatMonthLabel(selectedMonth)})
+                Riwayat Masak ({formatMonthShortLabel(selectedMonth)})
               </span>
               <div className="flex items-center gap-2 shrink-0">
                 <span className="text-xs font-semibold text-slate-500 tabular-nums">
@@ -2934,12 +2936,9 @@ export default function DapurPage() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="font-bold text-sm sm:text-base text-slate-900 flex items-center gap-2">
-                  <Calendar className="w-4 h-4 text-emerald-600" />
-                  Menu Masak {formatHariTanggalIndo(selectedDate)}
+                  <Calendar className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span className="truncate">Menu {formatHariTanggalIndo(selectedDate)}</span>
                 </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Rincian menu Pagi (matang ≤ 05:45) dan Sore (matang ≤ 16:45) beserta estimasi porsi.
-                </p>
               </div>
               <div className="print:hidden space-y-2 w-full md:w-auto md:min-w-[320px]">
                 <div className="flex items-center gap-1.5">
@@ -2979,109 +2978,123 @@ export default function DapurPage() {
                     <ChevronRight className="w-4 h-4" />
                   </button>
                 </div>
-                <div className={`grid gap-2 w-full ${canOperateDapur ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                <div className={`grid gap-2 w-full ${canOperateDapur ? 'grid-cols-3' : 'grid-cols-2'}`}>
                   {canOperateDapur && (
                     <button
                       type="button"
                       onClick={handleCopyLastWeekMenu}
                       disabled={saving}
-                      className="w-full min-h-[38px] px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap"
+                      className="w-full min-h-[38px] px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold flex items-center justify-center gap-1 whitespace-nowrap"
                     >
                       <Copy className="w-3.5 h-3.5 shrink-0" />
-                      Salin Minggu Lalu
+                      Salin Lalu
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={handleCopyMenuWa}
-                    className="w-full min-h-[38px] px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap"
+                    className="w-full min-h-[38px] px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-semibold flex items-center justify-center gap-1 whitespace-nowrap"
                   >
                     <Copy className="w-3.5 h-3.5 shrink-0" />
-                    Salin WA Mingguan
+                    Salin WA
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="w-full min-h-[38px] px-2.5 py-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold flex items-center justify-center gap-1 whitespace-nowrap"
+                  >
+                    <Printer className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
+                    Cetak
                   </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => window.print()}
-                  className="w-full min-h-[38px] px-3 py-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap"
-                >
-                  <Printer className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
-                  Cetak Jadwal
-                </button>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {(['pagi', 'sore'] as DapurShift[]).map((shift) => {
                 const item = shift === 'pagi' ? activeMenuPagi : activeMenuSore;
+                const shiftLabel = shift === 'pagi' ? 'Shift Pagi (05:45)' : 'Shift Sore (16:45)';
+                if (!item) {
+                  return (
+                    <div
+                      key={shift}
+                      className="px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <span className="text-xs font-bold uppercase tracking-wide text-emerald-800 block truncate">
+                          {shiftLabel}
+                        </span>
+                        <span className="text-[11px] text-slate-400">Belum ada menu</span>
+                      </div>
+                      {canOperateSelectedDate && (
+                        <button
+                          type="button"
+                          onClick={() => openMenuModal(selectedDate, shift, null)}
+                          className="print:hidden min-h-[36px] px-3 py-1.5 bg-white hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 text-emerald-800 rounded-xl text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          Tambah
+                        </button>
+                      )}
+                    </div>
+                  );
+                }
                 return (
                   <div
                     key={shift}
-                    className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-col justify-between gap-3"
+                    className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-col justify-between gap-2.5"
                   >
-                    <div className="space-y-2">
+                    <div className="space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-bold uppercase tracking-wide text-emerald-800">
-                          Menu Shift {shift === 'pagi' ? 'Pagi (05:45)' : 'Sore (16:45)'}
+                          {shiftLabel}
                         </span>
-                        {item && (
-                          <span className="text-[11px] font-semibold text-slate-500 tabular-nums">
-                            {item.estimasi_porsi} porsi
-                          </span>
+                        <span className="text-[11px] font-semibold text-slate-500 tabular-nums">
+                          {item.estimasi_porsi} porsi
+                        </span>
+                      </div>
+                      <div className="space-y-0.5 text-xs">
+                        <p className="text-sm font-bold text-slate-900">{item.menu_utama}</p>
+                        {item.sayur_pendamping && (
+                          <p className="text-slate-700">
+                            <span className="text-slate-500">Sayur:</span> {item.sayur_pendamping}
+                          </p>
+                        )}
+                        {item.lauk_tambahan && (
+                          <p className="text-slate-700">
+                            <span className="text-slate-500">Lauk:</span> {item.lauk_tambahan}
+                          </p>
+                        )}
+                        {item.catatan_belanja && (
+                          <p className="text-[11px] text-slate-500 pt-0.5">
+                            Catatan: {item.catatan_belanja}
+                          </p>
                         )}
                       </div>
-                      {item ? (
-                        <div className="space-y-1 text-xs">
-                          <p className="text-base font-bold text-slate-900">{item.menu_utama}</p>
-                          {item.sayur_pendamping && (
-                            <p className="text-slate-700">
-                              <span className="text-slate-500">Sayur/Pendamping:</span>{' '}
-                              {item.sayur_pendamping}
-                            </p>
-                          )}
-                          {item.lauk_tambahan && (
-                            <p className="text-slate-700">
-                              <span className="text-slate-500">Lauk/Pelengkap:</span>{' '}
-                              {item.lauk_tambahan}
-                            </p>
-                          )}
-                          {item.catatan_belanja && (
-                            <p className="text-[11px] text-slate-500 pt-1">
-                              Catatan: {item.catatan_belanja}
-                            </p>
-                          )}
-                        </div>
-                      ) : (
-                        <p className="text-xs text-slate-500 italic py-2">
-                          Belum ada menu terjadwal untuk shift ini.
-                        </p>
-                      )}
                     </div>
                     {canOperateSelectedDate && (
-                      <div className="print:hidden flex items-center gap-2 pt-1">
+                      <div className="print:hidden flex items-center gap-2 pt-0.5">
                         <button
                           type="button"
                           onClick={() => openMenuModal(selectedDate, shift, item)}
-                          className="min-h-[40px] px-3.5 py-2 bg-white hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 text-emerald-800 rounded-xl text-xs font-bold flex items-center gap-1.5 whitespace-nowrap"
+                          className="min-h-[36px] px-3 py-1.5 bg-white hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 text-emerald-800 rounded-xl text-xs font-bold flex items-center gap-1.5 whitespace-nowrap"
                         >
-                          {item ? <Edit3 className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
-                          {item ? 'Edit Menu' : 'Tambah Menu'}
+                          <Edit3 className="w-3.5 h-3.5" />
+                          Edit Menu
                         </button>
-                        {item && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setDeleteDialog({
-                                kind: 'menu',
-                                id: item.id,
-                                label: `Menu ${shift} (${formatTanggalPendek(item.tanggal)})`,
-                              })
-                            }
-                            className="min-h-[40px] px-3 py-2 text-rose-600 hover:bg-rose-50 border border-rose-200 rounded-xl text-xs font-semibold"
-                          >
-                            Hapus
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDeleteDialog({
+                              kind: 'menu',
+                              id: item.id,
+                              label: `Menu ${shift} (${formatTanggalPendek(item.tanggal)})`,
+                            })
+                          }
+                          className="min-h-[36px] px-3 py-1.5 text-rose-600 hover:bg-rose-50 border border-rose-200 rounded-xl text-xs font-semibold"
+                        >
+                          Hapus
+                        </button>
                       </div>
                     )}
                   </div>
@@ -3193,18 +3206,13 @@ export default function DapurPage() {
         <div className="space-y-5">
           {/* SECTION A: INPUT ABSEN HARIAN PAGI & SORE */}
           <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h2 className="font-bold text-sm sm:text-base text-slate-900 flex items-center gap-2">
-                  <UserCheck className="w-4 h-4 text-emerald-600" />
-                  Absen Petugas Dapur &mdash; {formatHariTanggalIndo(selectedDate)}
-                </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Daftar petugas diambil otomatis dari Pengurus aktif Divisi / Sie Dapur. Catat kehadiran Shift Pagi &amp; Sore langsung ke database.
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="w-40">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <h2 className="font-bold text-sm sm:text-base text-slate-900 flex items-center gap-2 min-w-0">
+                <UserCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span className="truncate">Absen Petugas &mdash; {formatHariTanggalIndo(selectedDate)}</span>
+              </h2>
+              <div className="flex items-center justify-between sm:justify-end gap-2">
+                <div className="flex-1 sm:flex-initial sm:w-44">
                   <CustomDatePicker
                     size="sm"
                     max={todayStr || undefined}
@@ -3216,14 +3224,7 @@ export default function DapurPage() {
                     }}
                   />
                 </div>
-                <input
-                  type="month"
-                  value={selectedMonth}
-                  onChange={(e) => setSelectedMonth(e.target.value)}
-                  aria-label="Periode bulan absen"
-                  className="h-9 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 tabular-nums"
-                />
-                <span className="min-h-[36px] px-3 py-1.5 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0">
+                <span className="min-h-[36px] px-3 py-1.5 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 tabular-nums">
                   <Users className="w-3.5 h-3.5" />
                   {petugasList.length} Petugas
                 </span>
@@ -3425,33 +3426,35 @@ export default function DapurPage() {
 
           {/* SECTION B: ANALISIS OTOMATIS POLA & DISIPLIN PETUGAS */}
           <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="font-bold text-sm sm:text-base text-slate-900 flex items-center gap-2">
-                  <BarChart3 className="w-4 h-4 text-emerald-600" />
-                  Analisis Otomatis Pola &amp; Kedisiplinan Petugas ({formatMonthLabel(selectedMonth)})
-                </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Deteksi otomatis siapa yang dominan shift pagi, dominan shift sore, pilih-pilih shift, atau sering absen.
-                </p>
-              </div>
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <h2 className="font-bold text-sm sm:text-base text-slate-900 flex items-center gap-2 min-w-0">
+                <BarChart3 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span className="truncate">Rekap &amp; Disiplin ({formatMonthShortLabel(selectedMonth)})</span>
+              </h2>
               <div className="print:hidden flex flex-wrap items-center gap-2">
+                <input
+                  type="month"
+                  value={selectedMonth}
+                  onChange={(e) => setSelectedMonth(e.target.value)}
+                  aria-label="Periode bulan rekap absen"
+                  className="h-9 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 tabular-nums"
+                />
                 <button
                   type="button"
                   onClick={handleCopyAnalitikWa}
-                  className="min-h-[38px] px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                  className="min-h-[36px] px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0"
                 >
                   <Copy className="w-3.5 h-3.5" />
-                  Salin Evaluasi WA
+                  Salin WA
                 </button>
                 <button
                   type="button"
                   onClick={handleExportAbsenExcel}
                   disabled={petugasRekap.length === 0}
-                  className="min-h-[38px] px-3 py-1.5 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-700 rounded-xl text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                  className="min-h-[36px] px-3 py-1.5 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-700 rounded-xl text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0"
                 >
                   <FileSpreadsheet className="w-3.5 h-3.5" />
-                  Export Excel
+                  Excel
                 </button>
               </div>
             </div>
@@ -3578,17 +3581,17 @@ export default function DapurPage() {
 
           {/* SECTION C: PERSENTASE KEHADIRAN PER ORANG */}
           <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
-            <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+            <div className="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-bold text-sm text-slate-900">
-                Persentase Kehadiran Per Petugas ({formatMonthLabel(selectedMonth)})
+                Kehadiran Petugas ({formatMonthShortLabel(selectedMonth)})
               </h3>
               <span className="text-xs text-slate-500 tabular-nums">
-                {petugasRekap.length} petugas terdaftar
+                {petugasRekap.length} petugas
               </span>
             </div>
 
             {petugasRekap.length === 0 ? (
-              <div className="p-8 text-center text-xs text-slate-500">
+              <div className="p-6 text-center text-xs text-slate-500">
                 Belum ada petugas maupun catatan absensi untuk ditampilkan.
               </div>
             ) : (
@@ -3597,27 +3600,27 @@ export default function DapurPage() {
                   <table className="w-full text-xs text-left">
                     <thead className="bg-slate-50 text-slate-500 uppercase text-[11px] border-b border-slate-200">
                       <tr>
-                        <th className="px-4 py-3 font-semibold">Petugas</th>
-                        <th className="px-4 py-3 font-semibold text-center">Sesi</th>
-                        <th className="px-4 py-3 font-semibold text-center">Shift Pagi</th>
-                        <th className="px-4 py-3 font-semibold text-center">Shift Sore</th>
-                        <th className="px-4 py-3 font-semibold text-center">I / S / A</th>
-                        <th className="px-4 py-3 font-semibold">% Kehadiran</th>
-                        <th className="px-4 py-3 font-semibold">Dominansi Shift</th>
-                        <th className="px-4 py-3 font-semibold">Evaluasi Otomatis</th>
+                        <th className="px-3.5 py-2.5 font-semibold">Petugas</th>
+                        <th className="px-3 py-2.5 font-semibold text-center">Sesi</th>
+                        <th className="px-3 py-2.5 font-semibold text-center">Shift Pagi</th>
+                        <th className="px-3 py-2.5 font-semibold text-center">Shift Sore</th>
+                        <th className="px-3 py-2.5 font-semibold text-center">I / S / A</th>
+                        <th className="px-3 py-2.5 font-semibold">% Hadir</th>
+                        <th className="px-3 py-2.5 font-semibold">Dominansi</th>
+                        <th className="px-3.5 py-2.5 font-semibold">Status</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {petugasRekap.map((r) => (
                         <tr key={r.petugasId} className="hover:bg-slate-50/70">
-                          <td className="px-4 py-3">
+                          <td className="px-3.5 py-2">
                             <p className="font-bold text-slate-900">{r.nama}</p>
                             <p className="text-[11px] text-slate-500">{r.jabatan}</p>
                           </td>
-                          <td className="px-4 py-3 text-center font-mono tabular-nums font-semibold text-slate-700">
+                          <td className="px-3 py-2 text-center tabular-nums font-semibold text-slate-700">
                             {r.totalTercatat}
                           </td>
-                          <td className="px-4 py-3 text-center font-mono tabular-nums">
+                          <td className="px-3 py-2 text-center tabular-nums">
                             <span className="font-bold text-slate-800">
                               {r.hadirPagi}/{r.totalPagiTercatat}
                             </span>
@@ -3625,7 +3628,7 @@ export default function DapurPage() {
                               {r.persenHadirPagi !== null ? `${r.persenHadirPagi}%` : '-'}
                             </span>
                           </td>
-                          <td className="px-4 py-3 text-center font-mono tabular-nums">
+                          <td className="px-3 py-2 text-center tabular-nums">
                             <span className="font-bold text-slate-800">
                               {r.hadirSore}/{r.totalSoreTercatat}
                             </span>
@@ -3633,14 +3636,14 @@ export default function DapurPage() {
                               {r.persenHadirSore !== null ? `${r.persenHadirSore}%` : '-'}
                             </span>
                           </td>
-                          <td className="px-4 py-3 text-center font-mono tabular-nums">
+                          <td className="px-3 py-2 text-center tabular-nums">
                             <span className="text-sky-700">{r.izin}</span> /{' '}
                             <span className="text-amber-700">{r.sakit}</span> /{' '}
                             <span className={r.alpha > 0 ? 'text-rose-700 font-bold' : 'text-slate-500'}>
                               {r.alpha}
                             </span>
                           </td>
-                          <td className="px-4 py-3 min-w-[130px]">
+                          <td className="px-3 py-2 min-w-[120px]">
                             <div className="flex items-center justify-between gap-2 tabular-nums">
                               <strong
                                 className={`text-sm font-extrabold ${
@@ -3672,7 +3675,7 @@ export default function DapurPage() {
                               />
                             </div>
                           </td>
-                          <td className="px-4 py-3">
+                          <td className="px-3 py-2">
                             <span
                               className={`inline-block px-2 py-0.5 rounded-md text-[11px] font-bold border whitespace-nowrap ${
                                 r.dominansi === 'Dominan Pagi'
@@ -3686,29 +3689,28 @@ export default function DapurPage() {
                             >
                               {r.dominansi}
                             </span>
-                            <p className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
-                              {r.dominansiDetail}
-                            </p>
                           </td>
-                          <td className="px-4 py-3">
-                            <span
-                              className={`inline-block px-2 py-0.5 rounded-md text-[11px] font-bold border whitespace-nowrap ${
-                                r.statusDisiplin === 'Teladan'
-                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                  : r.statusDisiplin === 'Perlu Pembinaan'
-                                  ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                  : r.statusDisiplin === 'Cukup'
-                                  ? 'bg-sky-50 text-sky-700 border-sky-200'
-                                  : 'bg-slate-100 text-slate-500 border-slate-200'
-                              }`}
-                            >
-                              {r.statusDisiplin}
-                            </span>
-                            {r.alasanPembinaan.length > 0 && (
-                              <p className="text-[11px] text-rose-700 mt-0.5">
-                                {r.alasanPembinaan.join(' · ')}
-                              </p>
-                            )}
+                          <td className="px-3.5 py-2">
+                            <div className="flex flex-wrap items-center gap-1">
+                              <span
+                                className={`inline-block px-2 py-0.5 rounded-md text-[11px] font-bold border whitespace-nowrap ${
+                                  r.statusDisiplin === 'Teladan'
+                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                    : r.statusDisiplin === 'Perlu Pembinaan'
+                                    ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                    : r.statusDisiplin === 'Cukup'
+                                    ? 'bg-sky-50 text-sky-700 border-sky-200'
+                                    : 'bg-slate-100 text-slate-500 border-slate-200'
+                                }`}
+                              >
+                                {r.statusDisiplin}
+                              </span>
+                              {r.alpha > 0 && (
+                                <span className="inline-block px-2 py-0.5 rounded-md text-[11px] font-bold border whitespace-nowrap bg-rose-50 text-rose-700 border-rose-200 tabular-nums">
+                                  Alpha {r.alpha}x
+                                </span>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -3719,15 +3721,15 @@ export default function DapurPage() {
                 {/* Mobile Cards */}
                 <div className="md:hidden divide-y divide-slate-100">
                   {petugasRekap.map((r) => (
-                    <div key={r.petugasId} className="p-4 space-y-2.5 text-xs">
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <strong className="text-sm text-slate-900 block">{r.nama}</strong>
+                    <div key={r.petugasId} className="px-3.5 py-2.5 space-y-2 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <strong className="text-sm text-slate-900 block truncate">{r.nama}</strong>
                           <span className="text-[11px] text-slate-500">{r.jabatan}</span>
                         </div>
-                        <div className="text-right shrink-0">
+                        <div className="text-right shrink-0 tabular-nums">
                           <strong
-                            className={`text-lg font-extrabold tabular-nums block ${
+                            className={`text-base font-extrabold leading-tight block ${
                               r.persenHadirTotal === null
                                 ? 'text-slate-400'
                                 : r.persenHadirTotal >= 85
@@ -3739,30 +3741,28 @@ export default function DapurPage() {
                           >
                             {r.persenHadirTotal !== null ? `${r.persenHadirTotal}%` : '-'}
                           </strong>
-                          <span className="text-[10px] text-slate-500 tabular-nums">
+                          <span className="text-[10px] text-slate-500">
                             {r.totalHadir}/{r.totalTercatat} sesi
                           </span>
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-3 gap-2 p-2.5 bg-slate-50 rounded-xl border border-slate-200 text-center tabular-nums">
+                      <div className="grid grid-cols-3 gap-1.5 px-2.5 py-1.5 bg-slate-50 rounded-xl border border-slate-200 text-center tabular-nums">
                         <div>
                           <span className="text-[10px] text-slate-500 block">Pagi</span>
-                          <strong className="text-slate-800">
-                            {r.hadirPagi}/{r.totalPagiTercatat} (
-                            {r.persenHadirPagi !== null ? `${r.persenHadirPagi}%` : '-'})
+                          <strong className="text-[11px] text-slate-800">
+                            {r.hadirPagi}/{r.totalPagiTercatat} ({r.persenHadirPagi !== null ? `${r.persenHadirPagi}%` : '-'})
                           </strong>
                         </div>
                         <div>
                           <span className="text-[10px] text-slate-500 block">Sore</span>
-                          <strong className="text-slate-800">
-                            {r.hadirSore}/{r.totalSoreTercatat} (
-                            {r.persenHadirSore !== null ? `${r.persenHadirSore}%` : '-'})
+                          <strong className="text-[11px] text-slate-800">
+                            {r.hadirSore}/{r.totalSoreTercatat} ({r.persenHadirSore !== null ? `${r.persenHadirSore}%` : '-'})
                           </strong>
                         </div>
                         <div>
                           <span className="text-[10px] text-slate-500 block">I / S / A</span>
-                          <strong className="text-slate-800">
+                          <strong className="text-[11px] text-slate-800">
                             {r.izin}/{r.sakit}/{r.alpha}
                           </strong>
                         </div>
@@ -3788,17 +3788,19 @@ export default function DapurPage() {
                               ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                               : r.statusDisiplin === 'Perlu Pembinaan'
                               ? 'bg-rose-50 text-rose-700 border-rose-200'
+                              : r.statusDisiplin === 'Cukup'
+                              ? 'bg-sky-50 text-sky-700 border-sky-200'
                               : 'bg-slate-100 text-slate-600 border-slate-200'
                           }`}
                         >
                           {r.statusDisiplin}
                         </span>
+                        {r.alpha > 0 && (
+                          <span className="px-2 py-0.5 rounded-md text-[11px] font-bold border bg-rose-50 text-rose-700 border-rose-200 tabular-nums">
+                            Alpha {r.alpha}x
+                          </span>
+                        )}
                       </div>
-                      {r.alasanPembinaan.length > 0 && (
-                        <p className="text-[11px] text-rose-700 font-medium">
-                          {r.alasanPembinaan.join(' · ')}
-                        </p>
-                      )}
                     </div>
                   ))}
                 </div>

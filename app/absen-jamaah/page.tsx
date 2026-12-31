@@ -1420,42 +1420,36 @@ export default function AbsenJamaahPage() {
         </div>
       </div>
 
-      {/* TOAST NOTIFICATIONS (SENADA MODUL LAIN) */}
-      <div className="fixed top-5 right-5 z-[100] flex flex-col gap-2.5 max-w-sm w-full pointer-events-none print:hidden">
-        {toasts.map((t) => (
-          <div
-            key={t.id}
-            className={`pointer-events-auto bg-white border border-slate-200 border-l-4 rounded-2xl shadow-xl p-4 flex items-start gap-3 ${
-              t.type === 'success'
-                ? 'border-l-[var(--siap-primary)]'
-                : t.type === 'error'
-                ? 'border-l-rose-600'
-                : 'border-l-amber-600'
-            }`}
-          >
-            {t.type === 'success' && (
-              <CheckCircle2 className="w-5 h-5 siap-text-accent shrink-0 mt-0.5" />
-            )}
-            {t.type === 'error' && (
-              <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
-            )}
-            {t.type === 'info' && (
-              <Info className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-            )}
-            <div className="flex-1 text-xs">
-              <h4 className="font-bold text-slate-800">{t.title}</h4>
-              <p className="text-slate-600 mt-0.5 leading-relaxed">{t.message}</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setToasts((prev) => prev.filter((item) => item.id !== t.id))}
-              className="text-slate-400 hover:text-slate-600"
+      {/* TOAST NOTIFICATIONS (1-BARIS RINGKAS) */}
+      {toasts.length > 0 && (
+        <div className="fixed bottom-20 md:bottom-auto md:top-5 left-4 right-4 md:left-auto md:right-5 z-[110] flex flex-col items-center md:items-end gap-2 pointer-events-none print:hidden">
+          {toasts.map((t) => (
+            <div
+              key={t.id}
+              className={`pointer-events-auto max-w-sm w-full md:w-auto px-3.5 py-2.5 rounded-xl shadow-lg border bg-white flex items-center gap-2.5 ${
+                t.type === 'success'
+                  ? 'border-emerald-200 text-slate-900'
+                  : t.type === 'error'
+                  ? 'border-rose-200 text-rose-900'
+                  : 'border-sky-200 text-slate-900'
+              }`}
             >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        ))}
-      </div>
+              {t.type === 'success' && <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />}
+              {t.type === 'error' && <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />}
+              {t.type === 'info' && <Info className="w-4 h-4 text-sky-600 shrink-0" />}
+              <p className="text-xs font-semibold truncate flex-1">{t.title}</p>
+              <button
+                type="button"
+                onClick={() => setToasts((prev) => prev.filter((item) => item.id !== t.id))}
+                aria-label="Tutup notifikasi"
+                className="text-slate-400 hover:text-slate-600 shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* HEADER MODUL */}
       <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4 print:hidden">
@@ -1680,20 +1674,6 @@ export default function AbsenJamaahPage() {
             />
           </div>
         </div>
-
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 pt-0.5">
-          <span className="font-semibold text-slate-600">Keterangan Status:</span>
-          <span><strong className="siap-text-accent">H</strong> Hadir</span>
-          <span aria-hidden="true">&middot;</span>
-          <span><strong className="text-rose-700">A</strong> Alpha</span>
-          <span aria-hidden="true">&middot;</span>
-          <span><strong className="text-sky-700">I</strong> Izin</span>
-          <span aria-hidden="true">&middot;</span>
-          <span><strong className="text-amber-700">S</strong> Sakit</span>
-          <span className="text-[11px] text-slate-400 sm:ml-auto">
-            Klik kode untuk mengubah H &rarr; A &rarr; I &rarr; S
-          </span>
-        </div>
       </div>
 
       {/* ====================================================================
@@ -1701,6 +1681,19 @@ export default function AbsenJamaahPage() {
       ==================================================================== */}
       {activeTab === 'input' && (
         <div className="space-y-4 print:hidden">
+          <div className="bg-white px-3.5 py-2.5 rounded-2xl border border-slate-200 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+            <span className="font-semibold text-slate-600">Keterangan Status:</span>
+            <span><strong className="siap-text-accent">H</strong> Hadir</span>
+            <span aria-hidden="true">&middot;</span>
+            <span><strong className="text-rose-700">A</strong> Alpha</span>
+            <span aria-hidden="true">&middot;</span>
+            <span><strong className="text-sky-700">I</strong> Izin</span>
+            <span aria-hidden="true">&middot;</span>
+            <span><strong className="text-amber-700">S</strong> Sakit</span>
+            <span className="text-[11px] text-slate-400 sm:ml-auto">
+              Klik kode untuk mengubah H &rarr; A &rarr; I &rarr; S
+            </span>
+          </div>
           <div className="bg-white p-3 sm:p-3.5 rounded-2xl border border-slate-200 shadow-xs space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-slate-600">
@@ -2201,11 +2194,7 @@ export default function AbsenJamaahPage() {
                 type="button"
                 onClick={() => {
                   navigator.clipboard.writeText(whatsappReportText);
-                  showToast(
-                    'success',
-                    'Laporan WA Disalin',
-                    'Format laporan harian seluruh kamar sudah disalin dan siap ditempel ke grup WA pengurus.'
-                  );
+                  showToast('success', 'Laporan WA berhasil disalin', '');
                 }}
                 className="flex-1 min-h-[40px] px-4 py-2 siap-btn-primary text-xs font-bold rounded-xl flex items-center justify-center gap-2 whitespace-nowrap transition-colors"
               >
@@ -2688,11 +2677,7 @@ export default function AbsenJamaahPage() {
                           type="button"
                           onClick={() => {
                             navigator.clipboard.writeText(msg);
-                            showToast(
-                              'info',
-                              'Pesan Disalin',
-                              `Pesan peringatan untuk wali ${item.santri.nama_lengkap} disalin ke clipboard.`
-                            );
+                            showToast('success', 'Teks WA berhasil disalin', '');
                           }}
                           className={`min-h-[40px] px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-semibold flex items-center justify-center gap-1.5 ${
                             wali.wa ? '' : 'col-span-2'
@@ -2768,11 +2753,7 @@ export default function AbsenJamaahPage() {
                                 type="button"
                                 onClick={() => {
                                   navigator.clipboard.writeText(msg);
-                                  showToast(
-                                    'info',
-                                    'Pesan Disalin',
-                                    `Pesan peringatan untuk wali ${item.santri.nama_lengkap} disalin ke clipboard.`
-                                  );
+                                  showToast('success', 'Teks WA berhasil disalin', '');
                                 }}
                                 className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-semibold flex items-center gap-1 whitespace-nowrap shrink-0"
                               >

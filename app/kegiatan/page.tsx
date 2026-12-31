@@ -936,31 +936,31 @@ export default function KegiatanPage() {
       <div className="print:hidden space-y-6">
         {/* TOAST NOTIFICATIONS */}
         {toasts.length > 0 && (
-          <div className="fixed bottom-16 md:bottom-6 right-4 z-50 space-y-2 max-w-sm w-full pointer-events-none">
+          <div className="fixed bottom-20 md:bottom-auto md:top-5 left-4 right-4 md:left-auto md:right-6 z-[110] flex flex-col gap-2 md:max-w-sm pointer-events-none">
             {toasts.map((t) => (
               <div
                 key={t.id}
-                className={`pointer-events-auto p-3.5 rounded-xl border shadow-lg text-xs flex items-start gap-2.5 bg-white ${
+                className={`pointer-events-auto px-3.5 py-2.5 rounded-xl border shadow-md text-xs flex items-center gap-2 bg-white ${
                   t.type === 'error'
-                    ? 'border-rose-200 text-rose-900'
+                    ? 'border-rose-200 text-rose-800'
                     : t.type === 'success'
-                    ? 'siap-border-accent text-slate-900'
-                    : 'border-slate-200 text-slate-900'
+                    ? 'border-emerald-200 text-emerald-900'
+                    : 'border-slate-200 text-slate-800'
                 }`}
               >
                 <CheckCircle2
-                  className={`w-4 h-4 shrink-0 mt-0.5 ${
+                  className={`w-4 h-4 shrink-0 ${
                     t.type === 'error'
                       ? 'text-rose-600'
                       : t.type === 'success'
-                      ? 'siap-text-accent'
+                      ? 'text-emerald-600'
                       : 'text-sky-600'
                   }`}
                 />
-                <div className="min-w-0 flex-1">
-                  <strong className="block font-bold">{t.title}</strong>
-                  <span className="text-slate-600 block mt-0.5">{t.message}</span>
-                </div>
+                <span className="min-w-0 flex-1 font-semibold truncate">
+                  {t.title}
+                  {t.message ? ` · ${t.message}` : ''}
+                </span>
               </div>
             ))}
           </div>

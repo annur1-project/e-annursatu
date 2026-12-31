@@ -1414,34 +1414,36 @@ export default function PerizinanPage() {
         </div>
       )}
 
-      {/* TOAST NOTIFICATIONS (PUTIH BERSIH SENADA MODUL LAIN) */}
-      <div className="fixed top-5 right-5 z-[100] flex flex-col gap-2.5 max-w-sm w-full pointer-events-none print:hidden">
-        {toasts.map((t) => (
-          <div
-            key={t.id}
-            className="pointer-events-auto bg-white border border-slate-200 rounded-2xl shadow-xl p-4 flex items-start gap-3"
-          >
-            {t.type === 'success' && (
-              <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
-            )}
-            {t.type === 'error' && (
-              <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
-            )}
-            {t.type === 'info' && <Info className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />}
-            <div className="flex-1 text-xs">
-              <h4 className="font-bold text-slate-800">{t.title}</h4>
-              <p className="text-slate-600 mt-0.5 leading-relaxed">{t.message}</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setToasts((prev) => prev.filter((item) => item.id !== t.id))}
-              className="text-slate-400 hover:text-slate-600"
+      {/* TOAST NOTIFICATIONS (1-BARIS RINGKAS) */}
+      {toasts.length > 0 && (
+        <div className="fixed bottom-20 md:bottom-auto md:top-5 left-4 right-4 md:left-auto md:right-5 z-[110] flex flex-col items-center md:items-end gap-2 pointer-events-none print:hidden">
+          {toasts.map((t) => (
+            <div
+              key={t.id}
+              className={`pointer-events-auto max-w-sm w-full md:w-auto px-3.5 py-2.5 rounded-xl shadow-lg border bg-white flex items-center gap-2.5 ${
+                t.type === 'success'
+                  ? 'border-emerald-200 text-slate-900'
+                  : t.type === 'error'
+                  ? 'border-rose-200 text-rose-900'
+                  : 'border-sky-200 text-slate-900'
+              }`}
             >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        ))}
-      </div>
+              {t.type === 'success' && <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />}
+              {t.type === 'error' && <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />}
+              {t.type === 'info' && <Info className="w-4 h-4 text-sky-600 shrink-0" />}
+              <p className="text-xs font-semibold truncate flex-1">{t.title}</p>
+              <button
+                type="button"
+                onClick={() => setToasts((prev) => prev.filter((item) => item.id !== t.id))}
+                aria-label="Tutup notifikasi"
+                className="text-slate-400 hover:text-slate-600 shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* HEADER MODUL */}
       <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4 print:hidden">
@@ -1799,11 +1801,7 @@ export default function PerizinanPage() {
                         type="button"
                         onClick={() => {
                           navigator.clipboard.writeText(waText);
-                          showToast(
-                            'info',
-                            'Teks WA Disalin',
-                            'Pesan terformat siap ditempel ke WhatsApp wali santri.'
-                          );
+                          showToast('success', 'Teks WA berhasil disalin', '');
                         }}
                         className={`min-h-[40px] px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-semibold flex items-center justify-center gap-1.5 ${
                           waDigits ? '' : 'col-span-2'
@@ -2057,11 +2055,7 @@ export default function PerizinanPage() {
                                 type="button"
                                 onClick={() => {
                                   navigator.clipboard.writeText(waText);
-                                  showToast(
-                                    'info',
-                                    'Teks WA Disalin',
-                                    'Pesan terformat siap ditempel ke WhatsApp wali santri.'
-                                  );
+                                  showToast('success', 'Teks WA berhasil disalin', '');
                                 }}
                                 className="px-2.5 py-1.5 text-[11px] bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-semibold flex items-center gap-1 whitespace-nowrap shrink-0"
                               >

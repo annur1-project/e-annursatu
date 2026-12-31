@@ -587,7 +587,7 @@ export default function LaundryPage() {
   const handleCopyWaDaily = async (tgl: string, rows: LaundryCatatanItem[]) => {
     try {
       await navigator.clipboard.writeText(buildLaundryDailyWaText(tgl, rows));
-      pushToast('success', 'Teks WA Disalin', `Laporan ${formatTanggalPendek(tgl)} siap ditempel.`);
+      pushToast('success', 'Teks WA berhasil disalin', '');
     } catch {
       pushToast('error', 'Gagal Menyalin', 'Peramban tidak mengizinkan salin otomatis.');
     }
@@ -613,7 +613,7 @@ export default function LaundryPage() {
 
     try {
       await navigator.clipboard.writeText(`${header}\n${body}`);
-      pushToast('success', 'Rekap WA Disalin', 'Ringkasan laporan laundry berhasil disalin.');
+      pushToast('success', 'Rekap WA berhasil disalin', '');
     } catch {
       pushToast('error', 'Gagal Menyalin', 'Peramban tidak mengizinkan salin otomatis.');
     }
@@ -663,31 +663,31 @@ export default function LaundryPage() {
       <div className="print:hidden space-y-6">
         {/* TOAST */}
         {toasts.length > 0 && (
-          <div className="fixed bottom-16 md:bottom-6 right-4 z-50 space-y-2 max-w-sm w-full pointer-events-none">
+          <div className="fixed bottom-20 md:bottom-auto md:top-5 left-4 right-4 md:left-auto md:right-6 z-[110] flex flex-col gap-2 md:max-w-sm pointer-events-none">
             {toasts.map((t) => (
               <div
                 key={t.id}
-                className={`pointer-events-auto p-3.5 rounded-xl border shadow-lg text-xs flex items-start gap-2.5 bg-white ${
+                className={`pointer-events-auto px-3.5 py-2.5 rounded-xl border shadow-md text-xs flex items-center gap-2 bg-white ${
                   t.type === 'error'
-                    ? 'border-rose-200 text-rose-900'
+                    ? 'border-rose-200 text-rose-800'
                     : t.type === 'success'
-                    ? 'siap-border-accent text-slate-900'
-                    : 'border-slate-200 text-slate-900'
+                    ? 'border-emerald-200 text-emerald-900'
+                    : 'border-slate-200 text-slate-800'
                 }`}
               >
                 <CheckCircle2
-                  className={`w-4 h-4 shrink-0 mt-0.5 ${
+                  className={`w-4 h-4 shrink-0 ${
                     t.type === 'error'
                       ? 'text-rose-600'
                       : t.type === 'success'
-                      ? 'siap-text-accent'
+                      ? 'text-emerald-600'
                       : 'text-sky-600'
                   }`}
                 />
-                <div className="min-w-0 flex-1">
-                  <strong className="block font-bold">{t.title}</strong>
-                  <span className="text-slate-600 block mt-0.5">{t.message}</span>
-                </div>
+                <span className="min-w-0 flex-1 font-semibold truncate">
+                  {t.title}
+                  {t.message ? ` · ${t.message}` : ''}
+                </span>
               </div>
             ))}
           </div>
@@ -1112,72 +1112,76 @@ export default function LaundryPage() {
                               </div>
 
                               {canEdit ? (
-                                <div className="flex flex-wrap items-center gap-2 justify-end">
-                                  <div className="flex items-center gap-1.5">
+                                <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full lg:w-auto lg:justify-end">
+                                  <div className="flex items-center gap-2 w-full sm:w-auto">
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                      <input
+                                        type="number"
+                                        min={1}
+                                        value={editDraft?.jumlah ?? String(existing.jumlah_potong)}
+                                        onChange={(e) =>
+                                          setEditQtyDrafts((prev) => ({
+                                            ...prev,
+                                            [existing.id]: {
+                                              jumlah: e.target.value,
+                                              catatan: editDraft?.catatan ?? existing.catatan,
+                                            },
+                                          }))
+                                        }
+                                        className="w-16 min-h-[38px] px-2 py-1 text-xs font-bold tabular-nums text-right border border-slate-200 rounded-xl bg-white"
+                                      />
+                                      <span className="text-xs font-semibold text-slate-500">pcs</span>
+                                    </div>
                                     <input
-                                      type="number"
-                                      min={1}
-                                      value={editDraft?.jumlah ?? String(existing.jumlah_potong)}
+                                      type="text"
+                                      value={editDraft?.catatan ?? existing.catatan}
                                       onChange={(e) =>
                                         setEditQtyDrafts((prev) => ({
                                           ...prev,
                                           [existing.id]: {
-                                            jumlah: e.target.value,
-                                            catatan: editDraft?.catatan ?? existing.catatan,
+                                            jumlah: editDraft?.jumlah ?? String(existing.jumlah_potong),
+                                            catatan: e.target.value,
                                           },
                                         }))
                                       }
-                                      className="w-20 min-h-[38px] px-2.5 py-1 text-xs font-mono font-bold tabular-nums text-right border border-slate-200 rounded-xl bg-white"
+                                      placeholder="Catatan..."
+                                      className="flex-1 min-w-0 sm:w-40 min-h-[38px] px-2.5 py-1 text-xs border border-slate-200 rounded-xl bg-white"
                                     />
-                                    <span className="text-xs font-semibold text-slate-600">pcs</span>
                                   </div>
-                                  <input
-                                    type="text"
-                                    value={editDraft?.catatan ?? existing.catatan}
-                                    onChange={(e) =>
-                                      setEditQtyDrafts((prev) => ({
-                                        ...prev,
-                                        [existing.id]: {
-                                          jumlah: editDraft?.jumlah ?? String(existing.jumlah_potong),
-                                          catatan: e.target.value,
-                                        },
-                                      }))
-                                    }
-                                    placeholder="Catatan..."
-                                    className="w-36 sm:w-44 min-h-[38px] px-2.5 py-1 text-xs border border-slate-200 rounded-xl bg-white"
-                                  />
-                                  {isChanged && (
+                                  <div className="flex items-center gap-2 w-full sm:w-auto">
+                                    {isChanged && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleUpdateExistingRow(existing)}
+                                        disabled={savingId === existing.id}
+                                        className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold whitespace-nowrap shrink-0"
+                                      >
+                                        Simpan
+                                      </button>
+                                    )}
                                     <button
                                       type="button"
-                                      onClick={() => handleUpdateExistingRow(existing)}
+                                      onClick={() => handleToggleStatus(existing)}
                                       disabled={savingId === existing.id}
-                                      className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold whitespace-nowrap"
+                                      className={`flex-1 sm:flex-initial min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap border transition-colors ${
+                                        existing.status === 'selesai'
+                                          ? 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+                                          : 'siap-btn-primary border-transparent'
+                                      }`}
                                     >
-                                      Simpan
+                                      {existing.status === 'selesai'
+                                        ? 'Ubah ke Masuk'
+                                        : 'Tandai Selesai'}
                                     </button>
-                                  )}
-                                  <button
-                                    type="button"
-                                    onClick={() => handleToggleStatus(existing)}
-                                    disabled={savingId === existing.id}
-                                    className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap border transition-colors ${
-                                      existing.status === 'selesai'
-                                        ? 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
-                                        : 'siap-btn-primary border-transparent'
-                                    }`}
-                                  >
-                                    {existing.status === 'selesai'
-                                      ? 'Ubah ke Masuk'
-                                      : 'Tandai Selesai'}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setDeleteConfirm(existing)}
-                                    aria-label="Hapus catatan"
-                                    className="min-h-[38px] min-w-[38px] rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50 inline-flex items-center justify-center"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setDeleteConfirm(existing)}
+                                      aria-label="Hapus catatan"
+                                      className="min-h-[38px] min-w-[38px] rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50 inline-flex items-center justify-center shrink-0"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
                                 </div>
                               ) : (
                                 <div className="flex flex-wrap items-center gap-2 text-xs text-slate-700">
@@ -1219,7 +1223,7 @@ export default function LaundryPage() {
                         }`}
                       >
                         <Plus className={`w-3.5 h-3.5 transition-transform ${showSusulanForm ? 'rotate-45' : ''}`} />
-                        {showSusulanForm ? 'Tutup' : '+ Tambah Susulan'}
+                        {showSusulanForm ? 'Tutup' : 'Tambah Susulan'}
                       </button>
                     )}
                   </div>
@@ -1327,62 +1331,66 @@ export default function LaundryPage() {
                             </div>
 
                             {canEdit ? (
-                              <div className="flex flex-wrap items-center gap-2 justify-end">
-                                <div className="flex items-center gap-1.5">
+                              <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full lg:w-auto lg:justify-end">
+                                <div className="flex items-center gap-2 w-full sm:w-auto">
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    <input
+                                      type="number"
+                                      min={1}
+                                      value={editDraft.jumlah}
+                                      onChange={(e) =>
+                                        setEditQtyDrafts((prev) => ({
+                                          ...prev,
+                                          [item.id]: { ...editDraft, jumlah: e.target.value },
+                                        }))
+                                      }
+                                      className="w-16 min-h-[38px] px-2 py-1 text-xs font-bold tabular-nums text-right border border-slate-200 rounded-xl bg-white"
+                                    />
+                                    <span className="text-xs font-semibold text-slate-500">pcs</span>
+                                  </div>
                                   <input
-                                    type="number"
-                                    min={1}
-                                    value={editDraft.jumlah}
+                                    type="text"
+                                    value={editDraft.catatan}
                                     onChange={(e) =>
                                       setEditQtyDrafts((prev) => ({
                                         ...prev,
-                                        [item.id]: { ...editDraft, jumlah: e.target.value },
+                                        [item.id]: { ...editDraft, catatan: e.target.value },
                                       }))
                                     }
-                                    className="w-20 min-h-[38px] px-2.5 py-1 text-xs font-mono font-bold tabular-nums text-right border border-slate-200 rounded-xl"
+                                    placeholder="Catatan..."
+                                    className="flex-1 min-w-0 sm:w-40 min-h-[38px] px-2.5 py-1 text-xs border border-slate-200 rounded-xl bg-white"
                                   />
-                                  <span className="text-xs font-semibold text-slate-600">pcs</span>
                                 </div>
-                                <input
-                                  type="text"
-                                  value={editDraft.catatan}
-                                  onChange={(e) =>
-                                    setEditQtyDrafts((prev) => ({
-                                      ...prev,
-                                      [item.id]: { ...editDraft, catatan: e.target.value },
-                                    }))
-                                  }
-                                  placeholder="Catatan..."
-                                  className="w-36 sm:w-44 min-h-[38px] px-2.5 py-1 text-xs border border-slate-200 rounded-xl"
-                                />
-                                {isChanged && (
+                                <div className="flex items-center gap-2 w-full sm:w-auto">
+                                  {isChanged && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleUpdateExistingRow(item)}
+                                      className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold whitespace-nowrap shrink-0"
+                                    >
+                                      Simpan
+                                    </button>
+                                  )}
                                   <button
                                     type="button"
-                                    onClick={() => handleUpdateExistingRow(item)}
-                                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold"
+                                    onClick={() => handleToggleStatus(item)}
+                                    className={`flex-1 sm:flex-initial min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-bold border whitespace-nowrap ${
+                                      item.status === 'selesai'
+                                        ? 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+                                        : 'siap-btn-primary border-transparent'
+                                    }`}
                                   >
-                                    Simpan
+                                    {item.status === 'selesai' ? 'Ubah ke Masuk' : 'Tandai Selesai'}
                                   </button>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => handleToggleStatus(item)}
-                                  className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-bold border whitespace-nowrap ${
-                                    item.status === 'selesai'
-                                      ? 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
-                                      : 'siap-btn-primary border-transparent'
-                                  }`}
-                                >
-                                  {item.status === 'selesai' ? 'Ubah ke Masuk' : 'Tandai Selesai'}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setDeleteConfirm(item)}
-                                  aria-label="Hapus catatan"
-                                  className="min-h-[38px] min-w-[38px] rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50 inline-flex items-center justify-center"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setDeleteConfirm(item)}
+                                    aria-label="Hapus catatan"
+                                    className="min-h-[38px] min-w-[38px] rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50 inline-flex items-center justify-center shrink-0"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
                               </div>
                             ) : (
                               <div className="flex flex-wrap items-center gap-2 text-xs text-slate-700">

@@ -3238,39 +3238,42 @@ export default function KeuanganPage() {
       ==================================================================== */}
       <div className="print:hidden space-y-4">
         {/* TOAST NOTIFICATIONS */}
-        <div className="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none">
-          {toasts.map((t) => (
-            <div
-              key={t.id}
-              className={`pointer-events-auto rounded-xl border p-3.5 shadow-lg backdrop-blur-sm transition-all flex items-start gap-3 ${
-                t.type === 'success'
-                  ? 'bg-emerald-950/95 border-emerald-700 text-white'
-                  : t.type === 'error'
-                  ? 'bg-rose-950/95 border-rose-700 text-white'
-                  : t.type === 'warning'
-                  ? 'bg-amber-950/95 border-amber-700 text-white'
-                  : 'bg-slate-900/95 border-slate-700 text-white'
-              }`}
-            >
-              <div className="mt-0.5 shrink-0">
-                {t.type === 'success' && <CheckCircle2 className="w-5 h-5 text-emerald-400" />}
-                {t.type === 'error' && <AlertTriangle className="w-5 h-5 text-rose-400" />}
-                {t.type === 'warning' && <ShieldAlert className="w-5 h-5 text-amber-400" />}
-                {t.type === 'info' && <Info className="w-5 h-5 text-sky-400" />}
-              </div>
-              <div className="flex-1 text-xs">
-                <p className="font-bold text-sm">{t.title}</p>
-                <p className="text-slate-200 mt-0.5 leading-relaxed">{t.message}</p>
-              </div>
-              <button
-                onClick={() => setToasts((prev) => prev.filter((item) => item.id !== t.id))}
-                className="text-slate-400 hover:text-white"
+        {toasts.length > 0 && (
+          <div className="fixed bottom-20 md:bottom-auto md:top-5 left-4 right-4 md:left-auto md:right-6 z-[110] flex flex-col gap-2 md:max-w-sm pointer-events-none">
+            {toasts.map((t) => (
+              <div
+                key={t.id}
+                className={`pointer-events-auto rounded-xl border px-3.5 py-2.5 shadow-md bg-white flex items-center gap-2 text-xs ${
+                  t.type === 'success'
+                    ? 'border-emerald-200 text-emerald-900'
+                    : t.type === 'error'
+                    ? 'border-rose-200 text-rose-800'
+                    : t.type === 'warning'
+                    ? 'border-amber-200 text-amber-900'
+                    : 'border-slate-200 text-slate-800'
+                }`}
               >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          ))}
-        </div>
+                <div className="shrink-0">
+                  {t.type === 'success' && <CheckCircle2 className="w-4 h-4 text-emerald-600" />}
+                  {t.type === 'error' && <AlertTriangle className="w-4 h-4 text-rose-600" />}
+                  {t.type === 'warning' && <ShieldAlert className="w-4 h-4 text-amber-600" />}
+                  {t.type === 'info' && <Info className="w-4 h-4 text-sky-600" />}
+                </div>
+                <span className="flex-1 min-w-0 font-semibold truncate">
+                  {t.title}
+                  {t.message ? ` · ${t.message}` : ''}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setToasts((prev) => prev.filter((item) => item.id !== t.id))}
+                  className="text-slate-400 hover:text-slate-600 p-0.5 shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* CONFIRMATION MODAL */}
         {confirmDialog.open && (
