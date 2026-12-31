@@ -7,6 +7,7 @@ import {
   Building2,
   Calendar,
   CheckCircle2,
+  Clock,
   Edit3,
   GraduationCap,
   History,
@@ -18,6 +19,7 @@ import {
   RotateCcw,
   Save,
   Settings,
+  Shield,
   SlidersHorizontal,
   Sparkles,
   ToggleLeft,
@@ -1083,7 +1085,10 @@ const TAB_ITEMS: Array<{
 }> = [
   { key: 'identitas', label: 'Identitas', icon: Building2 },
   { key: 'legalitas', label: 'Logo & Kop', icon: Landmark },
-  { key: 'operasional', label: 'Kamar & Aturan', icon: SlidersHorizontal },
+  { key: 'kamar', label: 'Master Kamar', icon: SlidersHorizontal },
+  { key: 'perizinan', label: 'Aturan Perizinan', icon: Shield },
+  { key: 'keamanan_jadwal', label: 'Keamanan & Jadwal', icon: Clock },
+  { key: 'profil_psb', label: 'Profil & Info PSB', icon: GraduationCap },
   { key: 'modul', label: 'Modul Unit', icon: ToggleRight },
   { key: 'divisi', label: 'Divisi', icon: Layers },
   { key: 'tema', label: 'Tema', icon: Palette, allowKeuangan: true },
@@ -1124,7 +1129,10 @@ export default function PengaturanPage() {
     const syncFromUrl = () => {
       const params = new URLSearchParams(window.location.search);
       const tabParam = params.get('tab');
-      if (tabParam && validKeys.has(tabParam)) {
+      if (tabParam === 'operasional') {
+        setActiveTab('kamar');
+        setMobileShowDetail(true);
+      } else if (tabParam && validKeys.has(tabParam)) {
         setActiveTab(tabParam as PengaturanTabKey);
         setMobileShowDetail(true);
       } else {
@@ -1158,6 +1166,7 @@ export default function PengaturanPage() {
   };
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [savingKamar, setSavingKamar] = useState(false);
   const [uploadingField, setUploadingField] = useState<string | null>(null);
   const [togglingItemId, setTogglingItemId] = useState<string | null>(null);
   const [deletingItemId, setDeletingItemId] = useState<string | null>(null);
@@ -1475,7 +1484,7 @@ export default function PengaturanPage() {
     if (e) e.preventDefault();
     if (!canEdit && !(activeTab === 'keuangan' && canManageFinance)) return;
     if (!isKeamananThresholdValid(formData.aturan_operasional.keamanan)) {
-      setActiveTab('operasional');
+      setActiveTab('keamanan_jadwal');
       setMobileShowDetail(true);
       showToast('error', 'Ambang poin keamanan harus menanjak: SP 1 < SP 2 < SP 3.');
       return;
@@ -1556,6 +1565,49 @@ export default function PengaturanPage() {
     setSavedSnapshot(JSON.stringify(formData));
     setSavedPaketSnapshot(JSON.stringify(psbPaketList));
     showToast('success', 'Seluruh pengaturan pondok, keuangan, legalitas, divisi & tema tersimpan!');
+  };
+
+  const handlePersistKamarList = async (nextList: string[], successMsg?: string) => {
+    if (!canEdit) return;
+    setSavingKamar(true);
+    const nextForm: PengaturanFormState = {
+      ...formData,
+      aturan_operasional: {
+        ...formData.aturan_operasional,
+        daftar_kamar: nextList,
+      },
+    };
+    const core = sanitizeCorePayload(nextForm);
+    const ext = extractExtendedPayload(nextForm);
+    const updatedAt = new Date().toISOString();
+
+    const { error: fullError } = await supabase.from('pengaturan_aplikasi').upsert({
+      id: 1,
+      ...core,
+      ...ext,
+      psb_paket_list: psbPaketList,
+      updated_at: updatedAt,
+    });
+
+    if (fullError && isMissingColumnError(fullError)) {
+      writeExtendedLocal(ext);
+      setFormData(nextForm);
+      setSavedSnapshot(JSON.stringify(nextForm));
+      setSavingKamar(false);
+      showToast('success', successMsg || 'Daftar kamar tersimpan secara lokal.');
+      return;
+    }
+
+    setSavingKamar(false);
+    if (fullError) {
+      showToast('error', 'Gagal menyimpan perubahan kamar: ' + fullError.message);
+      return;
+    }
+
+    writeExtendedLocal(ext);
+    setFormData(nextForm);
+    setSavedSnapshot(JSON.stringify(nextForm));
+    showToast('success', successMsg || 'Daftar kamar berhasil disimpan!');
   };
 
   const handleSaveEditTarif = async (e: React.FormEvent) => {
@@ -1898,7 +1950,7 @@ export default function PengaturanPage() {
           if (tab.key === 'identitas') badge = formData.kota_surat || undefined;
           else if (tab.key === 'legalitas') badge = `${uploadedAssetCount}/4 file`;
           else if (tab.key === 'keuangan') badge = `${activeTarifCount} pos`;
-          else if (tab.key === 'operasional')
+          else if (tab.key === 'kamar' || tab.key === 'operasional')
             badge = `${formData.aturan_operasional.daftar_kamar.length} kamar`;
           else if (tab.key === 'modul') badge = `${activeModulCount}/${MODUL_AKTIF_META.length} aktif`;
           else if (tab.key === 'tema')
@@ -1970,9 +2022,17 @@ export default function PengaturanPage() {
       )}
 
 
-      {canAccessSettings && activeTab === 'operasional' && (
+      {canAccessSettings &&
+        (activeTab === 'kamar' ||
+          activeTab === 'perizinan' ||
+          activeTab === 'keamanan_jadwal' ||
+          activeTab === 'profil_psb' ||
+          activeTab === 'operasional') && (
         <AturanDivisiTab
           formData={formData}
+          section={activeTab === 'operasional' ? 'kamar' : activeTab}
+          savingKamar={savingKamar}
+          onPersistKamarList={handlePersistKamarList}
           onUpdateAturan={(updater) => {
             setFormData((prev) => ({
               ...prev,

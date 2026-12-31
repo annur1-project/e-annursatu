@@ -7,8 +7,6 @@ import {
   Building2,
   Calendar,
   Check,
-  ChevronDown,
-  ChevronUp,
   CreditCard,
   Edit3,
   GraduationCap,
@@ -61,7 +59,6 @@ import {
   type SkemaPendaftaranConfig,
   type TarifRiwayatItem,
   type TemaAplikasiConfig,
-  type ThemeDensity,
   type ThemeFont,
   type ThemeMode,
   type ThemeRadius,
@@ -1110,10 +1107,19 @@ export function KeuanganTarifTab({
 /* ========================================================================== */
 interface AturanDivisiTabProps {
   formData: PengaturanFormState;
+  section?: 'all' | 'kamar' | 'perizinan' | 'keamanan_jadwal' | 'profil_psb';
+  savingKamar?: boolean;
+  onPersistKamarList?: (nextList: string[], successMsg?: string) => Promise<void> | void;
   onUpdateAturan: (updater: (prev: PengaturanFormState['aturan_operasional']) => PengaturanFormState['aturan_operasional']) => void;
 }
 
-export function AturanDivisiTab({ formData, onUpdateAturan }: AturanDivisiTabProps) {
+export function AturanDivisiTab({
+  formData,
+  section = 'all',
+  savingKamar = false,
+  onPersistKamarList,
+  onUpdateAturan,
+}: AturanDivisiTabProps) {
   const [newKamarInput, setNewKamarInput] = useState('');
   const [kamarError, setKamarError] = useState<string | null>(null);
   const [editingKamarIdx, setEditingKamarIdx] = useState<number | null>(null);
@@ -1121,6 +1127,17 @@ export function AturanDivisiTab({ formData, onUpdateAturan }: AturanDivisiTabPro
 
   const aturan = formData.aturan_operasional;
   const spValid = isKeamananThresholdValid(aturan.keamanan);
+  const showKamar = section === 'all' || section === 'kamar';
+  const showPerizinan = section === 'all' || section === 'perizinan';
+  const showKeamananJadwal = section === 'all' || section === 'keamanan_jadwal';
+  const showProfilPsb = section === 'all' || section === 'profil_psb';
+
+  const commitKamarList = (nextList: string[], successMsg?: string) => {
+    onUpdateAturan((prev) => ({ ...prev, daftar_kamar: nextList }));
+    if (onPersistKamarList) {
+      void onPersistKamarList(nextList, successMsg);
+    }
+  };
 
   const handleAddKamar = () => {
     const res = addKamarItem(aturan.daftar_kamar, newKamarInput);
@@ -1128,9 +1145,10 @@ export function AturanDivisiTab({ formData, onUpdateAturan }: AturanDivisiTabPro
       setKamarError(res.error);
       return;
     }
+    const addedName = newKamarInput.trim();
     setKamarError(null);
     setNewKamarInput('');
-    onUpdateAturan((prev) => ({ ...prev, daftar_kamar: res.next }));
+    commitKamarList(res.next, `Kamar "${addedName}" ditambahkan & tersimpan.`);
   };
 
   const handleStartEditKamar = (idx: number, currentName: string) => {
@@ -1145,15 +1163,17 @@ export function AturanDivisiTab({ formData, onUpdateAturan }: AturanDivisiTabPro
       setKamarError(res.error);
       return;
     }
+    const renamedTo = editingKamarValue.trim();
     setKamarError(null);
     setEditingKamarIdx(null);
     setEditingKamarValue('');
-    onUpdateAturan((prev) => ({ ...prev, daftar_kamar: res.next }));
+    commitKamarList(res.next, `Nama kamar diubah menjadi "${renamedTo}" & tersimpan.`);
   };
 
   return (
     <div className="space-y-6">
       {/* 1. Master Daftar Kamar Resmi */}
+      {showKamar && (
       <section className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
           <div>
@@ -1166,9 +1186,12 @@ export function AturanDivisiTab({ formData, onUpdateAturan }: AturanDivisiTabPro
           </div>
           <button
             type="button"
+            disabled={savingKamar}
             onClick={() => {
               setKamarError(null);
-              onUpdateAturan((prev) => ({ ...prev, daftar_kamar: [...DEFAULT_KAMAR_MASTER] }));
+              setEditingKamarIdx(null);
+              setEditingKamarValue('');
+              commitKamarList([...DEFAULT_KAMAR_MASTER], 'Daftar kamar direset ke standar & tersimpan.');
             }}
             className="min-h-[38px] px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
           >
@@ -1250,15 +1273,18 @@ export function AturanDivisiTab({ formData, onUpdateAturan }: AturanDivisiTabPro
                     <>
                       <button
                         type="button"
+                        disabled={savingKamar}
+                        onMouseDown={(e) => e.preventDefault()}
                         onClick={() => handleSaveEditKamar(idx)}
                         aria-label="Simpan nama kamar"
                         title="Simpan"
-                        className="p-1 text-emerald-600 hover:bg-emerald-50 rounded-md cursor-pointer"
+                        className="p-1 text-emerald-600 hover:bg-emerald-50 rounded-md cursor-pointer disabled:opacity-50"
                       >
                         <Check className="w-3.5 h-3.5" />
                       </button>
                       <button
                         type="button"
+                        onMouseDown={(e) => e.preventDefault()}
                         onClick={() => {
                           setEditingKamarIdx(null);
                           setEditingKamarValue('');
@@ -1284,13 +1310,11 @@ export function AturanDivisiTab({ formData, onUpdateAturan }: AturanDivisiTabPro
                       </button>
                       <button
                         type="button"
-                        disabled={idx === 0}
-                        onClick={() =>
-                          onUpdateAturan((prev) => ({
-                            ...prev,
-                            daftar_kamar: moveKamarItem(prev.daftar_kamar, idx, 'up'),
-                          }))
-                        }
+                        disabled={idx === 0 || savingKamar}
+                        onClick={() => {
+                          const next = moveKamarItem(aturan.daftar_kamar, idx, 'up');
+                          commitKamarList(next, 'Urutan kamar diperbarui & tersimpan.');
+                        }}
                         aria-label={`Naikkan urutan kamar ${kamar}`}
                         className="p-1 text-slate-500 hover:text-slate-900 disabled:opacity-30 cursor-pointer"
                       >
@@ -1298,13 +1322,11 @@ export function AturanDivisiTab({ formData, onUpdateAturan }: AturanDivisiTabPro
                       </button>
                       <button
                         type="button"
-                        disabled={idx === aturan.daftar_kamar.length - 1}
-                        onClick={() =>
-                          onUpdateAturan((prev) => ({
-                            ...prev,
-                            daftar_kamar: moveKamarItem(prev.daftar_kamar, idx, 'down'),
-                          }))
-                        }
+                        disabled={idx === aturan.daftar_kamar.length - 1 || savingKamar}
+                        onClick={() => {
+                          const next = moveKamarItem(aturan.daftar_kamar, idx, 'down');
+                          commitKamarList(next, 'Urutan kamar diperbarui & tersimpan.');
+                        }}
                         aria-label={`Turunkan urutan kamar ${kamar}`}
                         className="p-1 text-slate-500 hover:text-slate-900 disabled:opacity-30 cursor-pointer"
                       >
@@ -1312,14 +1334,13 @@ export function AturanDivisiTab({ formData, onUpdateAturan }: AturanDivisiTabPro
                       </button>
                       <button
                         type="button"
-                        onClick={() =>
-                          onUpdateAturan((prev) => ({
-                            ...prev,
-                            daftar_kamar: removeKamarItem(prev.daftar_kamar, kamar),
-                          }))
-                        }
+                        disabled={savingKamar}
+                        onClick={() => {
+                          const next = removeKamarItem(aturan.daftar_kamar, kamar);
+                          commitKamarList(next, `Kamar "${kamar}" dihapus & tersimpan.`);
+                        }}
                         aria-label={`Hapus kamar ${kamar}`}
-                        className="p-1 text-rose-500 hover:text-rose-700 cursor-pointer"
+                        className="p-1 text-rose-500 hover:text-rose-700 disabled:opacity-40 cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -1331,9 +1352,12 @@ export function AturanDivisiTab({ formData, onUpdateAturan }: AturanDivisiTabPro
           })}
         </div>
       </section>
+      )}
 
       {/* 2. Aturan Perizinan & Keamanan */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      {(showPerizinan || showKeamananJadwal) && (
+      <div className={section === 'all' ? 'grid grid-cols-1 lg:grid-cols-2 gap-6' : 'space-y-6'}>
+        {showPerizinan && (
         <section className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
           <div className="border-b border-slate-100 pb-3">
             <h2 className="text-sm font-bold text-slate-900">Aturan Perizinan Pulang</h2>
@@ -1419,7 +1443,9 @@ export function AturanDivisiTab({ formData, onUpdateAturan }: AturanDivisiTabPro
             </div>
           </div>
         </section>
+        )}
 
+        {showKeamananJadwal && (
         <section className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
           <div className="border-b border-slate-100 pb-3">
             <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
@@ -1580,10 +1606,12 @@ export function AturanDivisiTab({ formData, onUpdateAturan }: AturanDivisiTabPro
             </div>
           </div>
         </section>
+        )}
       </div>
+      )}
 
       {/* Bagian 3: Profil Pondok, Berkas Wajib & Jadwal Santri (Tampil di /daftar) */}
-      {(() => {
+      {showProfilPsb && (() => {
         const profil = mergeProfilPondokPsb(aturan.profil_pondok);
         const updateProfil = (
           updater: (curr: ProfilPondokPsbConfig) => ProfilPondokPsbConfig
@@ -1812,8 +1840,6 @@ export function TemaAplikasiTab({
   onSaveLocalTheme,
   onUpdateTema,
 }: TemaAplikasiTabProps) {
-  const [showAdvanced, setShowAdvanced] = useState(false);
-
   return (
     <div className="space-y-4">
       {/* 1. PRATINJAU MINI DI PALING ATAS */}
@@ -1967,10 +1993,10 @@ export function TemaAplikasiTab({
           <div className="flex items-center justify-between gap-2">
             <span className="font-semibold text-slate-700">Palet Warna</span>
             <span className="text-[11px] text-slate-500">
-              {THEME_PRESETS.find((p) => p.key === tema.preset)?.label || 'Kustom'}
+              {THEME_PRESETS.find((p) => p.key === tema.preset)?.label || 'Hijau Pesantren (Default)'}
             </span>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {THEME_PRESETS.map((p) => {
               const active = tema.preset === p.key;
               return (
@@ -1987,16 +2013,32 @@ export function TemaAplikasiTab({
                       sidebarColor: p.sidebarColor,
                     }))
                   }
-                  className={`relative w-9 h-9 rounded-full flex items-center justify-center transition-transform cursor-pointer border-2 ${
+                  className={`flex items-center gap-2.5 px-2.5 py-2 rounded-xl border text-left transition-all cursor-pointer ${
                     active
-                      ? 'scale-110 border-emerald-600 ring-2 ring-emerald-500/25'
-                      : 'border-white shadow-xs hover:scale-105'
+                      ? 'border-emerald-500 bg-emerald-50/70 ring-1 ring-emerald-500/25'
+                      : 'border-slate-200 bg-white hover:bg-slate-50'
                   }`}
-                  style={{
-                    background: `linear-gradient(135deg, ${p.sidebarColor} 50%, ${p.primaryColor} 50%)`,
-                  }}
                 >
-                  {active && <Check className="w-3.5 h-3.5 text-white drop-shadow" />}
+                  <span
+                    className="relative w-7 h-7 rounded-full flex items-center justify-center shrink-0 border border-white shadow-xs"
+                    style={{
+                      background: `linear-gradient(135deg, ${p.sidebarColor} 50%, ${p.primaryColor} 50%)`,
+                    }}
+                  >
+                    {active && <Check className="w-3 h-3 text-white drop-shadow" />}
+                  </span>
+                  <span className="min-w-0 leading-tight">
+                    <span className="block text-[11px] font-semibold text-slate-800 truncate">
+                      {p.label.replace(' (Default)', '')}
+                    </span>
+                    {p.tag === 'putri' ? (
+                      <span className="block text-[10px] text-slate-500">Pastel Putri</span>
+                    ) : p.key === 'emerald' ? (
+                      <span className="block text-[10px] text-emerald-700 font-medium">Default</span>
+                    ) : (
+                      <span className="block text-[10px] text-slate-400">Klasik</span>
+                    )}
+                  </span>
                 </button>
               );
             })}
@@ -2017,172 +2059,6 @@ export function TemaAplikasiTab({
               description: f.desc,
             }))}
           />
-        </div>
-
-        {/* ACCORDION OPSI LANJUTAN */}
-        <div className="pt-3 border-t border-slate-100">
-          <button
-            type="button"
-            onClick={() => setShowAdvanced((prev) => !prev)}
-            className="w-full flex items-center justify-between py-1.5 text-xs font-semibold text-slate-700 hover:text-slate-900 cursor-pointer"
-          >
-            <span>Opsi Lanjutan</span>
-            {showAdvanced ? (
-              <ChevronUp className="w-4 h-4 text-slate-400" />
-            ) : (
-              <ChevronDown className="w-4 h-4 text-slate-400" />
-            )}
-          </button>
-
-          {showAdvanced && (
-            <div className="mt-3 pt-3 border-t border-slate-100 space-y-4">
-              {/* Lengkung Sudut & Kepadatan */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <span className="font-semibold text-slate-700 block">Lengkung Sudut</span>
-                  <div className="grid grid-cols-3 gap-2">
-                    {(
-                      [
-                        { key: 'sharp', label: 'Tajam' },
-                        { key: 'medium', label: 'Standar' },
-                        { key: 'rounded', label: 'Halus' },
-                      ] as Array<{ key: ThemeRadius; label: string }>
-                    ).map((r) => (
-                      <button
-                        key={r.key}
-                        type="button"
-                        onClick={() => onUpdateTema((prev) => ({ ...prev, radius: r.key }))}
-                        className={`py-2 px-3 rounded-lg border text-xs font-semibold cursor-pointer ${
-                          tema.radius === r.key
-                            ? 'siap-btn-primary border-transparent'
-                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                        }`}
-                      >
-                        {r.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <span className="font-semibold text-slate-700 block">Kepadatan</span>
-                  <div className="grid grid-cols-2 gap-2">
-                    {(
-                      [
-                        { key: 'comfortable', label: 'Nyaman' },
-                        { key: 'compact', label: 'Ringkas' },
-                      ] as Array<{ key: ThemeDensity; label: string }>
-                    ).map((d) => (
-                      <button
-                        key={d.key}
-                        type="button"
-                        onClick={() => onUpdateTema((prev) => ({ ...prev, density: d.key }))}
-                        className={`py-2 px-3 rounded-lg border text-xs font-semibold cursor-pointer ${
-                          tema.density === d.key
-                            ? 'siap-btn-primary border-transparent'
-                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                        }`}
-                      >
-                        {d.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              {/* Warna Hex Manual */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200">
-                  <div>
-                    <label htmlFor="tema_sidebar_color" className="font-semibold text-slate-800 block">
-                      Warna Sidebar
-                    </label>
-                    <span className="text-[11px] text-slate-500 tabular-nums">{tema.sidebarColor}</span>
-                  </div>
-                  <input
-                    id="tema_sidebar_color"
-                    type="color"
-                    value={tema.sidebarColor}
-                    onChange={(e) =>
-                      onUpdateTema((prev) => ({
-                        ...prev,
-                        preset: 'custom',
-                        sidebarColor: e.target.value,
-                      }))
-                    }
-                    className="w-10 h-8 rounded-lg border border-slate-300 cursor-pointer bg-white p-0.5"
-                  />
-                </div>
-
-                <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200">
-                  <div>
-                    <label htmlFor="tema_primary_color" className="font-semibold text-slate-800 block">
-                      Warna Aksen Utama
-                    </label>
-                    <span className="text-[11px] text-slate-500 tabular-nums">{tema.primaryColor}</span>
-                  </div>
-                  <input
-                    id="tema_primary_color"
-                    type="color"
-                    value={tema.primaryColor}
-                    onChange={(e) =>
-                      onUpdateTema((prev) => ({
-                        ...prev,
-                        preset: 'custom',
-                        primaryColor: e.target.value,
-                      }))
-                    }
-                    className="w-10 h-8 rounded-lg border border-slate-300 cursor-pointer bg-white p-0.5"
-                  />
-                </div>
-              </div>
-
-              {/* Judul / Subjudul Sidebar (Admin Utama) */}
-              {isSuperAdmin && (
-                <div className="space-y-3 pt-2 border-t border-slate-100">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label htmlFor="tema_app_title" className="font-semibold text-slate-700 block mb-1">
-                        Judul Sidebar
-                      </label>
-                      <input
-                        id="tema_app_title"
-                        type="text"
-                        value={tema.appShortTitle}
-                        onChange={(e) =>
-                          onUpdateTema((prev) => ({ ...prev, appShortTitle: e.target.value }))
-                        }
-                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="tema_app_subtitle" className="font-semibold text-slate-700 block mb-1">
-                        Subjudul Sidebar
-                      </label>
-                      <input
-                        id="tema_app_subtitle"
-                        type="text"
-                        value={tema.appSubtitle}
-                        onChange={(e) =>
-                          onUpdateTema((prev) => ({ ...prev, appSubtitle: e.target.value }))
-                        }
-                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
-                      />
-                    </div>
-                  </div>
-                  <ToggleSwitch
-                    size="sm"
-                    label="Tampilkan Logo Kop di Sidebar"
-                    description="Menggantikan inisial e1 di pojok atas sidebar."
-                    checked={Boolean(tema.sidebarShowLogo)}
-                    onChange={(checked) =>
-                      onUpdateTema((prev) => ({ ...prev, sidebarShowLogo: checked }))
-                    }
-                  />
-                </div>
-              )}
-            </div>
-          )}
         </div>
 
         {!isSuperAdmin && onSaveLocalTheme && (

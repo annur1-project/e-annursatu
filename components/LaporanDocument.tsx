@@ -1065,33 +1065,29 @@ export default function LaporanDocument({
                   {bundle.keuangan.lampiranNotaList.map((lamp, idx) => (
                     <div
                       key={`${lamp.id}-${idx}`}
-                      className="break-inside-avoid border border-slate-300 rounded-lg p-3 bg-white flex flex-col justify-between gap-2"
+                      className="break-inside-avoid border border-slate-300 rounded-lg p-2.5 bg-white flex flex-col justify-between gap-2"
                     >
-                      <div className="space-y-1 border-b border-slate-200 pb-2 text-[11px]">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-bold text-slate-900">
-                            {idx + 1}. {lamp.metode === 'transfer' ? 'Bukti Transfer' : 'Scan Nota'}
+                      <div className="border-b border-slate-200 pb-1.5 space-y-0.5 leading-tight">
+                        <div className="flex items-baseline justify-between gap-2 text-[11px]">
+                          <span className="font-bold text-slate-900 truncate">
+                            {idx + 1}. {lamp.kategori || (lamp.metode === 'transfer' ? 'Bukti Transfer' : 'Scan Nota')}
                           </span>
-                          <span className="font-mono font-extrabold text-slate-900 tabular-nums">
+                          <span className="font-bold text-slate-900 tabular-nums shrink-0">
                             {formatRupiah(lamp.nominal)}
                           </span>
                         </div>
-                        <p className="font-semibold text-slate-800">{lamp.kategori}</p>
-                        <p className="text-slate-600 leading-snug">
-                          {formatTanggalPendek(lamp.tanggal)} &middot; {lamp.dompetLabel}
+                        <p className="text-[10px] text-slate-500 tabular-nums truncate">
+                          {formatTanggalPendek(lamp.tanggal)}
                           {lamp.noKuitansi ? ` · ${lamp.noKuitansi}` : ''}
                         </p>
-                        {lamp.keterangan && lamp.keterangan !== '-' && (
-                          <p className="text-[10.5px] text-slate-500 line-clamp-2">{lamp.keterangan}</p>
-                        )}
                       </div>
 
-                      <div className="bg-slate-50 border border-slate-200 rounded p-2 flex items-center justify-center min-h-[160px]">
+                      <div className="bg-slate-50 border border-slate-200 rounded p-1.5 flex items-center justify-center min-h-[180px]">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
                           src={lamp.url}
                           alt={`Lampiran ${lamp.metode === 'transfer' ? 'Bukti Transfer' : 'Nota'} - ${lamp.kategori}`}
-                          className="max-h-[240px] w-auto max-w-full object-contain mx-auto"
+                          className="max-h-[300px] w-auto max-w-full object-contain mx-auto"
                           referrerPolicy="no-referrer"
                         />
                       </div>

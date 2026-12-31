@@ -7750,43 +7750,42 @@ export default function PusatLaporanPage() {
           border-bottom-right-radius: 0.5625rem !important;
         }
         [data-siap-personalia-div-card="true"] {
-          border: 1px solid #000000 !important;
+          border: 1px solid #94a3b8 !important;
           border-radius: 0.625rem !important;
           overflow: hidden !important;
-          display: flex !important;
-          flex-direction: column !important;
+          display: block !important;
         }
         [data-siap-personalia-div-card="true"] > div:first-child {
-          border-bottom: 1px solid #000000 !important;
+          border-bottom: 1px solid #cbd5e1 !important;
         }
         [data-siap-personalia-div-card="true"] table {
           table-layout: fixed !important;
           border-collapse: collapse !important;
           border-spacing: 0 !important;
           width: 100% !important;
-          height: 100% !important;
+          height: auto !important;
           border: 0 !important;
         }
         [data-siap-personalia-div-card="true"] table td {
-          font-size: 8pt !important;
+          font-size: 7.75pt !important;
           line-height: 1.2 !important;
           border-top: 0 !important;
-          border-bottom: 1px solid #000000 !important;
+          border-bottom: 1px solid #e2e8f0 !important;
         }
         [data-siap-personalia-div-card="true"] table td:first-child {
           border-left: 0 !important;
-          border-right: 1px solid #000000 !important;
+          border-right: 1px solid #e2e8f0 !important;
           padding: 2px 2px !important;
         }
         [data-siap-personalia-div-card="true"] table td:nth-child(2) {
           border-left: 0 !important;
           border-right: 0 !important;
-          padding: 2px 8px !important;
+          padding: 2px 6px !important;
         }
         [data-siap-personalia-div-card="true"] table td:last-child {
-          border-left: 1px solid #000000 !important;
+          border-left: 1px solid #e2e8f0 !important;
           border-right: 0 !important;
-          padding: 2px 6px !important;
+          padding: 2px 5px !important;
         }
         [data-siap-personalia-div-card="true"] table tr:last-child td {
           border-bottom: 0 !important;
@@ -8424,54 +8423,77 @@ export default function PusatLaporanPage() {
                 <h5 className="text-[8.5pt] font-bold uppercase tracking-wider text-emerald-800">
                   BAGIAN II &bull; DIVISI-DIVISI
                 </h5>
-                <div className="grid grid-cols-2 gap-2 text-[8.5pt] leading-tight">
-                  {strukturPersonalia.plenoSections
-                    .filter((sec) => sec.letter !== 'K')
-                    .map((sec) => (
-                      <div
-                        key={sec.letter}
-                        data-siap-personalia-div-card="true"
-                        className="border border-black rounded-xl overflow-hidden break-inside-avoid"
-                      >
-                        <div className="bg-slate-100 px-2.5 py-1 border-b border-slate-200 flex items-center justify-between gap-2">
-                          <span className="text-[8.5pt] font-bold text-slate-900 leading-tight">
-                            {sec.letter}. {sec.label}
-                          </span>
-                          <span className="text-[8pt] font-semibold text-slate-600 tabular-nums leading-tight">
-                            {sec.members.length} Org
-                          </span>
-                        </div>
-                        {sec.members.length === 0 ? (
-                          <p className="px-2.5 py-1 text-[8pt] leading-tight italic text-slate-400">
-                            Belum ada personel ditugaskan
-                          </p>
-                        ) : (
-                          <table className="table-fixed w-full text-[8pt] leading-tight border-collapse flex-1" data-siap-compact-table="true">
-                            <colgroup>
-                              <col className="w-[24px]" />
-                              <col className="w-auto" />
-                              <col className="w-[96px]" />
-                            </colgroup>
-                            <tbody>
-                              {sec.members.map((m, idx) => (
-                                <tr key={`${sec.letter}-${idx}`} className="border-t first:border-t-0 border-slate-200">
-                                  <td className="w-[24px] py-0.5 text-center border-r border-slate-200 text-slate-500 font-sans tabular-nums align-middle">
-                                    {idx + 1}.
-                                  </td>
-                                  <td className="w-auto px-2 py-0.5 text-left font-semibold text-slate-900 align-middle break-words">
-                                    {m.nama}
-                                  </td>
-                                  <td className="w-[96px] border-l border-slate-200 px-1.5 py-0.5 text-center whitespace-nowrap text-slate-600 align-middle">
-                                    {m.peran}
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        )}
+                {(() => {
+                  const divCards = strukturPersonalia.plenoSections.filter((sec) => sec.letter !== 'K');
+                  const leftCol: typeof divCards = [];
+                  const rightCol: typeof divCards = [];
+                  let leftWeight = 0;
+                  let rightWeight = 0;
+                  divCards.forEach((sec) => {
+                    const weight = Math.max(1, sec.members.length) + 1.4;
+                    if (leftWeight <= rightWeight) {
+                      leftCol.push(sec);
+                      leftWeight += weight;
+                    } else {
+                      rightCol.push(sec);
+                      rightWeight += weight;
+                    }
+                  });
+                  const renderCard = (sec: (typeof divCards)[number]) => (
+                    <div
+                      key={sec.letter}
+                      data-siap-personalia-div-card="true"
+                      className="border border-slate-300 rounded-xl overflow-hidden break-inside-avoid bg-white"
+                    >
+                      <div className="bg-emerald-50/70 px-2.5 py-1 border-b border-slate-200 flex items-center justify-between gap-2">
+                        <span className="text-[8pt] font-bold text-slate-900 leading-tight truncate">
+                          {sec.letter}. {sec.label}
+                        </span>
+                        <span className="text-[7.5pt] font-semibold text-emerald-800 tabular-nums leading-tight shrink-0">
+                          {sec.members.length} Org
+                        </span>
                       </div>
-                    ))}
-                </div>
+                      {sec.members.length === 0 ? (
+                        <p className="px-2.5 py-1 text-[7.75pt] leading-tight italic text-slate-400">
+                          Belum ada personel ditugaskan
+                        </p>
+                      ) : (
+                        <table className="table-fixed w-full text-[7.75pt] leading-tight border-collapse" data-siap-compact-table="true">
+                          <colgroup>
+                            <col className="w-[22px]" />
+                            <col className="w-auto" />
+                            <col className="w-[86px]" />
+                          </colgroup>
+                          <tbody>
+                            {sec.members.map((m, idx) => (
+                              <tr key={`${sec.letter}-${idx}`} className="border-t first:border-t-0 border-slate-200">
+                                <td className="w-[22px] py-0.5 text-center border-r border-slate-200 text-slate-500 font-sans tabular-nums align-middle">
+                                  {idx + 1}.
+                                </td>
+                                <td className="w-auto px-2 py-0.5 text-left font-semibold text-slate-900 align-middle break-words">
+                                  {m.nama}
+                                </td>
+                                <td className="w-[86px] border-l border-slate-200 px-1.5 py-0.5 text-center whitespace-nowrap text-slate-600 align-middle">
+                                  {m.peran}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      )}
+                    </div>
+                  );
+                  return (
+                    <div className="grid grid-cols-2 gap-2 items-start text-[8pt] leading-tight">
+                      <div className="flex flex-col gap-2 min-w-0">
+                        {leftCol.map(renderCard)}
+                      </div>
+                      <div className="flex flex-col gap-2 min-w-0">
+                        {rightCol.map(renderCard)}
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
             </div>
 
@@ -9438,70 +9460,33 @@ export default function PusatLaporanPage() {
                             </span>
                           </div>
 
-                          {(() => {
-                            const frontItems = tocItems.filter(
-                              (i) => i.tocKey === 'personalia' || i.tocKey === 'musyrif'
-                            );
-                            const babItems = tocItems.filter((i) => i.tocKey.startsWith('bab-'));
-                            const tailItems = tocItems.filter(
-                              (i) => i.tocKey === 'lampiran-nota' || i.tocKey === 'penutup'
-                            );
-                            const col1 = babItems.slice(0, 5);
-                            const col2 = babItems.slice(5, 10);
-                            const col3 = babItems.slice(10);
-                            const renderRow = (item: (typeof tocItems)[number], idx: number) => (
+                          <div className="divide-y divide-slate-100 border-b border-slate-200 pb-2">
+                            {tocItems.map((item, idx) => (
                               <div
                                 key={`${item.tocKey}-${idx}`}
-                                className="py-1 flex items-baseline gap-2 text-[9pt] min-w-0"
+                                className="py-1.5 flex items-baseline gap-2.5 text-[9.5pt]"
                               >
                                 {item.code ? (
-                                  <span className="font-bold text-emerald-800 tabular-nums shrink-0">
+                                  <span className="w-[74px] shrink-0 font-bold text-emerald-800 tabular-nums">
                                     {item.code}
                                   </span>
                                 ) : null}
-                                <span className="font-semibold text-slate-900 truncate">
+                                <span className="font-semibold text-slate-900 shrink-0">
                                   {item.title}
                                 </span>
                                 <span
                                   aria-hidden="true"
-                                  className="flex-1 border-b border-dotted border-slate-400 mb-0.5 min-w-[10px]"
+                                  className="flex-1 border-b border-dotted border-slate-400 mb-0.5 min-w-[20px]"
                                 />
                                 <span
                                   data-siap-toc-page-num={item.tocKey}
-                                  className="font-bold text-slate-900 tabular-nums shrink-0 text-right min-w-[1.25rem]"
+                                  className="font-bold text-slate-900 tabular-nums shrink-0 text-right min-w-[1.75rem]"
                                 >
                                   -
                                 </span>
                               </div>
-                            );
-                            return (
-                              <div className="space-y-3 border-b border-slate-200 pb-3">
-                                {frontItems.length > 0 && (
-                                  <div className="space-y-0.5 border-b border-slate-100 pb-2">
-                                    {frontItems.map((it, idx) => renderRow(it, idx))}
-                                  </div>
-                                )}
-                                {babItems.length > 0 && (
-                                  <div className="grid grid-cols-3 gap-x-5 gap-y-1 items-start">
-                                    <div className="space-y-0.5 min-w-0">
-                                      {col1.map((it, idx) => renderRow(it, idx))}
-                                    </div>
-                                    <div className="space-y-0.5 min-w-0">
-                                      {col2.map((it, idx) => renderRow(it, idx))}
-                                    </div>
-                                    <div className="space-y-0.5 min-w-0">
-                                      {col3.map((it, idx) => renderRow(it, idx))}
-                                    </div>
-                                  </div>
-                                )}
-                                {tailItems.length > 0 && (
-                                  <div className="space-y-0.5 border-t border-slate-100 pt-2">
-                                    {tailItems.map((it, idx) => renderRow(it, idx))}
-                                  </div>
-                                )}
-                              </div>
-                            );
-                          })()}
+                            ))}
+                          </div>
                         </section>
                       </td>
                     </tr>

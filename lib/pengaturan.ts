@@ -2,6 +2,10 @@ export type PengaturanTabKey =
   | 'identitas'
   | 'legalitas'
   | 'keuangan'
+  | 'kamar'
+  | 'perizinan'
+  | 'keamanan_jadwal'
+  | 'profil_psb'
   | 'operasional'
   | 'modul'
   | 'divisi'
@@ -83,11 +87,12 @@ export interface ProfilPondokPsbConfig {
 export type ThemePresetKey =
   | 'emerald'
   | 'navy'
-  | 'teal'
-  | 'forest'
-  | 'indigo'
   | 'amber'
   | 'slate'
+  | 'rose_pastel'
+  | 'lavender_pastel'
+  | 'sage_pastel'
+  | 'peach_pastel'
   | 'custom';
 
 export type ThemeMode = 'light' | 'warm' | 'dark' | 'system';
@@ -232,14 +237,16 @@ export const THEME_PRESETS: Array<{
   label: string;
   primaryColor: string;
   sidebarColor: string;
+  tag?: 'putri';
 }> = [
   { key: 'emerald', label: 'Hijau Pesantren (Default)', primaryColor: '#047857', sidebarColor: '#064e3b' },
-  { key: 'forest', label: 'Zamrud Klasik', primaryColor: '#15803d', sidebarColor: '#14532d' },
-  { key: 'teal', label: 'Teal Samudera', primaryColor: '#0f766e', sidebarColor: '#134e4a' },
   { key: 'navy', label: 'Biru Maritim', primaryColor: '#1d4ed8', sidebarColor: '#1e3a8a' },
-  { key: 'indigo', label: 'Indigo Elegan', primaryColor: '#4338ca', sidebarColor: '#312e81' },
   { key: 'amber', label: 'Cokelat Kayu', primaryColor: '#b45309', sidebarColor: '#78350f' },
-  { key: 'slate', label: 'Slate Minimalis', primaryColor: '#334155', sidebarColor: '#0f172a' },
+  { key: 'slate', label: 'Abu Elegan', primaryColor: '#334155', sidebarColor: '#0f172a' },
+  { key: 'rose_pastel', label: 'Rose Pastel', primaryColor: '#be6b84', sidebarColor: '#8f475e', tag: 'putri' },
+  { key: 'lavender_pastel', label: 'Lavender Pastel', primaryColor: '#7c6aad', sidebarColor: '#544382', tag: 'putri' },
+  { key: 'sage_pastel', label: 'Sage Pastel', primaryColor: '#5f8d78', sidebarColor: '#3f6655', tag: 'putri' },
+  { key: 'peach_pastel', label: 'Peach / Cream Pastel', primaryColor: '#c9825d', sidebarColor: '#915739', tag: 'putri' },
 ];
 
 export const FONT_OPTIONS: Array<{ key: ThemeFont; label: string; desc: string; cssVar: string }> = [
@@ -741,11 +748,27 @@ export function sanitizeHexColor(val: string | undefined, fallback: string): str
 
 export function mergeTemaAplikasi(raw: unknown): TemaAplikasiConfig {
   const obj = raw && typeof raw === 'object' ? (raw as Partial<TemaAplikasiConfig>) : {};
-  const preset =
-    obj.preset &&
-    ['emerald', 'navy', 'teal', 'forest', 'indigo', 'amber', 'slate', 'custom'].includes(obj.preset)
-      ? obj.preset
-      : DEFAULT_TEMA_APLIKASI.preset;
+  const rawPreset = String(obj.preset || '');
+  const legacyPresetMap: Record<string, ThemePresetKey> = {
+    forest: 'emerald',
+    teal: 'emerald',
+    indigo: 'navy',
+  };
+  const validPresets: ThemePresetKey[] = [
+    'emerald',
+    'navy',
+    'amber',
+    'slate',
+    'rose_pastel',
+    'lavender_pastel',
+    'sage_pastel',
+    'peach_pastel',
+    'custom',
+  ];
+  const mappedPreset = legacyPresetMap[rawPreset] || rawPreset;
+  const preset: ThemePresetKey = validPresets.includes(mappedPreset as ThemePresetKey)
+    ? (mappedPreset as ThemePresetKey)
+    : DEFAULT_TEMA_APLIKASI.preset;
 
   return {
     preset,
