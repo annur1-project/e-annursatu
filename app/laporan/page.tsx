@@ -488,9 +488,15 @@ function isExtraKey(key: string): key is ExtraDivisionKey {
   return key === 'kebersihan' || key === 'koperasi' || key === 'psb';
 }
 
-async function fetchSafeTable(table: string): Promise<Array<Record<string, unknown>>> {
+async function fetchSafeTable(
+  table: string,
+  kodeUnit?: string,
+  unitCol = 'kode_unit'
+): Promise<Array<Record<string, unknown>>> {
   try {
-    const { data, error } = await supabase.from(table).select('*');
+    let q = supabase.from(table).select('*');
+    if (kodeUnit) q = q.eq(unitCol, kodeUnit);
+    const { data, error } = await q;
     if (!error && Array.isArray(data)) {
       return data as Array<Record<string, unknown>>;
     }
@@ -540,15 +546,17 @@ function clearLaporanLocalCache(): void {
   }
 }
 
-async function fetchAllAbsenJamaahPaginated(): Promise<Array<Record<string, unknown>> | null> {
+async function fetchAllAbsenJamaahPaginated(
+  kodeUnit?: string
+): Promise<Array<Record<string, unknown>> | null> {
   try {
     const allRows: Array<Record<string, unknown>> = [];
     const batchSize = 1000;
     let offset = 0;
     for (let page = 0; page < 50; page += 1) {
-      const { data, error } = await supabase
-        .from('absen_jamaah')
-        .select('*')
+      let q = supabase.from('absen_jamaah').select('*');
+      if (kodeUnit) q = q.eq('kode_unit', kodeUnit);
+      const { data, error } = await q
         .order('tgl', { ascending: false })
         .order('id', { ascending: true })
         .range(offset, offset + batchSize - 1);
@@ -802,7 +810,7 @@ function formatCompactRupiah(val: number): string {
 }
 
 export default function PusatLaporanPage() {
-  const { canEditModule, canViewBisyaroh } = useAuth();
+  const { canEditModule, canViewBisyaroh, activeUnit } = useAuth();
   const canEditLaporan = canEditModule('laporan');
   const [todayStr, setTodayStr] = useState<string>('');
   const [mode, setMode] = useState<PeriodeMode>('mingguan');
@@ -879,6 +887,10 @@ export default function PusatLaporanPage() {
   const extraSourceRef = useRef<HTMLDivElement>(null);
 
   const loadData = useCallback(async () => {
+    if (!activeUnit) {
+      setLoading(false);
+      return;
+    }
     try {
       setErrorMsg('');
       clearLaporanLocalCache();
@@ -924,46 +936,46 @@ export default function PusatLaporanPage() {
         dapurBukuMasakRows,
         dapurJualanMalamRows,
       ] = await Promise.all([
-        fetchAllLaporanRawData({ canViewBisyaroh }),
-        fetchAllAbsenJamaahPaginated(),
-        fetchSafeTable('kebersihan_log'),
-        fetchSafeTable('kebersihan_piket'),
-        fetchSafeTable('kebersihan_tugas'),
-        fetchSafeTable('kebersihan_checklist'),
-        fetchSafeTable('kebersihan_penilaian'),
-        fetchSafeTable('koperasi_transaksi'),
-        fetchSafeTable('koperasi_kas'),
-        fetchSafeTable('koperasi_penjualan'),
-        fetchSafeTable('koperasi_kulaan'),
-        fetchSafeTable('koperasi_produk'),
-        fetchSafeTable('koperasi_barang'),
-        fetchSafeTable('psb_pendaftaran'),
-        fetchSafeTable('pendaftaran_santri'),
-        fetchSafeTable('calon_santri'),
-        fetchSafeTable('pengaturan_aplikasi'),
-        fetchSafeTable('v_pengurus_aman'),
+        fetchAllLaporanRawData({ canViewBisyaroh, kodeUnit: activeUnit }),
+        fetchAllAbsenJamaahPaginated(activeUnit),
+        fetchSafeTable('kebersihan_log', activeUnit),
+        fetchSafeTable('kebersihan_piket', activeUnit),
+        fetchSafeTable('kebersihan_tugas', activeUnit),
+        fetchSafeTable('kebersihan_checklist', activeUnit),
+        fetchSafeTable('kebersihan_penilaian', activeUnit),
+        fetchSafeTable('koperasi_transaksi', activeUnit),
+        fetchSafeTable('koperasi_kas', activeUnit),
+        fetchSafeTable('koperasi_penjualan', activeUnit),
+        fetchSafeTable('koperasi_kulaan', activeUnit),
+        fetchSafeTable('koperasi_produk', activeUnit),
+        fetchSafeTable('koperasi_barang', activeUnit),
+        fetchSafeTable('psb_pendaftaran', activeUnit),
+        fetchSafeTable('pendaftaran_santri', activeUnit),
+        fetchSafeTable('calon_santri', activeUnit),
+        fetchSafeTable('pengaturan_aplikasi', activeUnit),
+        fetchSafeTable('v_pengurus_aman', activeUnit, 'kode_unit_asrama'),
         fetchSafeTable('pengurus_jabatan'),
-        fetchSafeTable('santri'),
-        supabase.from('kegiatan_agenda').select('*'),
-        fetchSafeTable('kegiatan_pengisi'),
-        fetchSafeTable('kegiatan_petugas'),
-        fetchSafeTable('pengisi_kegiatan'),
-        fetchSafeTable('kegiatan_pengisi_acara'),
-        fetchSafeTable('agenda_pengisi'),
-        fetchSafeTable('kegiatan_panitia'),
-        fetchSafeTable('kegiatan_rundown'),
-        fetchSafeTable('kegiatan_susunan_pengisi'),
-        fetchSafeTable('kegiatan_petugas_acara'),
-        fetchSafeTable('perizinan'),
-        fetchSafeTable('perizinan_pulang'),
-        fetchSafeTable('izin_pulang'),
-        fetchSafeTable('pembayaran_santri_detail'),
+        fetchSafeTable('santri', activeUnit, 'kode_unit_asrama'),
+        supabase.from('kegiatan_agenda').select('*').eq('kode_unit', activeUnit),
+        fetchSafeTable('kegiatan_pengisi', activeUnit),
+        fetchSafeTable('kegiatan_petugas', activeUnit),
+        fetchSafeTable('pengisi_kegiatan', activeUnit),
+        fetchSafeTable('kegiatan_pengisi_acara', activeUnit),
+        fetchSafeTable('agenda_pengisi', activeUnit),
+        fetchSafeTable('kegiatan_panitia', activeUnit),
+        fetchSafeTable('kegiatan_rundown', activeUnit),
+        fetchSafeTable('kegiatan_susunan_pengisi', activeUnit),
+        fetchSafeTable('kegiatan_petugas_acara', activeUnit),
+        fetchSafeTable('perizinan', activeUnit),
+        fetchSafeTable('perizinan_pulang', activeUnit),
+        fetchSafeTable('izin_pulang', activeUnit),
+        fetchSafeTable('pembayaran_santri_detail', activeUnit),
         fetchSafeTable('master_pembayaran'),
         fetchSafeTable('master_pembayaran_riwayat'),
-        fetchSafeTable('keuangan_transaksi'),
-        fetchSafeTable('dapur_absen_petugas'),
-        fetchSafeTable('dapur_buku_masak'),
-        fetchSafeTable('dapur_jualan_malam'),
+        fetchSafeTable('keuangan_transaksi', activeUnit),
+        fetchSafeTable('dapur_absen_petugas', activeUnit),
+        fetchSafeTable('dapur_buku_masak', activeUnit),
+        fetchSafeTable('dapur_jualan_malam', activeUnit),
       ]);
 
       const kegiatanAgendaRows =
@@ -1174,7 +1186,9 @@ export default function PusatLaporanPage() {
           ? ((data as unknown as { pengaturan?: Record<string, unknown> }).pengaturan || null)
           : null;
       const settingRow =
-        settingRows.find((r) => Number(r.id) === 1) || settingRows[0] || rawPengaturan;
+        settingRows.find((r) => String(r.kode_unit || '') === activeUnit) ||
+        settingRows[0] ||
+        rawPengaturan;
       if (settingRow) {
         const pickUrl = (...vals: Array<unknown>): string | null => {
           for (const v of vals) {
@@ -1462,7 +1476,7 @@ export default function PusatLaporanPage() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [canViewBisyaroh]);
+  }, [activeUnit, canViewBisyaroh]);
 
   useEffect(() => {
     let active = true;

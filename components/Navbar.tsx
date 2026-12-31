@@ -31,6 +31,7 @@ import {
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
+  Building2,
 } from 'lucide-react';
 import {
   applyThemeToDocument,
@@ -49,7 +50,7 @@ import {
 } from '@/lib/pengaturan';
 import { renderQuickMenuIcon } from '@/components/QuickMenuConfigModal';
 import InstallPWAButton from '@/components/InstallPWAButton';
-import { ConfirmModal } from '@/components/ui';
+import { ConfirmModal, CustomDropdown } from '@/components/ui';
 import { isPublicAppPath, useAuth, type AppModuleKey } from '@/lib/auth';
 import { useUnitConfig } from '@/components/UnitConfigProvider';
 
@@ -109,7 +110,7 @@ const menuItems: NavMenuItem[] = [
 export default function Navbar({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { loading: authLoading, pengurus, jabatanLabels, canEditModule, isSuperAdmin, signOut } = useAuth();
-  const { isModuleEnabled } = useUnitConfig();
+  const { isModuleEnabled, kodeUnit, namaUnit, availableUnits, canSwitchUnit, switchUnit } = useUnitConfig();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sheetDragY, setSheetDragY] = useState(0);
@@ -373,6 +374,40 @@ export default function Navbar({ children }: { children: React.ReactNode }) {
               </button>
             </div>
 
+            {/* Pemilih Unit Asrama (Super Admin) / Lencana Unit Terkunci */}
+            {!sidebarCollapsed && kodeUnit && (
+              <div className="px-2.5 pt-2.5 pb-1 shrink-0">
+                {canSwitchUnit ? (
+                  <div className="space-y-1">
+                    <span className="px-1 text-[10px] font-semibold tracking-wider text-slate-400 dark:text-slate-500">
+                      UNIT ASRAMA
+                    </span>
+                    <CustomDropdown
+                      value={kodeUnit}
+                      onChange={(val) => switchUnit(val)}
+                      options={availableUnits.map((u) => ({
+                        value: u.kode_unit,
+                        label: u.nama_unit,
+                      }))}
+                      placeholder="Pilih Unit Asrama"
+                    />
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2 rounded-xl border border-emerald-200/80 dark:border-emerald-500/30 bg-emerald-50/70 dark:bg-emerald-500/10 px-2.5 py-2">
+                    <Building2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-medium text-emerald-700/80 dark:text-emerald-300/80 leading-none">
+                        Unit Terkunci
+                      </p>
+                      <p className="text-xs font-semibold text-emerald-800 dark:text-emerald-200 truncate mt-0.5">
+                        {namaUnit || kodeUnit}
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Daftar Menu Tergrup */}
             <nav className="flex-1 overflow-y-auto no-scrollbar py-3 px-2.5 space-y-4">
               {NAV_GROUPS.map((groupKey, gIdx) => {
@@ -600,6 +635,38 @@ export default function Navbar({ children }: { children: React.ReactNode }) {
                     </button>
                   </div>
                 </div>
+
+                {/* Pemilih / Lencana Unit di Mobile Bottom Sheet */}
+                {kodeUnit && (
+                  <div className="px-4 pt-3 pb-1 shrink-0">
+                    {canSwitchUnit ? (
+                      <div className="space-y-1">
+                        <span className="px-0.5 text-[10px] font-semibold tracking-wider text-slate-400 dark:text-slate-500">
+                          PANTAU UNIT ASRAMA
+                        </span>
+                        <CustomDropdown
+                          value={kodeUnit}
+                          onChange={(val) => {
+                            switchUnit(val);
+                            setMobileMenuOpen(false);
+                          }}
+                          options={availableUnits.map((u) => ({
+                            value: u.kode_unit,
+                            label: u.nama_unit,
+                          }))}
+                          placeholder="Pilih Unit Asrama"
+                        />
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2 rounded-xl border border-emerald-200/80 dark:border-emerald-500/30 bg-emerald-50/70 dark:bg-emerald-500/10 px-3 py-2">
+                        <Building2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                        <span className="text-xs font-semibold text-emerald-800 dark:text-emerald-200 truncate">
+                          Unit: {namaUnit || kodeUnit}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {/* Grid 3 Kolom Ikon Bulat Pastel */}
                 <div className="flex-1 overflow-y-auto no-scrollbar px-4 py-4 space-y-4">

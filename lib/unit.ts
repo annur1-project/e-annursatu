@@ -4,6 +4,63 @@ export const ACTIVE_UNIT_KODE: string =
   (process.env.NEXT_PUBLIC_UNIT_KODE || 'induk_putra').trim() || 'induk_putra';
 
 export const UNIT_CONFIG_UPDATED_EVENT = 'eannursatu:unit-config-updated';
+export const ACTIVE_UNIT_CHANGED_EVENT = 'eannursatu:active-unit-changed';
+export const ACTIVE_UNIT_OVERRIDE_KEY = 'eannursatu_superadmin_unit_override_v1';
+
+export const VALID_UNIT_KODES = ['induk_putra', 'al_burhany', 'az_zubaidah'] as const;
+export type ValidUnitKode = (typeof VALID_UNIT_KODES)[number];
+
+export const UNIT_SHORT_CODES: Record<string, string> = {
+  induk_putra: 'IP',
+  al_burhany: 'AB',
+  az_zubaidah: 'AZ',
+};
+
+/**
+ * Normalisasi kode unit tanpa PERNAH fallback diam-diam ke 'induk_putra'.
+ * Mengembalikan null apabila kosong/tidak tersedia.
+ */
+export function normalizeUnitKode(raw: unknown): string | null {
+  const clean = String(raw ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_');
+  if (!clean) return null;
+  if (clean === 'induk' || clean === 'induk_putra' || clean === 'putra_induk') return 'induk_putra';
+  if (clean === 'al_burhany' || clean === 'alburhany' || clean === 'burhany') return 'al_burhany';
+  if (clean === 'az_zubaidah' || clean === 'azzubaidah' || clean === 'zubaidah') return 'az_zubaidah';
+  return /^[a-z0-9_]{2,40}$/.test(clean) ? clean : null;
+}
+
+export function getUnitShortCode(kodeUnit: string): string {
+  const norm = normalizeUnitKode(kodeUnit) || '';
+  if (UNIT_SHORT_CODES[norm]) return UNIT_SHORT_CODES[norm];
+  return norm.replace(/[^a-z0-9]/g, '').slice(0, 2).toUpperCase() || 'UN';
+}
+
+export function readSuperAdminUnitOverride(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem(ACTIVE_UNIT_OVERRIDE_KEY);
+    return normalizeUnitKode(raw);
+  } catch {
+    return null;
+  }
+}
+
+export function writeSuperAdminUnitOverride(kodeUnit: string | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const norm = kodeUnit ? normalizeUnitKode(kodeUnit) : null;
+    if (!norm) {
+      window.sessionStorage.removeItem(ACTIVE_UNIT_OVERRIDE_KEY);
+    } else {
+      window.sessionStorage.setItem(ACTIVE_UNIT_OVERRIDE_KEY, norm);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export type ModulAktifKey =
   | 'santri'
@@ -348,6 +405,19 @@ export function getUnitDisplayName(kodeUnit = ACTIVE_UNIT_KODE): string {
   return UNIT_DISPLAY_NAMES[kodeUnit] || kodeUnit.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
+export function toUnitUrlSlug(kodeUnit = ACTIVE_UNIT_KODE): string {
+  const norm = normalizeUnitKode(kodeUnit) || ACTIVE_UNIT_KODE;
+  return norm.replace(/_/g, '-');
+}
+
+export function getUnitPsbLabel(kodeUnit = ACTIVE_UNIT_KODE): string {
+  const norm = normalizeUnitKode(kodeUnit) || kodeUnit;
+  if (norm === 'induk_putra') return 'Asrama Induk Putra';
+  if (norm === 'al_burhany') return 'Asrama Al-Burhany';
+  if (norm === 'az_zubaidah') return 'Asrama Az-Zubaidah (Putri)';
+  return `Asrama ${getUnitDisplayName(norm)}`;
+}
+
 export function mapDompetToLegacyKey(dompet: MasterDompetItem | null | undefined): 'pendaftaran' | 'operasional' | 'kas_pondok' | 'mda' {
   if (!dompet) return 'operasional';
   const raw = `${dompet.kode_dompet || ''} ${dompet.nama_dompet || ''}`.toLowerCase();
@@ -365,11 +435,20 @@ export function mapDompetToLegacyKey(dompet: MasterDompetItem | null | undefined
   return 'operasional';
 }
 
-export function dispatchUnitConfigUpdated(modulAktif?: ModulAktifMap): void {
+export function dispatchUnitConfigUpdated(modulAktif?: ModulAktifMap, kodeUnit = ACTIVE_UNIT_KODE): void {
   if (typeof window === 'undefined') return;
   window.dispatchEvent(
     new CustomEvent(UNIT_CONFIG_UPDATED_EVENT, {
-      detail: { kode_unit: ACTIVE_UNIT_KODE, modul_aktif: modulAktif },
+      detail: { kode_unit: kodeUnit, modul_aktif: modulAktif },
+    })
+  );
+}
+
+export function dispatchActiveUnitChanged(kodeUnit: string): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(
+    new CustomEvent(ACTIVE_UNIT_CHANGED_EVENT, {
+      detail: { kode_unit: kodeUnit },
     })
   );
 }

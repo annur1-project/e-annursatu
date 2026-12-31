@@ -29,7 +29,6 @@ import {
   DEFAULT_KAMAR_MASTER,
   DEFAULT_PENGATURAN_FORM,
   DEFAULT_SKEMA_PENDAFTARAN,
-  generateNextNisForYear,
   getDynamicTahunPsbInfo,
   getDynamicTodayIsoWib,
   getTahunAjaranForDate,
@@ -40,11 +39,12 @@ import {
 } from '@/lib/pengaturan';
 import { formatRupiah } from '@/lib/laporan';
 import { insertKeuanganTransaksiResilient } from '@/lib/keuangan';
+import { requestNextGlobalNis, requestNextNoRegistrasi } from '@/lib/identifiers';
+import { getUnitDisplayName, toUnitUrlSlug } from '@/lib/unit';
 import {
   calculatePsbBilling,
   deletePsbRecord,
   fetchPsbRecords,
-  generateNextNoRegistrasi,
   normalizeWaNumber,
   PSB_JENJANG_OPTIONS,
   PSB_STATUS_META,
@@ -95,11 +95,12 @@ function clearPsbLocalCache() {
 }
 
 export default function PendaftaranInternalPage() {
-  const { canEditModule, pengurus } = useAuth();
+  const { canEditModule, pengurus, activeUnit } = useAuth();
   const canEdit = canEditModule('pendaftaran');
 
   const [records, setRecords] = useState<PsbPendaftaranRecord[]>([]);
   const [quotaUsed, setQuotaUsed] = useState(0);
+  const [sisaKuotaPromoDb, setSisaKuotaPromoDb] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [tableMissing, setTableMissing] = useState(false);
   const [savingAction, setSavingAction] = useState(false);
@@ -201,9 +202,9 @@ export default function PendaftaranInternalPage() {
       }
 
       try {
-        const { data: rows, error: rowsErr } = await supabase
-          .from('psb_pendaftaran')
-          .select('id, status');
+        let rowsQuery = supabase.from('psb_pendaftaran').select('id, status');
+        if (activeUnit) rowsQuery = rowsQuery.eq('kode_unit', activeUnit);
+        const { data: rows, error: rowsErr } = await rowsQuery;
         if (!rowsErr && Array.isArray(rows)) {
           return rows.filter((r) => {
             const st = String((r as { status?: string }).status || '').toLowerCase();
@@ -219,18 +220,25 @@ export default function PendaftaranInternalPage() {
         return st !== 'dibatalkan' && st !== 'batal' && st !== 'ditolak';
       }).length;
     },
-    []
+    [activeUnit]
   );
 
   const loadAll = useCallback(async () => {
+    if (!activeUnit) {
+      setRecords([]);
+      setQuotaUsed(0);
+      setSisaKuotaPromoDb(null);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     clearPsbLocalCache();
     const localExt = readExtendedLocal();
     const [psbRes, setRes, authRes, livePsbIdsRes] = await Promise.all([
-      fetchPsbRecords(),
-      supabase.from('pengaturan_aplikasi').select('*').eq('id', 1).maybeSingle(),
+      fetchPsbRecords(activeUnit),
+      supabase.from('pengaturan_aplikasi').select('*').eq('kode_unit', activeUnit).maybeSingle(),
       supabase.auth.getUser(),
-      supabase.from('psb_pendaftaran').select('id'),
+      supabase.from('psb_pendaftaran').select('id').eq('kode_unit', activeUnit),
     ]);
 
     let finalRecords = psbRes.records;
@@ -249,6 +257,13 @@ export default function PendaftaranInternalPage() {
     setTableMissing(finalTableMissing);
 
     const row = (setRes.data || {}) as Record<string, unknown>;
+    if (typeof row.sisa_kuota_promo === 'number' && Number.isFinite(row.sisa_kuota_promo)) {
+      setSisaKuotaPromoDb(Math.max(0, row.sisa_kuota_promo));
+    } else if (typeof row.sisa_kuota_promo === 'string' && row.sisa_kuota_promo.trim() !== '' && Number.isFinite(Number(row.sisa_kuota_promo))) {
+      setSisaKuotaPromoDb(Math.max(0, Number(row.sisa_kuota_promo)));
+    } else {
+      setSisaKuotaPromoDb(null);
+    }
     const mergedAturan = mergeAturanOperasional(
       row.aturan_operasional ?? localExt?.aturan_operasional
     );
@@ -310,8 +325,12 @@ export default function PendaftaranInternalPage() {
     [skema, maxKuota]
   );
 
-  const sisaKuota = Math.max(0, maxKuota - quotaUsed);
-  const isPromoAktif = sisaKuota > 0;
+  const activeUnitSlug = toUnitUrlSlug(activeUnit || 'induk_putra');
+  const sisaKuota =
+    sisaKuotaPromoDb !== null
+      ? Math.max(0, sisaKuotaPromoDb)
+      : Math.max(0, maxKuota - quotaUsed);
+  const isPromoAktif = sisaKuota > 0 && skema.promo_aktif !== false;
 
   const openDetailModal = (rec: PsbPendaftaranRecord) => {
     setSelected(rec);
@@ -398,7 +417,10 @@ export default function PendaftaranInternalPage() {
   );
 
   const copyPublicUrl = (path: string, label: string) => {
-    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const origin =
+      typeof window !== 'undefined' && window.location.origin
+        ? window.location.origin
+        : 'https://siap.annur1.web.id';
     navigator.clipboard?.writeText(`${origin}${path}`);
     showToast('success', `Tautan ${label} berhasil disalin!`);
   };
@@ -714,9 +736,14 @@ export default function PendaftaranInternalPage() {
       skema.tahun_psb || dynamicPsbInfo.tahunPsb || getDynamicTahunPsbInfo().tahunPsb
     );
     clearPsbLocalCache();
-    const { records: latestRows } = await fetchPsbRecords();
-    const sourceRows = latestRows.length > 0 ? latestRows : records;
-    const noRegistrasi = generateNextNoRegistrasi(sourceRows, tahunPsbAktif);
+    const regRes = await requestNextNoRegistrasi(activeUnit, tahunPsbAktif);
+    if (!regRes.noRegistrasi) {
+      setOfflineSaving(false);
+      setOfflineError(regRes.error || 'Gagal menerbitkan nomor registrasi PSB.');
+      showToast('error', regRes.error || 'Gagal menerbitkan nomor registrasi PSB.');
+      return;
+    }
+    const noRegistrasi = regRes.noRegistrasi;
     const billing = calculatePsbBilling({
       paket: offPaket,
       jumlahPendaftarTerhitung: quotaUsed,
@@ -738,6 +765,7 @@ export default function PendaftaranInternalPage() {
         typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
           ? crypto.randomUUID()
           : `psb-off-${Date.now()}`,
+      kode_unit: activeUnit,
       no_registrasi: noRegistrasi,
       tahun_psb: tahunPsbAktif,
       status: offLangsungVerifikasi
@@ -951,8 +979,16 @@ export default function PendaftaranInternalPage() {
     tglMasuk: string;
     workingSantri: Array<{ id: string; nis?: string | null }>;
   }): Promise<{ ok: boolean; errorMsg?: string; updatedRecord?: PsbPendaftaranRecord; newSantriEntry?: { id: string; nis: string } }> => {
-    const { rec, kamar, tglMasuk, workingSantri } = params;
-    const assignedNis = generateNextNisForYear(tglMasuk, workingSantri, 1);
+    const { rec, kamar, tglMasuk } = params;
+    const nisRes = await requestNextGlobalNis(tglMasuk);
+    if (!nisRes.nis) {
+      return {
+        ok: false,
+        errorMsg: nisRes.error || 'Gagal menerbitkan NIS global dari counter database.',
+      };
+    }
+    const assignedNis = nisRes.nis;
+    const targetUnit = rec.kode_unit || activeUnit;
     const isVipRoom =
       rec.paket === 'vip' || kamar.toUpperCase().includes('VIP');
     const tarifSyahriyah = isVipRoom
@@ -966,6 +1002,7 @@ export default function PendaftaranInternalPage() {
       nis: assignedNis,
       tgl_masuk: tglMasuk,
       nama_lengkap: rec.nama_lengkap,
+      nik: rec.nik || null,
       kamar,
       tarif_syahriyah: tarifSyahriyah,
       paket_pendaftaran: rec.paket,
@@ -988,7 +1025,8 @@ export default function PendaftaranInternalPage() {
       kabupaten: rec.kabupaten || null,
       provinsi: rec.provinsi || null,
       kode_pos: rec.kode_pos || null,
-      unit_asrama: 'Induk Putra',
+      unit_asrama: getUnitDisplayName(targetUnit),
+      kode_unit_asrama: targetUnit,
     };
 
     let { data: newSantri, error: santriErr } = await supabase
@@ -1003,6 +1041,7 @@ export default function PendaftaranInternalPage() {
       if (msg.includes('total_biaya_pendaftaran')) delete fallbackPayload.total_biaya_pendaftaran;
       if (msg.includes('dp_terbayar')) delete fallbackPayload.dp_terbayar;
       if (msg.includes('nominal_pendaftaran')) delete fallbackPayload.nominal_pendaftaran;
+      if (msg.includes('nik')) delete fallbackPayload.nik;
       const retry = await supabase.from('santri').insert([fallbackPayload]).select().single();
       newSantri = retry.data;
       santriErr = retry.error;
@@ -1281,31 +1320,36 @@ export default function PendaftaranInternalPage() {
               + Daftar Offline
             </button>
           )}
-          <div className="grid grid-cols-3 gap-2 w-full sm:w-auto sm:flex">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
             <button
               type="button"
-              onClick={() => copyPublicUrl('/daftar', 'Formulir /daftar')}
-              className="min-h-[36px] px-2 sm:px-3 py-1.5 bg-emerald-50/80 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 rounded-xl text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap transition"
+              onClick={() =>
+                copyPublicUrl(
+                  `/daftar/${activeUnitSlug}`,
+                  `Pendaftaran Unit ${getUnitDisplayName(activeUnit || 'induk_putra')}`
+                )
+              }
+              className="flex-1 sm:flex-none min-h-[36px] px-3 py-1.5 bg-emerald-50/80 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 rounded-xl text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap transition"
             >
               <ClipboardCopy className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">Salin /daftar</span>
+              <span>Salin Link Pendaftaran Unit</span>
             </button>
             <a
-              href="/daftar"
+              href={`/daftar/${activeUnitSlug}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="min-h-[36px] px-2 sm:px-3 py-1.5 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition"
+              className="min-h-[36px] px-3 py-1.5 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition"
             >
               <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">Buka /daftar</span>
+              <span>Buka Form</span>
             </a>
             <button
               type="button"
               onClick={() => copyPublicUrl('/cek-daftar', 'Cek Status /cek-daftar')}
-              className="min-h-[36px] px-2 sm:px-3 py-1.5 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap transition"
+              className="min-h-[36px] px-3 py-1.5 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap transition"
             >
               <ClipboardCopy className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">Cek Daftar</span>
+              <span>Cek Daftar</span>
             </button>
           </div>
         </div>
@@ -1380,12 +1424,12 @@ export default function PendaftaranInternalPage() {
             <Sparkles className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <p className="text-[11px] font-medium text-slate-500 truncate">Kuota Promo</p>
+            <p className="text-[11px] font-medium text-slate-500 truncate">Sisa Kuota Promo</p>
             <p className="text-lg sm:text-xl font-bold text-emerald-700 tabular-nums leading-tight">
-              {quotaUsed}/{maxKuota}
+              {sisaKuotaPromoDb !== null ? sisaKuota : `${quotaUsed}/${maxKuota}`}
             </p>
             <p className="text-[10px] text-slate-500 tabular-nums truncate">
-              {isPromoAktif ? `Sisa ${sisaKuota} kuota` : 'Kuota penuh'}
+              {isPromoAktif ? `Tersisa ${sisaKuota} kuota promo` : 'Kuota promo penuh'}
             </p>
           </div>
         </div>
@@ -1723,6 +1767,12 @@ export default function PendaftaranInternalPage() {
                     <span className="text-slate-500">Wali:</span>{' '}
                     <strong>{selected.nama_wali}</strong> ({selected.no_wa_wali})
                   </p>
+                  {selected.nik && (
+                    <p>
+                      <span className="text-slate-500">NIK Santri:</span>{' '}
+                      <strong className="tabular-nums">{selected.nik}</strong>
+                    </p>
+                  )}
                   <p>
                     <span className="text-slate-500">Jenjang / JK:</span> {selected.jenjang_pendidikan} ·{' '}
                     {selected.jk === 'P' ? 'Putri' : 'Putra'}

@@ -51,7 +51,7 @@ interface SantriOption {
 type ActiveTab = 'jadwal' | 'area' | 'evaluasi';
 
 export default function KebersihanPage() {
-  const { canEditModule, pengurus } = useAuth();
+  const { canEditModule, pengurus, activeUnit } = useAuth();
   const canEdit = canEditModule('kebersihan');
   const isReadOnly = !canEdit;
 
@@ -118,24 +118,34 @@ export default function KebersihanPage() {
   };
 
   const fetchAll = useCallback(async () => {
+    if (!activeUnit) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const [areaRes, jadwalRes, santriRes, settingRes] = await Promise.all([
-        supabase.from('kebersihan_area').select('*').order('urutan', { ascending: true }),
+        supabase
+          .from('kebersihan_area')
+          .select('*')
+          .eq('kode_unit', activeUnit)
+          .order('urutan', { ascending: true }),
         supabase
           .from('kebersihan_jadwal')
           .select('*')
+          .eq('kode_unit', activeUnit)
           .order('tanggal', { ascending: false })
           .limit(600),
         supabase
           .from('v_santri_aman')
           .select('id, nis, nama_lengkap, kamar, status')
+          .eq('kode_unit_asrama', activeUnit)
           .in('status', ['aktif', 'ndalem', 'beasiswa_lazis'])
           .order('nama_lengkap', { ascending: true }),
         supabase
           .from('pengaturan_aplikasi')
           .select('aturan_operasional')
-          .eq('id', 1)
+          .eq('kode_unit', activeUnit)
           .maybeSingle(),
       ]);
 
@@ -152,6 +162,7 @@ export default function KebersihanPage() {
         const fallbackSantri = await supabase
           .from('santri')
           .select('id, nis, nama_lengkap, kamar, status')
+          .eq('kode_unit_asrama', activeUnit)
           .in('status', ['aktif', 'ndalem', 'beasiswa_lazis'])
           .order('nama_lengkap', { ascending: true });
         setSantriList((fallbackSantri.data || []) as SantriOption[]);
@@ -170,7 +181,7 @@ export default function KebersihanPage() {
     } finally {
       setLoading(false);
     }
-  }, [plotAreaId, plotKamar]);
+  }, [activeUnit, plotAreaId, plotKamar]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -253,7 +264,9 @@ export default function KebersihanPage() {
         if (error) throw error;
         showToast('success', `Area "${payload.nama_area}" diperbarui.`);
       } else {
-        const { error } = await supabase.from('kebersihan_area').insert(payload);
+        const { error } = await supabase
+          .from('kebersihan_area')
+          .insert({ ...payload, kode_unit: activeUnit });
         if (error) throw error;
         showToast('success', `Area "${payload.nama_area}" ditambahkan.`);
       }
@@ -320,6 +333,7 @@ export default function KebersihanPage() {
         status: 'tidak_terlaksana',
         catatan: plotCatatan.trim(),
         dicatat_oleh: pengurus?.nama_lengkap || '',
+        kode_unit: activeUnit,
       });
       if (error) throw error;
 

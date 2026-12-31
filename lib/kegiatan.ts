@@ -424,35 +424,39 @@ function normalizeAgendaItem(raw: KegiatanAgendaItem): KegiatanAgendaItem {
   };
 }
 
-export async function fetchKegiatanFormats(): Promise<KegiatanFormatTemplate[]> {
+export async function fetchKegiatanFormats(kodeUnit?: string): Promise<KegiatanFormatTemplate[]> {
+  const lsKey = kodeUnit ? `${LS_KEGIATAN_FORMAT_KEY}__${kodeUnit}` : LS_KEGIATAN_FORMAT_KEY;
   const res = await fetchTableWithFallback<KegiatanFormatTemplate>(
     'kegiatan_format_template',
     LS_KEGIATAN_FORMAT_KEY,
-    { col: 'nama_format', ascending: true }
+    { col: 'nama_format', ascending: true },
+    kodeUnit
   );
   const rows = (res.rows || []).map(normalizeFormatTemplate);
   if (rows.length > 0) return rows;
 
   const defaults = buildDefaultFormatTemplates();
-  writeLocalArray(LS_KEGIATAN_FORMAT_KEY, defaults);
+  writeLocalArray(lsKey, defaults);
   return defaults;
 }
 
 export async function saveKegiatanFormatRow(
   item: KegiatanFormatTemplate,
-  isEdit: boolean
+  isEdit: boolean,
+  kodeUnit?: string
 ): Promise<KegiatanFormatTemplate> {
   const normalized = normalizeFormatTemplate(item);
-  const currentLocal = readLocalArray<KegiatanFormatTemplate>(LS_KEGIATAN_FORMAT_KEY);
+  const lsKey = kodeUnit ? `${LS_KEGIATAN_FORMAT_KEY}__${kodeUnit}` : LS_KEGIATAN_FORMAT_KEY;
+  const currentLocal = readLocalArray<KegiatanFormatTemplate>(lsKey);
   const baseList = currentLocal.length > 0 ? currentLocal : buildDefaultFormatTemplates();
   const nextLocal = isEdit
     ? baseList.map((r) => (r.id === normalized.id ? normalized : r))
     : [normalized, ...baseList];
-  writeLocalArray(LS_KEGIATAN_FORMAT_KEY, nextLocal);
+  writeLocalArray(lsKey, nextLocal);
 
   try {
     if (isEdit) {
-      const { error } = await supabase
+      let q = supabase
         .from('kegiatan_format_template')
         .update({
           nama_format: normalized.nama_format,
@@ -463,13 +467,16 @@ export async function saveKegiatanFormatRow(
           updated_at: normalized.updated_at,
         })
         .eq('id', normalized.id);
+      if (kodeUnit) q = q.eq('kode_unit', kodeUnit);
+      const { error } = await q;
       if (error && !isMissingRelationError(error)) {
         // fallback already persisted in localStorage
       }
     } else {
+      const payload = kodeUnit ? { ...normalized, kode_unit: kodeUnit } : normalized;
       const { data, error } = await supabase
         .from('kegiatan_format_template')
-        .insert([normalized])
+        .insert([payload])
         .select('*')
         .maybeSingle();
       if (!error && data) {
@@ -482,42 +489,48 @@ export async function saveKegiatanFormatRow(
   return normalized;
 }
 
-export async function deleteKegiatanFormatRow(id: string): Promise<void> {
-  const currentLocal = readLocalArray<KegiatanFormatTemplate>(LS_KEGIATAN_FORMAT_KEY);
+export async function deleteKegiatanFormatRow(id: string, kodeUnit?: string): Promise<void> {
+  const lsKey = kodeUnit ? `${LS_KEGIATAN_FORMAT_KEY}__${kodeUnit}` : LS_KEGIATAN_FORMAT_KEY;
+  const currentLocal = readLocalArray<KegiatanFormatTemplate>(lsKey);
   writeLocalArray(
-    LS_KEGIATAN_FORMAT_KEY,
+    lsKey,
     currentLocal.filter((r) => r.id !== id)
   );
   try {
-    await supabase.from('kegiatan_format_template').delete().eq('id', id);
+    let q = supabase.from('kegiatan_format_template').delete().eq('id', id);
+    if (kodeUnit) q = q.eq('kode_unit', kodeUnit);
+    await q;
   } catch {
     // ignore fallback error
   }
 }
 
-export async function fetchKegiatanAgenda(): Promise<KegiatanAgendaItem[]> {
+export async function fetchKegiatanAgenda(kodeUnit?: string): Promise<KegiatanAgendaItem[]> {
   const res = await fetchTableWithFallback<KegiatanAgendaItem>(
     'kegiatan_agenda',
     LS_KEGIATAN_AGENDA_KEY,
-    { col: 'tanggal', ascending: true }
+    { col: 'tanggal', ascending: true },
+    kodeUnit
   );
   return (res.rows || []).map(normalizeAgendaItem);
 }
 
 export async function saveKegiatanAgendaRow(
   item: KegiatanAgendaItem,
-  isEdit: boolean
+  isEdit: boolean,
+  kodeUnit?: string
 ): Promise<KegiatanAgendaItem> {
   const normalized = normalizeAgendaItem(item);
-  const currentLocal = readLocalArray<KegiatanAgendaItem>(LS_KEGIATAN_AGENDA_KEY);
+  const lsKey = kodeUnit ? `${LS_KEGIATAN_AGENDA_KEY}__${kodeUnit}` : LS_KEGIATAN_AGENDA_KEY;
+  const currentLocal = readLocalArray<KegiatanAgendaItem>(lsKey);
   const nextLocal = isEdit
     ? currentLocal.map((r) => (r.id === normalized.id ? normalized : r))
     : [normalized, ...currentLocal.filter((r) => r.id !== normalized.id)];
-  writeLocalArray(LS_KEGIATAN_AGENDA_KEY, nextLocal);
+  writeLocalArray(lsKey, nextLocal);
 
   try {
     if (isEdit) {
-      const { error } = await supabase
+      let q = supabase
         .from('kegiatan_agenda')
         .update({
           kode_kegiatan: normalized.kode_kegiatan,
@@ -540,13 +553,16 @@ export async function saveKegiatanAgendaRow(
           updated_at: normalized.updated_at,
         })
         .eq('id', normalized.id);
+      if (kodeUnit) q = q.eq('kode_unit', kodeUnit);
+      const { error } = await q;
       if (error && !isMissingRelationError(error)) {
         // local copy saved
       }
     } else {
+      const payload = kodeUnit ? { ...normalized, kode_unit: kodeUnit } : normalized;
       const { data, error } = await supabase
         .from('kegiatan_agenda')
-        .insert([normalized])
+        .insert([payload])
         .select('*')
         .maybeSingle();
       if (!error && data) {
@@ -560,27 +576,36 @@ export async function saveKegiatanAgendaRow(
   return normalized;
 }
 
-export async function deleteKegiatanAgendaRow(item: KegiatanAgendaItem): Promise<void> {
+export async function deleteKegiatanAgendaRow(item: KegiatanAgendaItem, kodeUnit?: string): Promise<void> {
   if (Array.isArray(item.dokumentasi_urls) && item.dokumentasi_urls.length > 0) {
     await removeKegiatanStoragePhotos(item.dokumentasi_urls);
   }
-  const currentLocal = readLocalArray<KegiatanAgendaItem>(LS_KEGIATAN_AGENDA_KEY);
+  const lsKey = kodeUnit ? `${LS_KEGIATAN_AGENDA_KEY}__${kodeUnit}` : LS_KEGIATAN_AGENDA_KEY;
+  const currentLocal = readLocalArray<KegiatanAgendaItem>(lsKey);
   writeLocalArray(
-    LS_KEGIATAN_AGENDA_KEY,
+    lsKey,
     currentLocal.filter((r) => r.id !== item.id)
   );
   try {
-    await supabase.from('kegiatan_agenda').delete().eq('id', item.id);
+    let q = supabase.from('kegiatan_agenda').delete().eq('id', item.id);
+    if (kodeUnit) q = q.eq('kode_unit', kodeUnit);
+    await q;
   } catch {
     // ignore fallback error
   }
 }
 
-export async function fetchPersonelOptions(): Promise<PersonelOption[]> {
-  const [pengurusRes, santriRes] = await Promise.all([
-    supabase.from('pengurus').select('id, nama_lengkap, no_wa, status').eq('status', 'aktif'),
-    supabase.from('santri').select('id, nama_lengkap, kamar, status'),
-  ]);
+export async function fetchPersonelOptions(kodeUnit?: string): Promise<PersonelOption[]> {
+  let pengQ = supabase
+    .from('pengurus')
+    .select('id, nama_lengkap, no_wa, status')
+    .eq('status', 'aktif');
+  let santriQ = supabase.from('santri').select('id, nama_lengkap, kamar, status');
+  if (kodeUnit) {
+    pengQ = pengQ.eq('kode_unit_asrama', kodeUnit);
+    santriQ = santriQ.eq('kode_unit_asrama', kodeUnit);
+  }
+  const [pengurusRes, santriRes] = await Promise.all([pengQ, santriQ]);
 
   const options: PersonelOption[] = [];
   const seenNames = new Set<string>();

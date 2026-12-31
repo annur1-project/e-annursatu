@@ -77,7 +77,6 @@ import {
   type GroupedMenuItem,
 } from '@/components/GroupedMenuList';
 import {
-  ACTIVE_UNIT_KODE,
   buildDefaultDivisiSeed,
   buildDefaultDompetSeed,
   dispatchUnitConfigUpdated,
@@ -250,7 +249,7 @@ function KelolaDompetSection({
   canManage: boolean;
   onToast: ToastFn;
 }) {
-  const { namaUnit } = useUnitConfig();
+  const { kodeUnit, namaUnit } = useUnitConfig();
   const [dompetList, setDompetList] = useState<MasterDompetItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [dompetTableMissing, setDompetTableMissing] = useState(false);
@@ -271,12 +270,17 @@ function KelolaDompetSection({
   });
 
   const loadDompet = useCallback(async () => {
+    if (!kodeUnit) {
+      setDompetList([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const { data, error } = await supabase
         .from('master_dompet')
         .select('*')
-        .eq('kode_unit', ACTIVE_UNIT_KODE)
+        .eq('kode_unit', kodeUnit)
         .order('urutan_tampil', { ascending: true });
 
       if (error) {
@@ -285,7 +289,7 @@ function KelolaDompetSection({
           message: String(error.message || 'Unknown Supabase error'),
         });
         setDompetTableMissing(true);
-        setDompetList(buildDefaultDompetSeed(ACTIVE_UNIT_KODE));
+        setDompetList(buildDefaultDompetSeed(kodeUnit));
       } else {
         setDompetError(null);
         setDompetTableMissing(false);
@@ -298,7 +302,7 @@ function KelolaDompetSection({
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [kodeUnit]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -339,7 +343,7 @@ function KelolaDompetSection({
     setSaving(true);
     try {
       const payload = {
-        kode_unit: ACTIVE_UNIT_KODE,
+        kode_unit: kodeUnit,
         kode_dompet: editingDompet?.kode_dompet || slugifyKode(dompetForm.nama_dompet, 'dompet'),
         nama_dompet: dompetForm.nama_dompet.trim(),
         jenis: dompetForm.jenis,
@@ -658,7 +662,7 @@ function LocalSusunanDivisiTab({
   isSuperAdmin: boolean;
   onToast: ToastFn;
 }) {
-  const { namaUnit } = useUnitConfig();
+  const { kodeUnit, namaUnit } = useUnitConfig();
   const [rows, setRows] = useState<MasterDivisiItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [tableMissing, setTableMissing] = useState(false);
@@ -678,18 +682,23 @@ function LocalSusunanDivisiTab({
   });
 
   const loadDivisi = useCallback(async () => {
+    if (!kodeUnit) {
+      setRows([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const { data, error } = await supabase
         .from('master_divisi')
         .select('*')
-        .eq('kode_unit', ACTIVE_UNIT_KODE)
+        .eq('kode_unit', kodeUnit)
         .order('urutan_tampil', { ascending: true });
 
       if (error) {
         if (isMissingTableError(error)) {
           setTableMissing(true);
-          setRows(buildDefaultDivisiSeed(ACTIVE_UNIT_KODE));
+          setRows(buildDefaultDivisiSeed(kodeUnit));
         } else {
           onToast('error', 'Gagal memuat susunan divisi: ' + error.message);
         }
@@ -701,7 +710,7 @@ function LocalSusunanDivisiTab({
     } finally {
       setLoading(false);
     }
-  }, [onToast]);
+  }, [kodeUnit, onToast]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -744,7 +753,7 @@ function LocalSusunanDivisiTab({
     setSaving(true);
     try {
       const payload = {
-        kode_unit: ACTIVE_UNIT_KODE,
+        kode_unit: kodeUnit,
         nama_divisi: form.nama_divisi.trim(),
         kelompok: form.kelompok,
         kode_modul_akses: form.kode_modul_akses || null,
@@ -1107,7 +1116,7 @@ export default function PengaturanPage() {
     jabatanLabels,
     editableModules,
   } = useAuth();
-  const { modulAktif } = useUnitConfig();
+  const { kodeUnit, modulAktif } = useUnitConfig();
   const canAccessSettings = isSuperAdmin || canManageSettings || canEditModule('pengaturan');
   const canEdit = canAccessSettings;
   const canManageFinance = canAccessSettings;
@@ -1188,6 +1197,7 @@ export default function PengaturanPage() {
     setTimeout(() => setToast(null), 4000);
   };
 
+  const [pengaturanRowId, setPengaturanRowId] = useState<number | null>(null);
   const [formData, setFormData] = useState<PengaturanFormState>(DEFAULT_PENGATURAN_FORM);
   const [savedSnapshot, setSavedSnapshot] = useState<string>(JSON.stringify(DEFAULT_PENGATURAN_FORM));
   const [psbPaketList, setPsbPaketList] = useState<PsbPaketCustom[]>(() =>
@@ -1196,6 +1206,8 @@ export default function PengaturanPage() {
   const [savedPaketSnapshot, setSavedPaketSnapshot] = useState<string>(() =>
     JSON.stringify(buildDefaultPsbPaketList(DEFAULT_SKEMA_PENDAFTARAN))
   );
+  const [sisaKuotaPromo, setSisaKuotaPromo] = useState<number>(23);
+  const [savedSisaKuotaPromo, setSavedSisaKuotaPromo] = useState<number>(23);
 
   // Master Pembayaran & Riwayat Tarif
   const [masterItems, setMasterItems] = useState<MasterPembayaranItem[]>([]);
@@ -1221,15 +1233,20 @@ export default function PengaturanPage() {
   const hasUnsavedChanges = useMemo(
     () =>
       JSON.stringify(formData) !== savedSnapshot ||
-      JSON.stringify(psbPaketList) !== savedPaketSnapshot,
-    [formData, savedSnapshot, psbPaketList, savedPaketSnapshot]
+      JSON.stringify(psbPaketList) !== savedPaketSnapshot ||
+      sisaKuotaPromo !== savedSisaKuotaPromo,
+    [formData, savedSnapshot, psbPaketList, savedPaketSnapshot, sisaKuotaPromo, savedSisaKuotaPromo]
   );
 
   const loadAllData = async (showSpinner = false) => {
+    if (!kodeUnit) {
+      setLoading(false);
+      return;
+    }
     if (showSpinner) setLoading(true);
     const [{ data: setRow }, { data: items }, { data: riwayat }] =
       await Promise.all([
-        supabase.from('pengaturan_aplikasi').select('*').eq('id', 1).maybeSingle(),
+        supabase.from('pengaturan_aplikasi').select('*').eq('kode_unit', kodeUnit).maybeSingle(),
         supabase.from('master_pembayaran').select('*').order('urutan', { ascending: true }),
         supabase
           .from('master_pembayaran_riwayat')
@@ -1240,6 +1257,11 @@ export default function PengaturanPage() {
     const localExt = readExtendedLocal();
     const localPersonalTema = readTemaLocal();
     const rowObj = (setRow || {}) as Record<string, unknown>;
+    if (typeof rowObj.id === 'number' && Number.isFinite(rowObj.id)) {
+      setPengaturanRowId(rowObj.id);
+    } else {
+      setPengaturanRowId(kodeUnit === 'al_burhany' ? 2 : kodeUnit === 'az_zubaidah' ? 3 : 1);
+    }
     const dynTaAktif = getDynamicTahunAjaranAktif();
     const dynPsb = getDynamicTahunPsbInfo();
     const mergedAturan = mergeAturanOperasional(
@@ -1316,10 +1338,20 @@ export default function PengaturanPage() {
     const rawPaketList = hasDbPaketCol ? rowObj.psb_paket_list : readPsbPaketLocal();
     const resolvedPaketList = normalizePsbPaketList(rawPaketList, nextForm.aturan_operasional.pendaftaran);
 
+    const rawSisaKuota = Number(rowObj.sisa_kuota_promo);
+    const resolvedSisaKuota =
+      rowObj.sisa_kuota_promo !== undefined &&
+      rowObj.sisa_kuota_promo !== null &&
+      Number.isFinite(rawSisaKuota)
+        ? Math.max(0, Math.floor(rawSisaKuota))
+        : 23;
+
     setFormData(nextForm);
     setSavedSnapshot(JSON.stringify(nextForm));
     setPsbPaketList(resolvedPaketList);
     setSavedPaketSnapshot(JSON.stringify(resolvedPaketList));
+    setSisaKuotaPromo(resolvedSisaKuota);
+    setSavedSisaKuotaPromo(resolvedSisaKuota);
     applyThemeToDocument(nextForm.aturan_operasional.tema, { logoUrl: nextForm.logo_url });
 
     const today = new Date().toISOString().split('T')[0];
@@ -1447,10 +1479,13 @@ export default function PengaturanPage() {
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      void loadAllData(false);
+      if (kodeUnit) {
+        void loadAllData(false);
+      }
     }, 0);
     return () => clearTimeout(timer);
-  }, [canAccessSettings]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canAccessSettings, kodeUnit]);
 
   const handleUpdateField = <K extends keyof PengaturanFormState>(
     field: K,
@@ -1498,13 +1533,23 @@ export default function PengaturanPage() {
     const ext = extractExtendedPayload(formData);
     const updatedAt = new Date().toISOString();
 
-    const { error: fullError } = await supabase.from('pengaturan_aplikasi').upsert({
-      id: 1,
-      ...core,
-      ...ext,
-      psb_paket_list: psbPaketList,
-      updated_at: updatedAt,
-    });
+    const unitRowId =
+      pengaturanRowId ?? (kodeUnit === 'al_burhany' ? 2 : kodeUnit === 'az_zubaidah' ? 3 : 1);
+
+    const sanitizedSisaKuota = Math.max(0, Math.floor(Number(sisaKuotaPromo) || 0));
+
+    const { error: fullError } = await supabase.from('pengaturan_aplikasi').upsert(
+      {
+        id: unitRowId,
+        kode_unit: kodeUnit,
+        ...core,
+        ...ext,
+        psb_paket_list: psbPaketList,
+        sisa_kuota_promo: sanitizedSisaKuota,
+        updated_at: updatedAt,
+      },
+      { onConflict: 'kode_unit' }
+    );
 
     const prevSnapshotObj = (() => {
       try {
@@ -1521,16 +1566,20 @@ export default function PengaturanPage() {
       : [];
 
     if (fullError && isMissingColumnError(fullError)) {
-      const { error: coreWithPaketError } = await supabase.from('pengaturan_aplikasi').upsert({
-        id: 1,
-        ...core,
-        psb_paket_list: psbPaketList,
-        updated_at: updatedAt,
-      });
+      const { error: coreWithPaketError } = await supabase.from('pengaturan_aplikasi').upsert(
+        {
+          id: unitRowId,
+          kode_unit: kodeUnit,
+          ...core,
+          psb_paket_list: psbPaketList,
+          updated_at: updatedAt,
+        },
+        { onConflict: 'kode_unit' }
+      );
 
       if (!coreWithPaketError) {
         if (renames.length > 0) {
-          await cascadeRenameKamarInDatabase(renames);
+          await cascadeRenameKamarInDatabase(renames, kodeUnit);
         }
         setSaving(false);
         writeExtendedLocal(ext);
@@ -1550,18 +1599,22 @@ export default function PengaturanPage() {
         return;
       }
 
-      const { error: coreError } = await supabase.from('pengaturan_aplikasi').upsert({
-        id: 1,
-        ...core,
-        updated_at: updatedAt,
-      });
+      const { error: coreError } = await supabase.from('pengaturan_aplikasi').upsert(
+        {
+          id: unitRowId,
+          kode_unit: kodeUnit,
+          ...core,
+          updated_at: updatedAt,
+        },
+        { onConflict: 'kode_unit' }
+      );
       setSaving(false);
       if (coreError) {
         showToast('error', 'Gagal menyimpan pengaturan: ' + coreError.message);
         return;
       }
       if (renames.length > 0) {
-        await cascadeRenameKamarInDatabase(renames);
+        await cascadeRenameKamarInDatabase(renames, kodeUnit);
       }
       writeExtendedLocal(ext);
       writePsbPaketLocal(psbPaketList);
@@ -1587,7 +1640,7 @@ export default function PengaturanPage() {
     }
 
     const cascadeResult =
-      renames.length > 0 ? await cascadeRenameKamarInDatabase(renames) : { updatedTables: [], failedTables: [] };
+      renames.length > 0 ? await cascadeRenameKamarInDatabase(renames, kodeUnit) : { updatedTables: [], failedTables: [] };
 
     setSaving(false);
     writeExtendedLocal(ext);
@@ -1598,6 +1651,7 @@ export default function PengaturanPage() {
     notifyPengaturanUpdated();
     setSavedSnapshot(JSON.stringify(formData));
     setSavedPaketSnapshot(JSON.stringify(psbPaketList));
+    setSavedSisaKuotaPromo(sanitizedSisaKuota);
     showToast(
       'success',
       renames.length > 0
@@ -1622,17 +1676,24 @@ export default function PengaturanPage() {
     const updatedAt = new Date().toISOString();
     const renames = computeKamarRenames(prevList, ext.aturan_operasional.daftar_kamar);
 
-    const { error: fullError } = await supabase.from('pengaturan_aplikasi').upsert({
-      id: 1,
-      ...core,
-      ...ext,
-      psb_paket_list: psbPaketList,
-      updated_at: updatedAt,
-    });
+    const unitRowId =
+      pengaturanRowId ?? (kodeUnit === 'al_burhany' ? 2 : kodeUnit === 'az_zubaidah' ? 3 : 1);
+
+    const { error: fullError } = await supabase.from('pengaturan_aplikasi').upsert(
+      {
+        id: unitRowId,
+        kode_unit: kodeUnit,
+        ...core,
+        ...ext,
+        psb_paket_list: psbPaketList,
+        updated_at: updatedAt,
+      },
+      { onConflict: 'kode_unit' }
+    );
 
     if (fullError && isMissingColumnError(fullError)) {
       if (renames.length > 0) {
-        await cascadeRenameKamarInDatabase(renames);
+        await cascadeRenameKamarInDatabase(renames, kodeUnit);
       }
       writeExtendedLocal(ext);
       notifyPengaturanUpdated();
@@ -1655,7 +1716,7 @@ export default function PengaturanPage() {
     }
 
     const cascadeResult =
-      renames.length > 0 ? await cascadeRenameKamarInDatabase(renames) : { updatedTables: [], failedTables: [] };
+      renames.length > 0 ? await cascadeRenameKamarInDatabase(renames, kodeUnit) : { updatedTables: [], failedTables: [] };
 
     writeExtendedLocal(ext);
     notifyPengaturanUpdated();
@@ -2092,6 +2153,10 @@ export default function PengaturanPage() {
           formData={formData}
           section={activeTab === 'operasional' ? 'kamar' : activeTab}
           savingKamar={savingKamar}
+          sisaKuotaPromo={sisaKuotaPromo}
+          activeUnitKode={kodeUnit || undefined}
+          onUpdateSisaKuotaPromo={setSisaKuotaPromo}
+          onToast={showToast}
           onPersistKamarList={handlePersistKamarList}
           onUpdateAturan={(updater) => {
             setFormData((prev) => ({
@@ -2156,6 +2221,7 @@ export default function PengaturanPage() {
                   const reverted = JSON.parse(savedSnapshot) as PengaturanFormState;
                   setFormData(reverted);
                   setPsbPaketList(JSON.parse(savedPaketSnapshot) as PsbPaketCustom[]);
+                  setSisaKuotaPromo(savedSisaKuotaPromo);
                   applyThemeToDocument(reverted.aturan_operasional.tema, {
                     logoUrl: reverted.logo_url,
                   });

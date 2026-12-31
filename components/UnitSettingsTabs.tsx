@@ -21,7 +21,6 @@ import { supabase } from '@/lib/supabase';
 import { CustomDatePicker, CustomDropdown, ToggleSwitch } from '@/components/ui';
 import { useUnitConfig } from '@/components/UnitConfigProvider';
 import {
-  ACTIVE_UNIT_KODE,
   buildDefaultDivisiSeed,
   buildDefaultDompetSeed,
   buildDefaultPosPembayaranSeed,
@@ -120,7 +119,7 @@ export function ModulAktifUnitTab({ isSuperAdmin, onToast }: ModulAktifUnitTabPr
   };
 
   const handleSave = async () => {
-    if (!isSuperAdmin) return;
+    if (!isSuperAdmin || !kodeUnit) return;
     setSaving(true);
     try {
       const updatedAt = new Date().toISOString();
@@ -130,7 +129,7 @@ export function ModulAktifUnitTab({ isSuperAdmin, onToast }: ModulAktifUnitTabPr
           modul_aktif: draft,
           updated_at: updatedAt,
         })
-        .eq('kode_unit', ACTIVE_UNIT_KODE)
+        .eq('kode_unit', kodeUnit)
         .select('kode_unit, nama_asrama, jenjang, gender, aktif, modul_aktif, created_at, updated_at');
 
       if (updateError) {
@@ -146,8 +145,8 @@ export function ModulAktifUnitTab({ isSuperAdmin, onToast }: ModulAktifUnitTabPr
           .from('master_unit_asrama')
           .upsert(
             {
-              kode_unit: ACTIVE_UNIT_KODE,
-              nama_asrama: namaUnit || getUnitDisplayName(ACTIVE_UNIT_KODE),
+              kode_unit: kodeUnit,
+              nama_asrama: namaUnit || getUnitDisplayName(kodeUnit),
               aktif: true,
               modul_aktif: draft,
               updated_at: updatedAt,
@@ -165,7 +164,7 @@ export function ModulAktifUnitTab({ isSuperAdmin, onToast }: ModulAktifUnitTabPr
       }
 
       setModulAktifLocal(draft);
-      dispatchUnitConfigUpdated(draft);
+      dispatchUnitConfigUpdated(draft, kodeUnit);
       await refreshUnitConfig();
       onToast(
         'success',
@@ -299,7 +298,7 @@ interface SusunanDivisiTabProps {
 }
 
 export function SusunanDivisiTab({ isSuperAdmin, onToast }: SusunanDivisiTabProps) {
-  const { namaUnit } = useUnitConfig();
+  const { kodeUnit, namaUnit } = useUnitConfig();
   const [rows, setRows] = useState<MasterDivisiItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [tableMissing, setTableMissing] = useState(false);
@@ -318,18 +317,23 @@ export function SusunanDivisiTab({ isSuperAdmin, onToast }: SusunanDivisiTabProp
   });
 
   const loadDivisi = useCallback(async () => {
+    if (!kodeUnit) {
+      setRows([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const { data, error } = await supabase
         .from('master_divisi')
         .select('*')
-        .eq('kode_unit', ACTIVE_UNIT_KODE)
+        .eq('kode_unit', kodeUnit)
         .order('urutan_tampil', { ascending: true });
 
       if (error) {
         if (isMissingTableError(error)) {
           setTableMissing(true);
-          setRows(buildDefaultDivisiSeed(ACTIVE_UNIT_KODE));
+          setRows(buildDefaultDivisiSeed(kodeUnit));
         } else {
           onToast('error', 'Gagal memuat susunan divisi: ' + error.message);
         }
@@ -341,7 +345,7 @@ export function SusunanDivisiTab({ isSuperAdmin, onToast }: SusunanDivisiTabProp
     } finally {
       setLoading(false);
     }
-  }, [onToast]);
+  }, [kodeUnit, onToast]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -384,7 +388,7 @@ export function SusunanDivisiTab({ isSuperAdmin, onToast }: SusunanDivisiTabProp
     setSaving(true);
     try {
       const payload = {
-        kode_unit: ACTIVE_UNIT_KODE,
+        kode_unit: kodeUnit,
         nama_divisi: form.nama_divisi.trim(),
         kelompok: form.kelompok,
         kode_modul_akses: form.kode_modul_akses || null,
@@ -467,7 +471,7 @@ export function SusunanDivisiTab({ isSuperAdmin, onToast }: SusunanDivisiTabProp
               Susunan Divisi &amp; Struktur Pengurus ({namaUnit})
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Unit aktif: <span className="font-mono font-semibold text-slate-700">{ACTIVE_UNIT_KODE}</span> &middot; Atur nama divisi, kelompok struktur, kaitan modul akses, urutan tampil, dan perhitungan pengurus aktif.
+              Unit aktif: <span className="font-mono font-semibold text-slate-700">{kodeUnit}</span> &middot; Atur nama divisi, kelompok struktur, kaitan modul akses, urutan tampil, dan perhitungan pengurus aktif.
             </p>
           </div>
           {isSuperAdmin && !tableMissing && (
@@ -789,7 +793,7 @@ export function DompetPosPembayaranTab({
   onRefreshLegacyMaster,
   onToast,
 }: DompetPosPembayaranTabProps) {
-  const { namaUnit } = useUnitConfig();
+  const { kodeUnit, namaUnit } = useUnitConfig();
   const [dompetList, setDompetList] = useState<MasterDompetItem[]>([]);
   const [posList, setPosList] = useState<MasterPosPembayaranItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -834,20 +838,26 @@ export function DompetPosPembayaranTab({
   const [editPosSinkron, setEditPosSinkron] = useState<KodeSinkronAkademik>('');
 
   const loadData = useCallback(async () => {
+    if (!kodeUnit) {
+      setDompetList([]);
+      setPosList([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const [dompetRes, posRes] = await Promise.all([
         supabase
           .from('master_dompet')
           .select('*')
-          .eq('kode_unit', ACTIVE_UNIT_KODE)
+          .eq('kode_unit', kodeUnit)
           .order('urutan_tampil', { ascending: true }),
         supabase
           .from('master_pos_pembayaran')
           .select(
             'id, kode_unit, dompet_id, nama_item, jenis_tagihan, nominal_default, wajib_ndalem, kode_sinkron_akademik, aktif, created_at, updated_at'
           )
-          .eq('kode_unit', ACTIVE_UNIT_KODE)
+          .eq('kode_unit', kodeUnit)
           .order('created_at', { ascending: true }),
       ]);
 
@@ -857,7 +867,7 @@ export function DompetPosPembayaranTab({
           message: String(dompetRes.error.message || 'Unknown Supabase error'),
         });
         setDompetTableMissing(true);
-        setDompetList(buildDefaultDompetSeed(ACTIVE_UNIT_KODE));
+        setDompetList(buildDefaultDompetSeed(kodeUnit));
       } else {
         setDompetError(null);
         setDompetTableMissing(false);
@@ -870,7 +880,7 @@ export function DompetPosPembayaranTab({
           message: String(posRes.error.message || 'Unknown Supabase error'),
         });
         setPosTableMissing(true);
-        setPosList(buildDefaultPosPembayaranSeed(ACTIVE_UNIT_KODE));
+        setPosList(buildDefaultPosPembayaranSeed(kodeUnit));
       } else {
         setPosError(null);
         setPosTableMissing(false);
@@ -883,7 +893,7 @@ export function DompetPosPembayaranTab({
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [kodeUnit]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -945,7 +955,7 @@ export function DompetPosPembayaranTab({
     setSaving(true);
     try {
       const payload = {
-        kode_unit: ACTIVE_UNIT_KODE,
+        kode_unit: kodeUnit,
         kode_dompet: editingDompet?.kode_dompet || slugifyKode(dompetForm.nama_dompet, 'dompet'),
         nama_dompet: dompetForm.nama_dompet.trim(),
         jenis: dompetForm.jenis,
@@ -1009,7 +1019,7 @@ export function DompetPosPembayaranTab({
 
       const { error: posErr } = await supabase.from('master_pos_pembayaran').insert([
         {
-          kode_unit: ACTIVE_UNIT_KODE,
+          kode_unit: kodeUnit,
           dompet_id: posForm.dompet_id || null,
           nama_item: posForm.nama_item.trim(),
           jenis_tagihan: posForm.jenis_tagihan,
@@ -1248,7 +1258,7 @@ export function DompetPosPembayaranTab({
               a. Kelola Dompet ({namaUnit})
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Atur kas tunai dan rekening bank tujuan penerimaan unit <span className="font-mono font-semibold">{ACTIVE_UNIT_KODE}</span>.
+              Atur kas tunai dan rekening bank tujuan penerimaan unit <span className="font-mono font-semibold">{kodeUnit}</span>.
             </p>
           </div>
           {canManage && !dompetTableMissing && (

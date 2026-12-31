@@ -12,7 +12,6 @@ import * as XLSX from 'xlsx';
 import {
   DEFAULT_KAMAR_MASTER,
   DEFAULT_SKEMA_PENDAFTARAN,
-  generateNextNisForYear,
   getDynamicTodayIsoWib,
   hitungRincianPendaftaran,
   isMissingColumnError,
@@ -22,6 +21,8 @@ import {
   type SkemaPendaftaranConfig,
 } from '@/lib/pengaturan';
 import { buildSantriExcelImportPlan } from '@/lib/santri-excel';
+import { requestNextGlobalNis } from '@/lib/identifiers';
+import { getUnitDisplayName } from '@/lib/unit';
 import { TransparencyBanner, maskIdentityNumber, useAuth } from '@/lib/auth';
 import { CustomDatePicker, CustomDropdown } from '@/components/ui';
 
@@ -32,7 +33,7 @@ const ALLOWED_DB_COLUMNS = [
   'status_ibu', 'nama_ibu', 'nik_ibu', 'pendidikan_ibu', 'pekerjaan_ibu', 'penghasilan_ibu', 'no_wa_ibu',
   'nama_wali', 'nik_wali', 'pendidikan_wali', 'pekerjaan_wali', 'no_wa_wali',
   'alamat_jalan', 'rt', 'rw', 'desa', 'kecamatan', 'kabupaten', 'provinsi', 'kode_pos',
-  'status', 'foto_url', 'unit_asrama', 'paket_pendaftaran', 'nominal_pendaftaran',
+  'status', 'foto_url', 'unit_asrama', 'kode_unit_asrama', 'paket_pendaftaran', 'nominal_pendaftaran',
   'total_biaya_pendaftaran', 'dp_terbayar', 'catatan_keringanan'
 ];
 
@@ -177,7 +178,7 @@ function formatTanggalIndo(dateStr?: string) {
 }
 
 export default function DataSantriPage() {
-  const { canEditModule, canViewSensitiveSantri } = useAuth();
+  const { canEditModule, canViewSensitiveSantri, activeUnit } = useAuth();
   const canEditSantri = canEditModule('santri');
   const [santriList, setSantriList] = useState<SantriRow[]>([]);
   const [pengaturan, setPengaturan] = useState<PengaturanSantriState>({
@@ -261,9 +262,7 @@ export default function DataSantriPage() {
   const [editFormData, setEditFormData] = useState<Partial<SantriRow>>({});
   const [waliSamaAyah, setWaliSamaAyah] = useState(true);
 
-  const nextNisPreview = todayStr
-    ? generateNextNisForYear(formData.tgl_masuk || todayStr, santriList, 1)
-    : '...';
+  const nextNisPreview = 'Otomatis (Global)';
 
   const maskRowIfRestricted = (row: SantriRow): SantriRow => {
     if (canViewSensitiveSantri) return row;
@@ -278,15 +277,25 @@ export default function DataSantriPage() {
   };
 
   const fetchSantri = async () => {
+    if (!activeUnit) {
+      setSantriList([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setFetchError(null);
     try {
       const viewRes = await supabase
         .from('v_santri_aman')
         .select('*')
+        .eq('kode_unit_asrama', activeUnit)
         .order('nis', { ascending: true });
       const { data, error } = viewRes.error
-        ? await supabase.from('santri').select('*').order('nis', { ascending: true })
+        ? await supabase
+            .from('santri')
+            .select('*')
+            .eq('kode_unit_asrama', activeUnit)
+            .order('nis', { ascending: true })
         : viewRes;
       if (error) {
         setFetchError(error.message || 'Gagal mengambil data santri dari Supabase.');
@@ -304,9 +313,14 @@ export default function DataSantriPage() {
   };
 
   const fetchPengaturan = async () => {
+    if (!activeUnit) return;
     try {
       const localExt = readExtendedLocal();
-      const { data } = await supabase.from('pengaturan_aplikasi').select('*').eq('id', 1).maybeSingle();
+      const { data } = await supabase
+        .from('pengaturan_aplikasi')
+        .select('*')
+        .eq('kode_unit', activeUnit)
+        .maybeSingle();
       if (data) {
         setPengaturan((prev) => ({ ...prev, ...(data as Partial<PengaturanSantriState>) }));
       }
@@ -333,19 +347,23 @@ export default function DataSantriPage() {
       const currentDate = getDynamicTodayIsoWib();
       setTodayStr(currentDate);
       setFormData((prev) => ({ ...prev, tgl_masuk: prev.tgl_masuk || currentDate }));
-      void fetchSantri();
-      void fetchPengaturan();
+      if (activeUnit) {
+        void fetchSantri();
+        void fetchPengaturan();
+      }
     }, 0);
     const unsub = subscribePengaturanUpdated(() => {
-      void fetchPengaturan();
-      void fetchSantri();
+      if (activeUnit) {
+        void fetchPengaturan();
+        void fetchSantri();
+      }
     });
     return () => {
       clearTimeout(timer);
       unsub();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canViewSensitiveSantri]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeUnit, canViewSensitiveSantri]);
 
   const rincianReguler = useMemo(
     () =>
@@ -486,7 +504,13 @@ export default function DataSantriPage() {
 
     setSaving(true);
     const tglMasukFinal = formData.tgl_masuk || todayStr;
-    const assignedNis = generateNextNisForYear(tglMasukFinal, santriList, 1);
+    const nisRes = await requestNextGlobalNis(tglMasukFinal);
+    if (!nisRes.nis) {
+      setSaving(false);
+      showToast('error', 'Gagal Menerbitkan NIS Global', nisRes.error || 'Counter NIS database belum tersedia.');
+      return;
+    }
+    const assignedNis = nisRes.nis;
     const rincianFinal = hitungRincianPendaftaran({
       paket: formData.paket_pendaftaran === 'vip' ? 'vip' : 'reguler',
       jumlahPendaftarSaatIni: santriList.length,
@@ -507,7 +531,8 @@ export default function DataSantriPage() {
       nis: assignedNis,
       no_wa_ayah: formData.no_wa_wali,
       status: 'aktif',
-      unit_asrama: 'Induk Putra'
+      unit_asrama: getUnitDisplayName(activeUnit),
+      kode_unit_asrama: activeUnit,
     });
 
     let insertRes = await supabase.from('santri').insert([payload]).select().single();
@@ -707,6 +732,8 @@ export default function DataSantriPage() {
           existingSantriList: santriList,
           skemaPendaftaran,
           todayStr: todayStr || getDynamicTodayIsoWib(),
+          kodeUnit: activeUnit,
+          namaUnit: getUnitDisplayName(activeUnit),
         });
 
         if (plan.total === 0) {
@@ -716,9 +743,27 @@ export default function DataSantriPage() {
         }
 
         if (plan.inserts.length > 0) {
+          const preparedInserts: Record<string, unknown>[] = [];
+          for (const item of plan.inserts) {
+            const payload: Record<string, unknown> = {
+              ...item.payload,
+              kode_unit_asrama: activeUnit,
+              unit_asrama: getUnitDisplayName(activeUnit),
+            };
+            if (!String(payload.nis || '').trim()) {
+              const nisRes = await requestNextGlobalNis(String(payload.tgl_masuk || todayStr || getDynamicTodayIsoWib()));
+              if (!nisRes.nis) {
+                setImporting(false);
+                showToast('error', 'Gagal Menerbitkan NIS Global', nisRes.error || 'Counter NIS database belum tersedia.');
+                return;
+              }
+              payload.nis = nisRes.nis;
+            }
+            preparedInserts.push(payload);
+          }
           const { error: insertErr } = await supabase
             .from('santri')
-            .insert(plan.inserts.map((i) => i.payload));
+            .insert(preparedInserts);
           if (insertErr) {
             setImporting(false);
             showToast('error', 'Gagal Menambah Santri Baru', insertErr.message);
@@ -730,7 +775,8 @@ export default function DataSantriPage() {
           const { error: updErr } = await supabase
             .from('santri')
             .update(upd.payload)
-            .eq('id', upd.id);
+            .eq('id', upd.id)
+            .eq('kode_unit_asrama', activeUnit);
           if (updErr) {
             setImporting(false);
             showToast('error', `Gagal Memperbarui NIS ${upd.nis}`, updErr.message);

@@ -284,7 +284,8 @@ test('buildSantriExcelImportPlan memperbarui data EMIS berdasarkan NIS tanpa men
   assert.equal(plan.updates[0].payload.nisn, '991234567');
 
   assert.equal(plan.inserts.length, 1);
-  assert.equal(plan.inserts[0].nis, '260001');
+  // Baris baru tanpa NIS dibiarkan kosong agar diterbitkan secara atomik oleh RPC generate_next_nis di database
+  assert.equal(plan.inserts[0].nis, '');
   assert.equal(plan.inserts[0].payload.nama_lengkap, 'Santri Mutasi Baru');
 });
 

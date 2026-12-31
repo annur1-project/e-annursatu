@@ -33,14 +33,18 @@ function isSkippableSchemaError(err: { code?: string; message?: string } | null 
  * Mengambil pengaturan operasional terbaru langsung dari Supabase (`pengaturan_aplikasi.id = 1`)
  * dengan fallback aman ke cache lokal jika kolom belum tersedia atau jaringan bermasalah.
  */
-export async function fetchLiveAturanOperasional(): Promise<AturanOperasional> {
+export async function fetchLiveAturanOperasional(kodeUnit?: string): Promise<AturanOperasional> {
   const localExt = readExtendedLocal();
   try {
-    const { data, error } = await supabase
+    let query = supabase
       .from('pengaturan_aplikasi')
-      .select('aturan_operasional')
-      .eq('id', 1)
-      .maybeSingle();
+      .select('aturan_operasional');
+    if (kodeUnit) {
+      query = query.eq('kode_unit', kodeUnit);
+    } else {
+      query = query.limit(1);
+    }
+    const { data, error } = await query.maybeSingle();
 
     if (!error && data && typeof data === 'object' && 'aturan_operasional' in data) {
       const raw = (data as { aturan_operasional?: unknown }).aturan_operasional;
@@ -59,7 +63,8 @@ export async function fetchLiveAturanOperasional(): Promise<AturanOperasional> {
  * teks nama kamar tanpa mengubah skema database Supabase.
  */
 export async function cascadeRenameKamarInDatabase(
-  renames: KamarRenameEntry[]
+  renames: KamarRenameEntry[],
+  kodeUnit?: string
 ): Promise<CascadeKamarResult> {
   const validRenames = renames
     .map((r) => ({ from: r.from.trim(), to: r.to.trim() }))
@@ -72,25 +77,29 @@ export async function cascadeRenameKamarInDatabase(
   const updatedTables = new Set<string>();
   const failedTables = new Set<string>();
 
-  const directColumnTargets: Array<{ table: string; column: string }> = [
-    { table: 'santri', column: 'kamar' },
-    { table: 'kebersihan_jadwal', column: 'kamar' },
-    { table: 'laundry_catatan', column: 'kamar' },
-    { table: 'sarpras_inventaris', column: 'lokasi' },
-    { table: 'sarpras_laporan', column: 'lokasi' },
-    { table: 'izin_pulang', column: 'kamar' },
-    { table: 'keamanan_pelanggaran', column: 'kamar' },
-    { table: 'santri_sakit', column: 'kamar' },
-    { table: 'psb_pendaftaran', column: 'kamar' },
+  const directColumnTargets: Array<{ table: string; column: string; unitCol: 'kode_unit' | 'kode_unit_asrama' }> = [
+    { table: 'santri', column: 'kamar', unitCol: 'kode_unit_asrama' },
+    { table: 'kebersihan_jadwal', column: 'kamar', unitCol: 'kode_unit' },
+    { table: 'laundry_catatan', column: 'kamar', unitCol: 'kode_unit' },
+    { table: 'sarpras_inventaris', column: 'lokasi', unitCol: 'kode_unit' },
+    { table: 'sarpras_laporan', column: 'lokasi', unitCol: 'kode_unit' },
+    { table: 'izin_pulang', column: 'kamar', unitCol: 'kode_unit' },
+    { table: 'keamanan_pelanggaran', column: 'kamar', unitCol: 'kode_unit' },
+    { table: 'santri_sakit', column: 'kamar', unitCol: 'kode_unit' },
+    { table: 'psb_pendaftaran', column: 'kamar_rencana', unitCol: 'kode_unit' },
   ];
 
   for (const target of directColumnTargets) {
     for (const rename of validRenames) {
       try {
-        const { error } = await supabase
+        let query = supabase
           .from(target.table)
           .update({ [target.column]: rename.to })
           .eq(target.column, rename.from);
+        if (kodeUnit) {
+          query = query.eq(target.unitCol, kodeUnit);
+        }
+        const { error } = await query;
 
         if (error) {
           if (!isSkippableSchemaError(error)) {

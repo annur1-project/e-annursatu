@@ -62,7 +62,7 @@ interface CombinedAgendaDisplay {
 }
 
 export default function KalenderPage() {
-  const { canEditModule } = useAuth();
+  const { canEditModule, activeUnit } = useAuth();
   const canEdit = canEditModule('kalender');
 
   const [todayIso, setTodayIso] = useState<string>('');
@@ -129,13 +129,14 @@ export default function KalenderPage() {
   }, []);
 
   const loadAll = useCallback(async (isManual = false) => {
+    if (!activeUnit) return;
     if (isManual) setRefreshing(true);
     try {
       const localExt = readExtendedLocal();
       const [pengaturanRes, kustomRows, kegiatanRows] = await Promise.all([
-        supabase.from('pengaturan_aplikasi').select('*').eq('id', 1).maybeSingle(),
-        fetchKalenderAgenda(),
-        fetchKegiatanAgenda(),
+        supabase.from('pengaturan_aplikasi').select('*').eq('kode_unit', activeUnit).maybeSingle(),
+        fetchKalenderAgenda(activeUnit),
+        fetchKegiatanAgenda(activeUnit),
       ]);
 
       const row = pengaturanRes.data as Record<string, unknown> | null;
@@ -154,7 +155,7 @@ export default function KalenderPage() {
     } finally {
       if (isManual) setRefreshing(false);
     }
-  }, [showToast]);
+  }, [activeUnit, showToast]);
 
   useEffect(() => {
     void loadAll(false);
@@ -368,7 +369,7 @@ export default function KalenderPage() {
         catatan: formCatatan.trim(),
         created_at: new Date().toISOString(),
       };
-      await saveKalenderAgenda(item, false);
+      await saveKalenderAgenda(item, false, activeUnit);
       setAgendaKustom((prev) => [...prev, item]);
       const parts = parseIsoParts(targetTanggal);
       setSelectedIso(targetTanggal);
@@ -388,7 +389,7 @@ export default function KalenderPage() {
   const handleConfirmDeleteAgenda = async () => {
     if (!canEdit || !deleteTarget) return;
     try {
-      await deleteKalenderAgenda(deleteTarget.id);
+      await deleteKalenderAgenda(deleteTarget.id, activeUnit);
       setAgendaKustom((prev) => prev.filter((a) => a.id !== deleteTarget.id));
       showToast('Agenda berhasil dihapus', 'success');
     } catch {

@@ -7,6 +7,7 @@ import {
   Building2,
   Calendar,
   Check,
+  Copy,
   CreditCard,
   Edit3,
   GraduationCap,
@@ -32,6 +33,7 @@ import {
   X,
 } from 'lucide-react';
 import { CustomDropdown, ToggleSwitch } from '@/components/ui';
+import { getUnitDisplayName, toUnitUrlSlug } from '@/lib/unit';
 import {
   addKamarItem,
   computeTotalSaldoAwal,
@@ -1109,6 +1111,10 @@ interface AturanDivisiTabProps {
   formData: PengaturanFormState;
   section?: 'all' | 'kamar' | 'perizinan' | 'keamanan_jadwal' | 'profil_psb';
   savingKamar?: boolean;
+  sisaKuotaPromo?: number;
+  activeUnitKode?: string;
+  onUpdateSisaKuotaPromo?: (val: number) => void;
+  onToast?: (type: 'success' | 'error', msg: string) => void;
   onPersistKamarList?: (nextList: string[], successMsg?: string) => Promise<void> | void;
   onUpdateAturan: (updater: (prev: PengaturanFormState['aturan_operasional']) => PengaturanFormState['aturan_operasional']) => void;
 }
@@ -1117,6 +1123,10 @@ export function AturanDivisiTab({
   formData,
   section = 'all',
   savingKamar = false,
+  sisaKuotaPromo = 0,
+  activeUnitKode,
+  onUpdateSisaKuotaPromo,
+  onToast,
   onPersistKamarList,
   onUpdateAturan,
 }: AturanDivisiTabProps) {
@@ -1621,8 +1631,77 @@ export function AturanDivisiTab({
             })
             .filter((item) => item.waktu || item.kegiatan);
 
+        const unitSlug = toUnitUrlSlug(activeUnitKode || 'induk_putra');
+        const unitLabel = getUnitDisplayName(activeUnitKode || 'induk_putra');
+        const origin =
+          typeof window !== 'undefined' && window.location.origin
+            ? window.location.origin
+            : 'https://siap.annur1.web.id';
+        const unitDaftarUrl = `${origin}/daftar/${unitSlug}`;
+
         return (
-          <section className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-5">
+          <div className="space-y-4">
+            <section className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
+              <div className="border-b border-slate-100 pb-3">
+                <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 siap-text-accent shrink-0" />
+                  Sisa Kuota Promo &amp; Link Pendaftaran ({unitLabel})
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Kuota ini otomatis berkurang 1 setiap kali ada pendaftar baru masuk melalui link unit {unitLabel}.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                <div>
+                  <label htmlFor="sisa_kuota_promo" className="font-semibold text-slate-700 block mb-1.5">
+                    Sisa Kuota Promo (Free Uang Pangkal)
+                  </label>
+                  <input
+                    id="sisa_kuota_promo"
+                    type="number"
+                    min={0}
+                    inputMode="numeric"
+                    value={Number.isFinite(sisaKuotaPromo) ? sisaKuotaPromo : 0}
+                    onChange={(e) => {
+                      const next = Math.max(0, Math.floor(Number(e.target.value) || 0));
+                      onUpdateSisaKuotaPromo?.(next);
+                    }}
+                    className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-900 tabular-nums"
+                  />
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    Tekan <strong>Simpan Pengaturan</strong> untuk menyimpan kuota unit {unitLabel}.
+                  </p>
+                </div>
+
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1.5">
+                    Link Pendaftaran Mandiri Unit {unitLabel}
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      readOnly
+                      value={unitDaftarUrl}
+                      className="flex-1 min-w-0 px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-700 truncate"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(unitDaftarUrl);
+                        onToast?.('success', `Link pendaftaran ${unitLabel} berhasil disalin!`);
+                      }}
+                      className="min-h-[42px] px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                      Salin Link
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
               <div>
                 <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
@@ -1795,7 +1874,8 @@ export function AturanDivisiTab({
                 />
               </div>
             </div>
-          </section>
+            </section>
+          </div>
         );
       })()}
     </div>

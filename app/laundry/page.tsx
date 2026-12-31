@@ -95,7 +95,7 @@ interface QuickInputDraft {
 }
 
 export default function LaundryPage() {
-  const { canEditModule } = useAuth();
+  const { canEditModule, activeUnit } = useAuth();
   const canEdit = canEditModule('laundry');
 
   const [activeTab, setActiveTab] = useState<MainTab>('harian');
@@ -147,11 +147,14 @@ export default function LaundryPage() {
   );
 
   const loadAllData = useCallback(async () => {
+    if (!activeUnit) {
+      return { jdw: [] as LaundryJadwalKamar[], ctt: [] as LaundryCatatanItem[], kmr: [] as string[], liburKey: 'jumat' as HariLaundryKey };
+    }
     const [{ data: pengRow }, jdw, ctt, kmr] = await Promise.all([
-      supabase.from('pengaturan_aplikasi').select('aturan_operasional').eq('id', 1).maybeSingle(),
-      fetchLaundryJadwal(),
-      fetchLaundryCatatan(),
-      fetchAllKamarOptions(),
+      supabase.from('pengaturan_aplikasi').select('aturan_operasional').eq('kode_unit', activeUnit).maybeSingle(),
+      fetchLaundryJadwal(activeUnit),
+      fetchLaundryCatatan(activeUnit),
+      fetchAllKamarOptions(activeUnit),
     ]);
     const localExt = readExtendedLocal();
     const mergedAturan = mergeAturanOperasional(
@@ -160,7 +163,7 @@ export default function LaundryPage() {
     );
     const liburKey = normalizeHariLiburToKey(mergedAturan.jadwal.hari_libur_laundry);
     return { jdw, ctt, kmr, liburKey };
-  }, []);
+  }, [activeUnit]);
 
   useEffect(() => {
     let active = true;
@@ -350,7 +353,7 @@ export default function LaundryPage() {
         updated_at: nowIso,
         created_at: nowIso,
       };
-      const saved = await saveLaundryCatatanRow(newItem, false);
+      const saved = await saveLaundryCatatanRow(newItem, false, activeUnit);
       setCatatanList((prev) => [saved, ...prev]);
       setQuickDrafts((prev) => {
         const next = { ...prev };
@@ -395,7 +398,7 @@ export default function LaundryPage() {
         updated_at: nowIso,
         created_at: nowIso,
       };
-      const saved = await saveLaundryCatatanRow(newItem, false);
+      const saved = await saveLaundryCatatanRow(newItem, false, activeUnit);
       setCatatanList((prev) => [saved, ...prev]);
       setSusulanJumlah('');
       setSusulanCatatan('');
@@ -417,7 +420,7 @@ export default function LaundryPage() {
     };
     setSavingId(item.id);
     try {
-      const saved = await saveLaundryCatatanRow(updated, true);
+      const saved = await saveLaundryCatatanRow(updated, true, activeUnit);
       setCatatanList((prev) => prev.map((r) => (r.id === saved.id ? saved : r)));
       pushToast(
         'success',
@@ -449,7 +452,7 @@ export default function LaundryPage() {
     };
     setSavingId(item.id);
     try {
-      const saved = await saveLaundryCatatanRow(updated, true);
+      const saved = await saveLaundryCatatanRow(updated, true, activeUnit);
       setCatatanList((prev) => prev.map((r) => (r.id === saved.id ? saved : r)));
       pushToast('success', 'Perubahan Disimpan', `Kamar ${item.kamar} diperbarui (${qty} pcs).`);
     } finally {
@@ -472,7 +475,7 @@ export default function LaundryPage() {
         jam_selesai: nowHm,
         updated_at: nowIso,
       };
-      await saveLaundryCatatanRow(upd, true);
+      await saveLaundryCatatanRow(upd, true, activeUnit);
       updatedMap.set(upd.id, upd);
     }
     setCatatanList((prev) => prev.map((r) => updatedMap.get(r.id) || r));
@@ -482,7 +485,7 @@ export default function LaundryPage() {
   // Hapus catatan
   const handleConfirmDelete = async () => {
     if (!canEdit || !deleteConfirm) return;
-    await deleteLaundryCatatanRow(deleteConfirm.id);
+    await deleteLaundryCatatanRow(deleteConfirm.id, activeUnit);
     setCatatanList((prev) => prev.filter((r) => r.id !== deleteConfirm.id));
     pushToast('info', 'Catatan Dihapus', `Setoran Kamar ${deleteConfirm.kamar} telah dihapus.`);
     setDeleteConfirm(null);
@@ -521,7 +524,7 @@ export default function LaundryPage() {
       kamar_list: modalKamarSelection,
       updated_at: new Date().toISOString(),
     };
-    const saved = await saveLaundryJadwalDay(updated);
+    const saved = await saveLaundryJadwalDay(updated, activeUnit);
     setJadwalList((prev) => {
       const exists = prev.some((j) => j.hari_key === saved.hari_key);
       return exists

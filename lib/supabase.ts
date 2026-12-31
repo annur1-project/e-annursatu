@@ -5,6 +5,8 @@ import {
   buildDefaultDompetSeed,
   buildDefaultPosPembayaranSeed,
   DEFAULT_MODUL_AKTIF,
+  getUnitShortCode,
+  normalizeUnitKode,
 } from './unit';
 
 type Row = Record<string, unknown>;
@@ -171,6 +173,7 @@ function createMockSupabaseClient(): SupabaseClient {
         id: 'unit-induk-putra',
         kode_unit: 'induk_putra',
         nama_unit: 'Induk Putra',
+        gender: 'putra',
         modul_aktif: { ...DEFAULT_MODUL_AKTIF },
         aktif: true,
         updated_at: nowIso,
@@ -179,6 +182,7 @@ function createMockSupabaseClient(): SupabaseClient {
         id: 'unit-al-burhany',
         kode_unit: 'al_burhany',
         nama_unit: 'Al-Burhany',
+        gender: 'putra',
         modul_aktif: { ...DEFAULT_MODUL_AKTIF },
         aktif: true,
         updated_at: nowIso,
@@ -187,6 +191,7 @@ function createMockSupabaseClient(): SupabaseClient {
         id: 'unit-az-zubaidah',
         kode_unit: 'az_zubaidah',
         nama_unit: 'Az-Zubaidah',
+        gender: 'putri',
         modul_aktif: { ...DEFAULT_MODUL_AKTIF },
         aktif: true,
         updated_at: nowIso,
@@ -199,6 +204,7 @@ function createMockSupabaseClient(): SupabaseClient {
       {
         id: 'mock-admin-id',
         role: 'super_admin',
+        kode_unit: 'induk_putra',
         nama_divisi: 'Bendahara & Admin Pondok',
         username: 'super.admin',
       },
@@ -206,7 +212,8 @@ function createMockSupabaseClient(): SupabaseClient {
     pengaturan_aplikasi: [
       {
         id: 1,
-        nama_pesantren: 'Pondok Pesantren An-Nur 1 Bululawang',
+        kode_unit: 'induk_putra',
+        nama_pesantren: 'Pondok Pesantren An-Nur 1 Bululawang (Induk Putra)',
         alamat_lengkap: 'Jl. Diponegoro IV / 2-6 Bululawang, Kab. Malang, Jawa Timur',
         no_telepon: '085604551562',
         email_resmi: 'annur1bululawang@gmail.com',
@@ -227,6 +234,61 @@ function createMockSupabaseClient(): SupabaseClient {
         saldo_awal_operasional: 24500000,
         saldo_awal_kas_pondok: 8200000,
         saldo_awal_mda: 1840000,
+        sisa_kuota_promo: 23,
+        updated_at: nowIso,
+      },
+      {
+        id: 2,
+        kode_unit: 'al_burhany',
+        nama_pesantren: 'Asrama Al-Burhany - An-Nur 1 Bululawang',
+        alamat_lengkap: 'Jl. Diponegoro IV / 2-6 Bululawang, Kab. Malang, Jawa Timur',
+        no_telepon: '085604551562',
+        email_resmi: 'alburhany@annur1.web.id',
+        slogan: "Mencetak Generasi Qur'ani, Berakhlakul Karimah, dan Berwawasan Luas",
+        logo_url: '',
+        logo_watermark_url: '',
+        stempel_url: '',
+        nama_pengasuh: 'Dr. KH. A. Fahrur Rozi',
+        ttd_pengasuh_url: '',
+        nama_kepala_pondok: '',
+        ttd_kepala_pondok_url: '',
+        nama_sekretaris: '',
+        ttd_sekretaris_url: '',
+        nama_bendahara: '',
+        ttd_bendahara_url: '',
+        jatuh_tempo_tanggal: 10,
+        saldo_awal_pendaftaran: 0,
+        saldo_awal_operasional: 0,
+        saldo_awal_kas_pondok: 0,
+        saldo_awal_mda: 0,
+        sisa_kuota_promo: 23,
+        updated_at: nowIso,
+      },
+      {
+        id: 3,
+        kode_unit: 'az_zubaidah',
+        nama_pesantren: 'Asrama Az-Zubaidah - An-Nur 1 Bululawang',
+        alamat_lengkap: 'Jl. Diponegoro IV / 2-6 Bululawang, Kab. Malang, Jawa Timur',
+        no_telepon: '085604551562',
+        email_resmi: 'azzubaidah@annur1.web.id',
+        slogan: "Mencetak Generasi Qur'ani, Berakhlakul Karimah, dan Berwawasan Luas",
+        logo_url: '',
+        logo_watermark_url: '',
+        stempel_url: '',
+        nama_pengasuh: 'Dr. KH. A. Fahrur Rozi',
+        ttd_pengasuh_url: '',
+        nama_kepala_pondok: '',
+        ttd_kepala_pondok_url: '',
+        nama_sekretaris: '',
+        ttd_sekretaris_url: '',
+        nama_bendahara: '',
+        ttd_bendahara_url: '',
+        jatuh_tempo_tanggal: 10,
+        saldo_awal_pendaftaran: 0,
+        saldo_awal_operasional: 0,
+        saldo_awal_kas_pondok: 0,
+        saldo_awal_mda: 0,
+        sisa_kuota_promo: 23,
         updated_at: nowIso,
       },
     ],
@@ -423,6 +485,7 @@ function createMockSupabaseClient(): SupabaseClient {
         provinsi: 'JAWA TIMUR',
         kode_pos: '65171',
         unit_asrama: 'Induk Putra',
+        kode_unit_asrama: 'induk_putra',
       },
       {
         id: 'santri-2',
@@ -449,6 +512,7 @@ function createMockSupabaseClient(): SupabaseClient {
         provinsi: 'JAWA TIMUR',
         kode_pos: '65171',
         unit_asrama: 'Induk Putra',
+        kode_unit_asrama: 'induk_putra',
       },
       {
         id: 'santri-3',
@@ -470,6 +534,7 @@ function createMockSupabaseClient(): SupabaseClient {
         provinsi: 'JAWA TIMUR',
         kode_pos: '65171',
         unit_asrama: 'Induk Putra',
+        kode_unit_asrama: 'induk_putra',
       },
     ],
     pengurus: [
@@ -486,6 +551,7 @@ function createMockSupabaseClient(): SupabaseClient {
         catatan: 'Akun Super Admin Sistem',
         username: 'admin.utama',
         role: 'super_admin',
+        kode_unit_asrama: 'induk_putra',
         allowed_modules: null,
         auth_user_id: 'mock-user-admin-utama',
         must_change_password: false,
@@ -504,6 +570,7 @@ function createMockSupabaseClient(): SupabaseClient {
         catatan: null,
         username: 'pengasuh',
         role: 'pengurus',
+        kode_unit_asrama: 'induk_putra',
         allowed_modules: null,
         auth_user_id: 'mock-user-pengasuh',
         must_change_password: false,
@@ -522,6 +589,7 @@ function createMockSupabaseClient(): SupabaseClient {
         catatan: null,
         username: 'fajar.wahyudi',
         role: 'pengurus',
+        kode_unit_asrama: 'induk_putra',
         allowed_modules: null,
         auth_user_id: 'mock-user-fajar',
         must_change_password: false,
@@ -540,6 +608,7 @@ function createMockSupabaseClient(): SupabaseClient {
         catatan: null,
         username: 'sayid.ali',
         role: 'pengurus',
+        kode_unit_asrama: 'induk_putra',
         allowed_modules: null,
         auth_user_id: 'mock-user-sayid',
         must_change_password: false,
@@ -558,6 +627,7 @@ function createMockSupabaseClient(): SupabaseClient {
         catatan: null,
         username: 'ali.nur',
         role: 'pengurus',
+        kode_unit_asrama: 'induk_putra',
         allowed_modules: null,
         auth_user_id: 'mock-user-alinur',
         must_change_password: false,
@@ -681,22 +751,29 @@ function createMockSupabaseClient(): SupabaseClient {
       { Kelurahan: 'Sempalwadak', Kecamatan: 'Bululawang', Kabupaten: 'KAB. MALANG', Provinsi: 'JAWA TIMUR', 'Kode Pos': '65171' },
     ],
     kebersihan_area: [
-      { id: 'ka-1', nama_area: 'Musala & Tempat Wudhu', deskripsi: 'Lantai dalam musala, serambi, karpet, dan area wudhu', urutan: 1, aktif: true },
-      { id: 'ka-2', nama_area: 'Halaman Utama Pondok', deskripsi: 'Pelataran tengah, taman depan, dan jalur masuk utama', urutan: 2, aktif: true },
-      { id: 'ka-3', nama_area: 'Kamar Mandi & WC', deskripsi: 'Bak mandi, lantai kamar mandi, dan saluran air', urutan: 3, aktif: true },
-      { id: 'ka-4', nama_area: 'Selasar Asrama', deskripsi: 'Teras kamar lantai 1 & 2 serta tempat sandal', urutan: 4, aktif: true },
-      { id: 'ka-5', nama_area: 'Area Dapur & Ruang Makan', deskripsi: 'Meja makan santri, wastafel, dan tempat sampah', urutan: 5, aktif: true },
+      { id: 'ka-1', kode_unit: 'induk_putra', nama_area: 'Musala & Tempat Wudhu', deskripsi: 'Lantai dalam musala, serambi, karpet, dan area wudhu', urutan: 1, aktif: true },
+      { id: 'ka-2', kode_unit: 'induk_putra', nama_area: 'Halaman Utama Pondok', deskripsi: 'Pelataran tengah, taman depan, dan jalur masuk utama', urutan: 2, aktif: true },
+      { id: 'ka-3', kode_unit: 'induk_putra', nama_area: 'Kamar Mandi & WC', deskripsi: 'Bak mandi, lantai kamar mandi, dan saluran air', urutan: 3, aktif: true },
+      { id: 'ka-4', kode_unit: 'induk_putra', nama_area: 'Selasar Asrama', deskripsi: 'Teras kamar lantai 1 & 2 serta tempat sandal', urutan: 4, aktif: true },
+      { id: 'ka-5', kode_unit: 'induk_putra', nama_area: 'Area Dapur & Ruang Makan', deskripsi: 'Meja makan santri, wastafel, dan tempat sampah', urutan: 5, aktif: true },
     ],
     kebersihan_jadwal: [],
     koperasi_pengaturan: [
-      { id: 1, modal_receh_tetap: 200000, saldo_kas_koperasi: 0, updated_at: nowIso },
+      { id: 1, kode_unit: 'induk_putra', modal_receh_tetap: 200000, saldo_kas_koperasi: 0, updated_at: nowIso },
+      { id: 2, kode_unit: 'al_burhany', modal_receh_tetap: 0, saldo_kas_koperasi: 0, updated_at: nowIso },
+      { id: 3, kode_unit: 'az_zubaidah', modal_receh_tetap: 0, saldo_kas_koperasi: 0, updated_at: nowIso },
     ],
     koperasi_kulaan: [],
     koperasi_tutup_kas: [],
     koperasi_setoran_pondok: [],
     dapur_buku_masak: [],
     dapur_jualan_malam: [],
+    psb_pendaftaran: [],
+    pendaftar_online: [],
   };
+
+  const mockNisCounters = new Map<string, number>();
+  const mockPsbCounters = new Map<string, number>();
 
   const storageUrls = new Map<string, string>();
   const authListeners = new Set<(event: string, session: unknown) => void>();
@@ -968,7 +1045,7 @@ function createMockSupabaseClient(): SupabaseClient {
 
   return {
     from: (table: string) => createQueryBuilder(table),
-    rpc: async (fnName: string) => {
+    rpc: async (fnName: string, params?: Record<string, unknown>) => {
       if (fnName === 'get_pengurus_bisyaroh_map') {
         return {
           data: (db.pengurus || []).map((p) => ({
@@ -977,6 +1054,79 @@ function createMockSupabaseClient(): SupabaseClient {
           })),
           error: null,
         };
+      }
+      if (fnName === 'generate_next_nis') {
+        const yy = String(params?.p_tahun_2digit || new Date().getFullYear()).slice(-2).padStart(2, '0');
+        let maxSeq = mockNisCounters.get(yy) || 0;
+        for (const s of db.santri || []) {
+          const nis = String(s.nis || '');
+          if (nis.startsWith(yy) && /^\d{6}$/.test(nis)) {
+            const seq = parseInt(nis.slice(2), 10);
+            if (seq > maxSeq) maxSeq = seq;
+          }
+        }
+        const nextSeq = maxSeq + 1;
+        mockNisCounters.set(yy, nextSeq);
+        return { data: `${yy}${String(nextSeq).padStart(4, '0')}`, error: null };
+      }
+      if (fnName === 'generate_next_no_registrasi') {
+        const unit = normalizeUnitKode(params?.p_kode_unit) || 'induk_putra';
+        const yy = String(params?.p_tahun_2digit || new Date().getFullYear()).slice(-2).padStart(2, '0');
+        const key = `${unit}:${yy}`;
+        const short = getUnitShortCode(unit);
+        const prefix = `PSB-${short}-${yy}-`;
+        let maxSeq = mockPsbCounters.get(key) || 0;
+        for (const r of db.psb_pendaftaran || []) {
+          const no = String(r.no_registrasi || '');
+          if (no.startsWith(prefix)) {
+            const seq = parseInt(no.slice(prefix.length), 10);
+            if (!Number.isNaN(seq) && seq > maxSeq) maxSeq = seq;
+          }
+        }
+        const nextSeq = maxSeq + 1;
+        mockPsbCounters.set(key, nextSeq);
+        return { data: `${prefix}${String(nextSeq).padStart(3, '0')}`, error: null };
+      }
+      if (fnName === 'submit_psb_pendaftaran_publik') {
+        const payload = (params?.p_payload || {}) as Row;
+        const unit = normalizeUnitKode(payload.kode_unit);
+        if (!unit) {
+          return { data: null, error: { message: 'kode_unit tidak valid atau belum ditentukan.' } };
+        }
+        const rawNik = String(payload.nik || '').replace(/[^0-9]/g, '');
+        if (rawNik && rawNik.length !== 16) {
+          return { data: null, error: { message: 'NIK harus terdiri dari tepat 16 digit angka.' } };
+        }
+        const tahunPsb = Number(payload.tahun_psb || new Date().getFullYear());
+        const yy = String(tahunPsb).slice(-2).padStart(2, '0');
+        const key = `${unit}:${yy}`;
+        const short = getUnitShortCode(unit);
+        const prefix = `PSB-${short}-${yy}-`;
+        const nextSeq = (mockPsbCounters.get(key) || 0) + 1;
+        mockPsbCounters.set(key, nextSeq);
+        const noReg = `${prefix}${String(nextSeq).padStart(3, '0')}`;
+        const id = createId('psb_pendaftaran');
+        const rec: Row = {
+          ...payload,
+          id,
+          kode_unit: unit,
+          nik: rawNik || null,
+          no_registrasi: noReg,
+          tahun_psb: tahunPsb,
+          status: 'menunggu_verifikasi',
+          created_at: new Date().toISOString(),
+        };
+        if (!db.psb_pendaftaran) db.psb_pendaftaran = [];
+        if (!db.pendaftar_online) db.pendaftar_online = [];
+        db.psb_pendaftaran.push(rec);
+        db.pendaftar_online.push({ ...rec });
+        const setting = (db.pengaturan_aplikasi || []).find((p) => p.kode_unit === unit);
+        let remaining = 0;
+        if (setting) {
+          remaining = Math.max(0, Number(setting.sisa_kuota_promo ?? 23) - 1);
+          setting.sisa_kuota_promo = remaining;
+        }
+        return { data: { ...rec, sisa_kuota_promo_terbaru: remaining }, error: null };
       }
       return { data: null, error: null };
     },

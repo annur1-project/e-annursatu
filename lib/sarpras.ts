@@ -502,41 +502,45 @@ export async function removeSarprasStoragePhotos(urls: Array<string | null | und
 // DATA ACCESS HELPERS (SUPABASE + FALLBACK)
 // ==========================================
 
-export async function fetchSarprasInventaris(): Promise<{
+export async function fetchSarprasInventaris(kodeUnit?: string): Promise<{
   rows: SarprasInventarisItem[];
   usingLocal: boolean;
 }> {
   return fetchTableWithFallback<SarprasInventarisItem>(
     'sarpras_inventaris',
     LS_SARPRAS_INVENTARIS_KEY,
-    { col: 'ruangan', ascending: true }
+    { col: 'ruangan', ascending: true },
+    kodeUnit
   );
 }
 
-export async function fetchSarprasLaporan(): Promise<{
+export async function fetchSarprasLaporan(kodeUnit?: string): Promise<{
   rows: SarprasLaporanItem[];
   usingLocal: boolean;
 }> {
   return fetchTableWithFallback<SarprasLaporanItem>(
     'sarpras_laporan',
     LS_SARPRAS_LAPORAN_KEY,
-    { col: 'tanggal_lapor', ascending: false }
+    { col: 'tanggal_lapor', ascending: false },
+    kodeUnit
   );
 }
 
 export async function saveSarprasInventarisRow(
   item: SarprasInventarisItem,
-  isEdit: boolean
+  isEdit: boolean,
+  kodeUnit?: string
 ): Promise<{ saved: SarprasInventarisItem; usingLocal: boolean }> {
-  const localRows = readLocalArray<SarprasInventarisItem>(LS_SARPRAS_INVENTARIS_KEY);
+  const lsKey = kodeUnit ? `${LS_SARPRAS_INVENTARIS_KEY}__${kodeUnit}` : LS_SARPRAS_INVENTARIS_KEY;
+  const localRows = readLocalArray<SarprasInventarisItem>(lsKey);
   const nextLocal = isEdit
     ? localRows.map((r) => (r.id === item.id ? item : r))
     : [item, ...localRows];
-  writeLocalArray(LS_SARPRAS_INVENTARIS_KEY, nextLocal);
+  writeLocalArray(lsKey, nextLocal);
 
   try {
     if (isEdit) {
-      const { error } = await supabase
+      let q = supabase
         .from('sarpras_inventaris')
         .update({
           kode_aset: item.kode_aset,
@@ -553,15 +557,18 @@ export async function saveSarprasInventarisRow(
           updated_at: item.updated_at,
         })
         .eq('id', item.id);
+      if (kodeUnit) q = q.eq('kode_unit', kodeUnit);
+      const { error } = await q;
       if (error) {
         if (isMissingRelationError(error)) return { saved: item, usingLocal: true };
         throw error;
       }
       return { saved: item, usingLocal: false };
     } else {
+      const payload = kodeUnit ? { ...item, kode_unit: kodeUnit } : item;
       const { data, error } = await supabase
         .from('sarpras_inventaris')
-        .insert([item])
+        .insert([payload])
         .select('*')
         .maybeSingle();
       if (error) {
@@ -577,29 +584,35 @@ export async function saveSarprasInventarisRow(
   }
 }
 
-export async function deleteSarprasInventarisRow(id: string): Promise<void> {
-  const localRows = readLocalArray<SarprasInventarisItem>(LS_SARPRAS_INVENTARIS_KEY);
+export async function deleteSarprasInventarisRow(id: string, kodeUnit?: string): Promise<void> {
+  const lsKey = kodeUnit ? `${LS_SARPRAS_INVENTARIS_KEY}__${kodeUnit}` : LS_SARPRAS_INVENTARIS_KEY;
+  const localRows = readLocalArray<SarprasInventarisItem>(lsKey);
   writeLocalArray(
-    LS_SARPRAS_INVENTARIS_KEY,
+    lsKey,
     localRows.filter((r) => r.id !== id)
   );
   try {
-    await supabase.from('sarpras_inventaris').delete().eq('id', id);
+    let q = supabase.from('sarpras_inventaris').delete().eq('id', id);
+    if (kodeUnit) q = q.eq('kode_unit', kodeUnit);
+    await q;
   } catch {
     // ignore fallback error
   }
 }
 
 export async function createSarprasLaporanRow(
-  item: SarprasLaporanItem
+  item: SarprasLaporanItem,
+  kodeUnit?: string
 ): Promise<{ saved: SarprasLaporanItem; usingLocal: boolean }> {
-  const localRows = readLocalArray<SarprasLaporanItem>(LS_SARPRAS_LAPORAN_KEY);
-  writeLocalArray(LS_SARPRAS_LAPORAN_KEY, [item, ...localRows.filter((r) => r.id !== item.id)]);
+  const lsKey = kodeUnit ? `${LS_SARPRAS_LAPORAN_KEY}__${kodeUnit}` : LS_SARPRAS_LAPORAN_KEY;
+  const localRows = readLocalArray<SarprasLaporanItem>(lsKey);
+  writeLocalArray(lsKey, [item, ...localRows.filter((r) => r.id !== item.id)]);
 
   try {
+    const payload = kodeUnit ? { ...item, kode_unit: kodeUnit } : item;
     const { data, error } = await supabase
       .from('sarpras_laporan')
-      .insert([item])
+      .insert([payload])
       .select('*')
       .maybeSingle();
     if (error) {
@@ -616,16 +629,20 @@ export async function createSarprasLaporanRow(
 
 export async function updateSarprasLaporanRow(
   id: string,
-  patch: Partial<SarprasLaporanItem>
+  patch: Partial<SarprasLaporanItem>,
+  kodeUnit?: string
 ): Promise<{ usingLocal: boolean }> {
-  const localRows = readLocalArray<SarprasLaporanItem>(LS_SARPRAS_LAPORAN_KEY);
+  const lsKey = kodeUnit ? `${LS_SARPRAS_LAPORAN_KEY}__${kodeUnit}` : LS_SARPRAS_LAPORAN_KEY;
+  const localRows = readLocalArray<SarprasLaporanItem>(lsKey);
   writeLocalArray(
-    LS_SARPRAS_LAPORAN_KEY,
+    lsKey,
     localRows.map((r) => (r.id === id ? { ...r, ...patch } : r))
   );
 
   try {
-    const { error } = await supabase.from('sarpras_laporan').update(patch).eq('id', id);
+    let q = supabase.from('sarpras_laporan').update(patch).eq('id', id);
+    if (kodeUnit) q = q.eq('kode_unit', kodeUnit);
+    const { error } = await q;
     if (error) {
       if (isMissingRelationError(error)) return { usingLocal: true };
       throw error;
@@ -637,21 +654,24 @@ export async function updateSarprasLaporanRow(
   }
 }
 
-export async function deleteSarprasLaporanRow(item: SarprasLaporanItem): Promise<void> {
+export async function deleteSarprasLaporanRow(item: SarprasLaporanItem, kodeUnit?: string): Promise<void> {
   await removeSarprasStoragePhotos([
     item.foto_rusak_url,
     item.foto_proses_url,
     item.foto_selesai_url,
   ]);
 
-  const localRows = readLocalArray<SarprasLaporanItem>(LS_SARPRAS_LAPORAN_KEY);
+  const lsKey = kodeUnit ? `${LS_SARPRAS_LAPORAN_KEY}__${kodeUnit}` : LS_SARPRAS_LAPORAN_KEY;
+  const localRows = readLocalArray<SarprasLaporanItem>(lsKey);
   writeLocalArray(
-    LS_SARPRAS_LAPORAN_KEY,
+    lsKey,
     localRows.filter((r) => r.id !== item.id)
   );
 
   try {
-    await supabase.from('sarpras_laporan').delete().eq('id', item.id);
+    let q = supabase.from('sarpras_laporan').delete().eq('id', item.id);
+    if (kodeUnit) q = q.eq('kode_unit', kodeUnit);
+    await q;
   } catch {
     // ignore fallback error
   }

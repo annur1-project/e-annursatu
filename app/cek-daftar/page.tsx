@@ -49,7 +49,12 @@ function CekDaftarInner() {
     let active = true;
     const loadData = async () => {
       const [setRes, psbRes] = await Promise.all([
-        supabase.from('pengaturan_aplikasi').select('*').eq('id', 1).maybeSingle(),
+        supabase
+          .from('pengaturan_aplikasi')
+          .select('*')
+          .eq('kode_unit', 'induk_putra')
+          .limit(1)
+          .maybeSingle(),
         fetchPsbRecords(),
       ]);
       if (!active) return;

@@ -917,26 +917,37 @@ export function writeLocalArray<T>(key: string, rows: T[]): void {
 export async function fetchTableWithFallback<T>(
   table: string,
   lsKey: string,
-  orderBy?: { col: string; ascending: boolean }
+  orderByOrOpts?:
+    | { col: string; ascending: boolean }
+    | { orderBy?: { col: string; ascending: boolean }; kodeUnit?: string },
+  kodeUnitArg?: string
 ): Promise<{ rows: T[]; usingLocal: boolean }> {
+  const orderBy =
+    orderByOrOpts && 'col' in orderByOrOpts
+      ? orderByOrOpts
+      : orderByOrOpts?.orderBy;
+  const kodeUnit =
+    kodeUnitArg ||
+    (orderByOrOpts && 'kodeUnit' in orderByOrOpts ? orderByOrOpts.kodeUnit : undefined);
+  const scopedLsKey = kodeUnit ? `${lsKey}__${kodeUnit}` : lsKey;
   try {
     let q = supabase.from(table).select('*');
+    if (kodeUnit) {
+      q = q.eq('kode_unit', kodeUnit);
+    }
     if (orderBy) {
       q = q.order(orderBy.col, { ascending: orderBy.ascending });
     }
     const { data, error } = await q;
     if (error) {
       if (isMissingRelationError(error)) {
-        return { rows: readLocalArray<T>(lsKey), usingLocal: true };
+        return { rows: readLocalArray<T>(scopedLsKey), usingLocal: true };
       }
       throw error;
     }
     const rows = (data || []) as T[];
-    // Also mirror if local empty & rows present, or if mock empty check local?
-    // When using real Supabase with created tables, Supabase is truth;
-    // when using built-in mock client (fresh memory), sync with localStorage if empty.
     if (rows.length === 0) {
-      const localRows = readLocalArray<T>(lsKey);
+      const localRows = readLocalArray<T>(scopedLsKey);
       if (localRows.length > 0 && isMockModeActive()) {
         return { rows: localRows, usingLocal: true };
       }
@@ -944,9 +955,9 @@ export async function fetchTableWithFallback<T>(
     return { rows, usingLocal: false };
   } catch (err) {
     if (isMissingRelationError(err)) {
-      return { rows: readLocalArray<T>(lsKey), usingLocal: true };
+      return { rows: readLocalArray<T>(scopedLsKey), usingLocal: true };
     }
-    return { rows: readLocalArray<T>(lsKey), usingLocal: true };
+    return { rows: readLocalArray<T>(scopedLsKey), usingLocal: true };
   }
 }
 

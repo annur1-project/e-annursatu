@@ -283,7 +283,7 @@ function createDefaultStatuses(): Record<WaktuSholat, StatusAbsen> {
 }
 
 export default function AbsenJamaahPage() {
-  const { canEditModule } = useAuth();
+  const { canEditModule, activeUnit } = useAuth();
   const canEdit = canEditModule('absen-jamaah');
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('input');
@@ -365,6 +365,9 @@ export default function AbsenJamaahPage() {
   }, [selectedDate]);
 
   const fetchData = useCallback(async () => {
+    if (!activeUnit) {
+      return { santri: [] as SantriRow[], absen: [] as AbsenRecord[], pengaturan: null, kamarOrder: DEFAULT_KAMAR_MASTER };
+    }
     const fetchAllAbsenInRange = async (): Promise<AbsenRecord[]> => {
       const all: AbsenRecord[] = [];
       const pageSize = 1000;
@@ -373,6 +376,7 @@ export default function AbsenJamaahPage() {
         const { data, error } = await supabase
           .from('absen_jamaah')
           .select('*')
+          .eq('kode_unit', activeUnit)
           .gte('tgl', rangeStart)
           .lte('tgl', rangeEnd)
           .order('tgl', { ascending: false })
@@ -391,9 +395,10 @@ export default function AbsenJamaahPage() {
       supabase
         .from('santri')
         .select('id, nis, nama_lengkap, kamar, status, nama_ayah, no_wa_ayah, nama_ibu, no_wa_ibu, nama_wali, no_wa_wali')
+        .eq('kode_unit_asrama', activeUnit)
         .in('status', ['aktif', 'ndalem', 'beasiswa_lazis']),
       fetchAllAbsenInRange(),
-      supabase.from('pengaturan_aplikasi').select('*').limit(1).maybeSingle(),
+      supabase.from('pengaturan_aplikasi').select('*').eq('kode_unit', activeUnit).limit(1).maybeSingle(),
     ]);
 
     if (santriRes.error) throw santriRes.error;
@@ -417,7 +422,7 @@ export default function AbsenJamaahPage() {
       pengaturan: rawPeng,
       kamarOrder,
     };
-  }, [rangeStart, rangeEnd]);
+  }, [activeUnit, rangeStart, rangeEnd]);
 
   const handleReload = async () => {
     if (!selectedDate) return;
@@ -676,6 +681,7 @@ export default function AbsenJamaahPage() {
           .from('absen_jamaah')
           .delete()
           .eq('tgl', selectedDate)
+          .eq('kode_unit', activeUnit)
           .in('santri_id', chunk);
         if (delErr) throw delErr;
       }
@@ -686,6 +692,7 @@ export default function AbsenJamaahPage() {
         waktu_sholat: WaktuSholat;
         status: StatusAbsen;
         catatan: string | null;
+        kode_unit: string;
       }> = [];
 
       for (const s of filteredSantri) {
@@ -706,6 +713,7 @@ export default function AbsenJamaahPage() {
             waktu_sholat: w.key,
             status: st,
             catatan,
+            kode_unit: activeUnit,
           });
         }
       }
@@ -823,9 +831,15 @@ export default function AbsenJamaahPage() {
                 st === 'hadir'
                   ? null
                   : encodeCatatan(entry.alasan, st === 'alpha' ? nextSudahTakzir : false),
+              kode_unit: activeUnit,
             };
           });
-          await supabase.from('absen_jamaah').delete().eq('tgl', selectedDate).eq('santri_id', santriId);
+          await supabase
+            .from('absen_jamaah')
+            .delete()
+            .eq('tgl', selectedDate)
+            .eq('santri_id', santriId)
+            .eq('kode_unit', activeUnit);
           const { error: insErr } = await supabase.from('absen_jamaah').insert(payload);
           if (insErr) throw insErr;
         }
@@ -836,6 +850,7 @@ export default function AbsenJamaahPage() {
           .update({ catatan: newCatatan })
           .eq('tgl', selectedDate)
           .eq('santri_id', santriId)
+          .eq('kode_unit', activeUnit)
           .eq('status', 'alpha');
 
         if (updErr) throw updErr;

@@ -409,6 +409,7 @@ export default function DataPengurusPage() {
     isSuperAdmin,
     refreshAuth,
     pengurus: currentPengurus,
+    activeUnit,
   } = useAuth();
   const { isModuleEnabled } = useUnitConfig();
   const canEditPengurus = canEditModule("pengurus") || isSuperAdmin;
@@ -515,12 +516,16 @@ export default function DataPengurusPage() {
   // FETCH DATA DARI SUPABASE (DENGAN PRIVASI BISYAROH KETAT)
   // ============================================================
   const fetchAllData = useCallback(async () => {
+    if (!activeUnit) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const { data: settingData } = await supabase
         .from("pengaturan_aplikasi")
         .select("*")
-        .eq("id", 1)
+        .eq("kode_unit", activeUnit)
         .maybeSingle();
 
       if (settingData) {
@@ -538,6 +543,7 @@ export default function DataPengurusPage() {
       const { data: santriKamarData } = await supabase
         .from("santri")
         .select("kamar")
+        .eq("kode_unit_asrama", activeUnit)
         .not("kamar", "is", null);
 
       const localExt = readExtendedLocal();
@@ -589,7 +595,11 @@ export default function DataPengurusPage() {
       // Gunakan view aman v_pengurus_aman + pengurus_jabatan (fallback ke v_pengurus_lengkap jika view belum dimigrasi)
       let baseRows: RawPengurusRow[] = [];
       const [amanRes, jabatanRes] = await Promise.all([
-        supabase.from("v_pengurus_aman").select("*").order("created_at", { ascending: true }),
+        supabase
+          .from("v_pengurus_aman")
+          .select("*")
+          .eq("kode_unit_asrama", activeUnit)
+          .order("created_at", { ascending: true }),
         supabase.from("pengurus_jabatan").select("*"),
       ]);
 
@@ -609,6 +619,7 @@ export default function DataPengurusPage() {
         const { data: pengurusData, error } = await supabase
           .from("v_pengurus_lengkap")
           .select("*")
+          .eq("kode_unit_asrama", activeUnit)
           .order("created_at", { ascending: true });
         if (error) throw error;
         baseRows = (pengurusData || []) as RawPengurusRow[];
@@ -618,7 +629,8 @@ export default function DataPengurusPage() {
       const extraMetaMap = new Map<string, { role: string | null; allowed_modules: string[] | null }>();
       const { data: metaRows, error: metaErr } = await supabase
         .from("pengurus")
-        .select("id, role, allowed_modules");
+        .select("id, role, allowed_modules")
+        .eq("kode_unit_asrama", activeUnit);
       if (!metaErr && Array.isArray(metaRows)) {
         (metaRows as Array<{ id: string; role?: string | null; allowed_modules?: unknown }>).forEach((m) => {
           extraMetaMap.set(m.id, {
@@ -687,7 +699,7 @@ export default function DataPengurusPage() {
     } finally {
       setLoading(false);
     }
-  }, [canViewBisyaroh]);
+  }, [activeUnit, canViewBisyaroh]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -1248,6 +1260,7 @@ export default function DataPengurusPage() {
         status: statusPengurus,
         masa_khidmat: formMasaKhidmat,
         catatan: catatan.trim() || null,
+        kode_unit_asrama: activeUnit,
         updated_at: new Date().toISOString(),
       };
 
@@ -1325,7 +1338,7 @@ export default function DataPengurusPage() {
             nama_pengasuh: namaLengkap.trim(),
             ...(ttdUrl ? { ttd_pengasuh_url: ttdUrl } : {}),
           })
-          .eq("id", 1);
+          .eq("kode_unit", activeUnit);
       }
 
       setIsModalOpen(false);

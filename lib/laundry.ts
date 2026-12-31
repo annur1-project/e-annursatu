@@ -190,34 +190,40 @@ function normalizeJadwalRows(rows: LaundryJadwalKamar[]): LaundryJadwalKamar[] {
   return merged;
 }
 
-export async function fetchLaundryJadwal(): Promise<LaundryJadwalKamar[]> {
+export async function fetchLaundryJadwal(kodeUnit?: string): Promise<LaundryJadwalKamar[]> {
+  const lsKey = kodeUnit ? `${LS_LAUNDRY_JADWAL_KEY}__${kodeUnit}` : LS_LAUNDRY_JADWAL_KEY;
   const res = await fetchTableWithFallback<LaundryJadwalKamar>(
     'laundry_jadwal_kamar',
-    LS_LAUNDRY_JADWAL_KEY
+    LS_LAUNDRY_JADWAL_KEY,
+    undefined,
+    kodeUnit
   );
   if (res.rows && res.rows.length > 0) {
     return normalizeJadwalRows(res.rows);
   }
   const defaults = buildDefaultJadwalKamar();
-  writeLocalArray(LS_LAUNDRY_JADWAL_KEY, defaults);
+  writeLocalArray(lsKey, defaults);
   return defaults;
 }
 
 export async function saveLaundryJadwalDay(
-  item: LaundryJadwalKamar
+  item: LaundryJadwalKamar,
+  kodeUnit?: string
 ): Promise<LaundryJadwalKamar> {
-  const currentLocal = readLocalArray<LaundryJadwalKamar>(LS_LAUNDRY_JADWAL_KEY);
+  const lsKey = kodeUnit ? `${LS_LAUNDRY_JADWAL_KEY}__${kodeUnit}` : LS_LAUNDRY_JADWAL_KEY;
+  const currentLocal = readLocalArray<LaundryJadwalKamar>(lsKey);
   const normalizedBase = normalizeJadwalRows(currentLocal);
   const exists = normalizedBase.some((r) => r.hari_key === item.hari_key);
   const nextLocal = exists
     ? normalizedBase.map((r) => (r.hari_key === item.hari_key ? item : r))
     : [...normalizedBase, item];
-  writeLocalArray(LS_LAUNDRY_JADWAL_KEY, nextLocal);
+  writeLocalArray(lsKey, nextLocal);
 
   try {
+    const payload = kodeUnit ? { ...item, kode_unit: kodeUnit } : item;
     const { error } = await supabase
       .from('laundry_jadwal_kamar')
-      .upsert([item], { onConflict: 'id' });
+      .upsert([payload], { onConflict: 'id' });
     if (error && !isMissingRelationError(error)) {
       // local copy already saved
     }
@@ -227,11 +233,12 @@ export async function saveLaundryJadwalDay(
   return item;
 }
 
-export async function fetchLaundryCatatan(): Promise<LaundryCatatanItem[]> {
+export async function fetchLaundryCatatan(kodeUnit?: string): Promise<LaundryCatatanItem[]> {
   const res = await fetchTableWithFallback<LaundryCatatanItem>(
     'laundry_catatan',
     LS_LAUNDRY_CATATAN_KEY,
-    { col: 'tanggal', ascending: false }
+    { col: 'tanggal', ascending: false },
+    kodeUnit
   );
   return (res.rows || []).map((r) => ({
     ...r,
@@ -244,17 +251,19 @@ export async function fetchLaundryCatatan(): Promise<LaundryCatatanItem[]> {
 
 export async function saveLaundryCatatanRow(
   item: LaundryCatatanItem,
-  isEdit: boolean
+  isEdit: boolean,
+  kodeUnit?: string
 ): Promise<LaundryCatatanItem> {
-  const currentLocal = readLocalArray<LaundryCatatanItem>(LS_LAUNDRY_CATATAN_KEY);
+  const lsKey = kodeUnit ? `${LS_LAUNDRY_CATATAN_KEY}__${kodeUnit}` : LS_LAUNDRY_CATATAN_KEY;
+  const currentLocal = readLocalArray<LaundryCatatanItem>(lsKey);
   const nextLocal = isEdit
     ? currentLocal.map((r) => (r.id === item.id ? item : r))
     : [item, ...currentLocal.filter((r) => r.id !== item.id)];
-  writeLocalArray(LS_LAUNDRY_CATATAN_KEY, nextLocal);
+  writeLocalArray(lsKey, nextLocal);
 
   try {
     if (isEdit) {
-      const { error } = await supabase
+      let q = supabase
         .from('laundry_catatan')
         .update({
           tanggal: item.tanggal,
@@ -269,13 +278,16 @@ export async function saveLaundryCatatanRow(
           updated_at: item.updated_at,
         })
         .eq('id', item.id);
+      if (kodeUnit) q = q.eq('kode_unit', kodeUnit);
+      const { error } = await q;
       if (error && !isMissingRelationError(error)) {
         // local copy saved
       }
     } else {
+      const payload = kodeUnit ? { ...item, kode_unit: kodeUnit } : item;
       const { data, error } = await supabase
         .from('laundry_catatan')
-        .insert([item])
+        .insert([payload])
         .select('*')
         .maybeSingle();
       if (!error && data) {
@@ -289,28 +301,29 @@ export async function saveLaundryCatatanRow(
   return item;
 }
 
-export async function deleteLaundryCatatanRow(id: string): Promise<void> {
-  const currentLocal = readLocalArray<LaundryCatatanItem>(LS_LAUNDRY_CATATAN_KEY);
+export async function deleteLaundryCatatanRow(id: string, kodeUnit?: string): Promise<void> {
+  const lsKey = kodeUnit ? `${LS_LAUNDRY_CATATAN_KEY}__${kodeUnit}` : LS_LAUNDRY_CATATAN_KEY;
+  const currentLocal = readLocalArray<LaundryCatatanItem>(lsKey);
   writeLocalArray(
-    LS_LAUNDRY_CATATAN_KEY,
+    lsKey,
     currentLocal.filter((r) => r.id !== id)
   );
   try {
-    await supabase.from('laundry_catatan').delete().eq('id', id);
+    let q = supabase.from('laundry_catatan').delete().eq('id', id);
+    if (kodeUnit) q = q.eq('kode_unit', kodeUnit);
+    await q;
   } catch {
     // ignore fallback error
   }
 }
 
-export async function fetchAllKamarOptions(): Promise<string[]> {
+export async function fetchAllKamarOptions(kodeUnit?: string): Promise<string[]> {
   let masterList: string[] = [...DEFAULT_KAMAR_PONDOK];
   try {
     const localExt = readExtendedLocal();
-    const { data: pengRow } = await supabase
-      .from('pengaturan_aplikasi')
-      .select('aturan_operasional')
-      .eq('id', 1)
-      .maybeSingle();
+    let q = supabase.from('pengaturan_aplikasi').select('aturan_operasional');
+    q = kodeUnit ? q.eq('kode_unit', kodeUnit) : q.eq('id', 1);
+    const { data: pengRow } = await q.maybeSingle();
     const merged = mergeAturanOperasional(
       (pengRow as { aturan_operasional?: unknown } | null)?.aturan_operasional ??
         localExt?.aturan_operasional
@@ -326,9 +339,9 @@ export async function fetchAllKamarOptions(): Promise<string[]> {
   const list = [...masterList];
 
   try {
-    const { data, error } = await supabase
-      .from('santri')
-      .select('kamar, status');
+    let q = supabase.from('santri').select('kamar, status');
+    if (kodeUnit) q = q.eq('kode_unit_asrama', kodeUnit);
+    const { data, error } = await q;
     if (!error && Array.isArray(data)) {
       for (const s of data as Array<{ kamar?: string | null; status?: string }>) {
         const km = (s.kamar || '').trim();

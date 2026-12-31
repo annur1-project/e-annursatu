@@ -191,7 +191,7 @@ function clearKegiatanLocalCache() {
 }
 
 export default function KegiatanPage() {
-  const { canEditModule } = useAuth();
+  const { canEditModule, activeUnit } = useAuth();
   const canEdit = canEditModule('kegiatan');
 
   const [mainTab, setMainTab] = useState<MainTab>('agenda');
@@ -265,17 +265,26 @@ export default function KegiatanPage() {
   );
 
   const loadAllData = useCallback(async () => {
+    if (!activeUnit) {
+      return {
+        fmtList: [] as KegiatanFormatTemplate[],
+        agdList: [] as KegiatanAgendaItem[],
+        persList: [] as PersonelOption[],
+        pengurusList: [] as PengurusAutocompleteOption[],
+      };
+    }
     clearKegiatanLocalCache();
     const [fmtListRaw, agdListRaw, persList, vPengurusRes, liveAgdIdsRes, liveFmtIdsRes] =
       await Promise.all([
-        fetchKegiatanFormats(),
-        fetchKegiatanAgenda(),
-        fetchPersonelOptions(),
+        fetchKegiatanFormats(activeUnit),
+        fetchKegiatanAgenda(activeUnit),
+        fetchPersonelOptions(activeUnit),
         supabase
           .from('v_pengurus_lengkap')
-          .select('id, nama_lengkap, no_wa, status, jabatan_list'),
-        supabase.from('kegiatan_agenda').select('id'),
-        supabase.from('kegiatan_format').select('id'),
+          .select('id, nama_lengkap, no_wa, status, jabatan_list')
+          .eq('kode_unit_asrama', activeUnit),
+        supabase.from('kegiatan_agenda').select('id').eq('kode_unit', activeUnit),
+        supabase.from('kegiatan_format').select('id').eq('kode_unit', activeUnit),
       ]);
 
     let agdList = agdListRaw;
@@ -320,6 +329,7 @@ export default function KegiatanPage() {
       const pgFallback = await supabase
         .from('pengurus')
         .select('id, nama_lengkap, no_wa, status')
+        .eq('kode_unit_asrama', activeUnit)
         .order('nama_lengkap', { ascending: true });
       if (!pgFallback.error && Array.isArray(pgFallback.data)) {
         loadedPengurus = (
@@ -341,7 +351,7 @@ export default function KegiatanPage() {
     }
 
     return { fmtList, agdList, persList, pengurusList: loadedPengurus };
-  }, []);
+  }, [activeUnit]);
 
   useEffect(() => {
     let active = true;
@@ -513,7 +523,7 @@ export default function KegiatanPage() {
   // Save Agenda (create or edit metadata)
   const handleSaveAgenda = async (payload: KegiatanAgendaItem, isEdit: boolean) => {
     if (!canEdit) return;
-    const saved = await saveKegiatanAgendaRow(payload, isEdit);
+    const saved = await saveKegiatanAgendaRow(payload, isEdit, activeUnit);
     clearKegiatanLocalCache();
     setAgendas((prev) =>
       isEdit ? prev.map((a) => (a.id === saved.id ? saved : a)) : [saved, ...prev]
@@ -545,7 +555,7 @@ export default function KegiatanPage() {
         ...override,
         updated_at: new Date().toISOString(),
       };
-      const saved = await saveKegiatanAgendaRow(updated, true);
+      const saved = await saveKegiatanAgendaRow(updated, true, activeUnit);
       clearKegiatanLocalCache();
       setAgendas((prev) => prev.map((a) => (a.id === saved.id ? saved : a)));
       setDraftDirty(false);
@@ -825,7 +835,7 @@ export default function KegiatanPage() {
       updated_at: nowIso,
     };
 
-    const saved = await saveKegiatanAgendaRow(nextAgenda, false);
+    const saved = await saveKegiatanAgendaRow(nextAgenda, false, activeUnit);
     clearKegiatanLocalCache();
     setAgendas((prev) => [saved, ...prev]);
     setSelectedAgendaId(saved.id);
@@ -841,7 +851,7 @@ export default function KegiatanPage() {
   // Format Templates Save & Duplicate
   const handleSaveFormat = async (template: KegiatanFormatTemplate, isEdit: boolean) => {
     if (!canEdit) return;
-    const saved = await saveKegiatanFormatRow(template, isEdit);
+    const saved = await saveKegiatanFormatRow(template, isEdit, activeUnit);
     clearKegiatanLocalCache();
     setFormats((prev) =>
       isEdit ? prev.map((f) => (f.id === saved.id ? saved : f)) : [saved, ...prev]
@@ -870,7 +880,7 @@ export default function KegiatanPage() {
   const handleExecuteDelete = async () => {
     if (!canEdit || !deleteConfirm) return;
     if (deleteConfirm.kind === 'agenda' && deleteConfirm.itemAgenda) {
-      await deleteKegiatanAgendaRow(deleteConfirm.itemAgenda);
+      await deleteKegiatanAgendaRow(deleteConfirm.itemAgenda, activeUnit);
       clearKegiatanLocalCache();
       const remaining = agendas.filter((a) => a.id !== deleteConfirm.id);
       setAgendas(remaining);
@@ -880,7 +890,7 @@ export default function KegiatanPage() {
       }
       pushToast('info', 'Agenda Dihapus', `${deleteConfirm.label} telah dihapus.`);
     } else if (deleteConfirm.kind === 'format') {
-      await deleteKegiatanFormatRow(deleteConfirm.id);
+      await deleteKegiatanFormatRow(deleteConfirm.id, activeUnit);
       clearKegiatanLocalCache();
       setFormats((prev) => prev.filter((f) => f.id !== deleteConfirm.id));
       pushToast('info', 'Format Dihapus', `${deleteConfirm.label} telah dihapus.`);

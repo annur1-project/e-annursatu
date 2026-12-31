@@ -2092,8 +2092,14 @@ export function buildAllDivisionReports(
 
 export async function fetchAllLaporanRawData(options?: {
   canViewBisyaroh?: boolean;
+  kodeUnit?: string;
 }): Promise<AllLaporanRawData> {
   const canViewBisyaroh = options?.canViewBisyaroh !== false;
+  const kodeUnit = options?.kodeUnit;
+  const scoped = (table: string, col = 'kode_unit') => {
+    const q = supabase.from(table).select('*');
+    return kodeUnit ? q.eq(col, kodeUnit) : q;
+  };
   const [
     pengaturanRes,
     santriViewRes,
@@ -2121,52 +2127,61 @@ export async function fetchAllLaporanRawData(options?: {
     laundryCatatan,
     laundryJadwal,
   ] = await Promise.all([
-    supabase.from('pengaturan_aplikasi').select('*').limit(1).maybeSingle(),
-    supabase.from('v_santri_aman').select('*').order('nama_lengkap', { ascending: true }),
-    supabase.from('santri').select('*').order('nama_lengkap', { ascending: true }),
+    scoped('pengaturan_aplikasi').limit(1).maybeSingle(),
+    scoped('v_santri_aman', 'kode_unit_asrama').order('nama_lengkap', { ascending: true }),
+    scoped('santri', 'kode_unit_asrama').order('nama_lengkap', { ascending: true }),
     canViewBisyaroh
-      ? supabase.from('v_pengurus_lengkap').select('*').order('nama_lengkap', { ascending: true })
+      ? scoped('v_pengurus_lengkap', 'kode_unit_asrama').order('nama_lengkap', { ascending: true })
       : Promise.resolve({ data: null, error: null }),
-    supabase.from('pengurus').select('*').order('nama_lengkap', { ascending: true }),
+    scoped('pengurus', 'kode_unit_asrama').order('nama_lengkap', { ascending: true }),
     supabase
       .from('pengurus_jabatan')
       .select('pengurus_id, divisi, nama_jabatan, is_utama, urutan_struktur')
       .order('urutan_struktur', { ascending: true }),
-    supabase.from('keuangan_transaksi').select('*').order('tgl_transaksi', { ascending: true }),
-    supabase.from('pembayaran_santri_detail').select('*'),
+    scoped('keuangan_transaksi').order('tgl_transaksi', { ascending: true }),
+    scoped('pembayaran_santri_detail'),
     supabase.from('master_pembayaran').select('*').order('urutan', { ascending: true }),
     supabase.from('master_pembayaran_riwayat').select('*'),
-    supabase.from('izin_pulang').select('*').order('tgl_pulang', { ascending: false }),
-    supabase.from('keamanan_pelanggaran').select('*').order('tanggal', { ascending: false }),
-    supabase.from('keamanan_sita_barang').select('*').order('tgl_sita', { ascending: false }),
-    supabase.from('absen_jamaah').select('*').order('tgl', { ascending: false }),
-    supabase.from('santri_sakit').select('*').order('tgl_sakit', { ascending: false }),
-    fetchTableWithFallback<ObatRaw>('poskestren_obat', 'siap_poskestren_obat_v1', {
-      col: 'nama_obat',
-      ascending: true,
-    }),
+    scoped('izin_pulang').order('tgl_pulang', { ascending: false }),
+    scoped('keamanan_pelanggaran').order('tanggal', { ascending: false }),
+    scoped('keamanan_sita_barang').order('tgl_sita', { ascending: false }),
+    scoped('absen_jamaah').order('tgl', { ascending: false }),
+    scoped('santri_sakit').order('tgl_sakit', { ascending: false }),
+    fetchTableWithFallback<ObatRaw>(
+      'poskestren_obat',
+      'siap_poskestren_obat_v1',
+      { col: 'nama_obat', ascending: true },
+      kodeUnit
+    ),
     fetchTableWithFallback<PenyuluhanRaw>(
       'poskestren_penyuluhan',
       'siap_poskestren_penyuluhan_v1',
-      { col: 'tanggal', ascending: false }
+      { col: 'tanggal', ascending: false },
+      kodeUnit
     ),
-    fetchTableWithFallback<DapurSesiMasak>('dapur_sesi_masak', 'siap_dapur_sesi_v1', {
-      col: 'tanggal',
-      ascending: false,
-    }),
-    fetchTableWithFallback<DapurAbsenPetugas>('dapur_absen_petugas', 'siap_dapur_absen_v1', {
-      col: 'tanggal',
-      ascending: false,
-    }),
-    fetchTableWithFallback<DapurKasItem>('dapur_kas', 'siap_dapur_kas_v1', {
-      col: 'tanggal',
-      ascending: false,
-    }),
-    fetchSarprasInventaris(),
-    fetchSarprasLaporan(),
-    fetchKegiatanAgenda(),
-    fetchLaundryCatatan(),
-    fetchLaundryJadwal(),
+    fetchTableWithFallback<DapurSesiMasak>(
+      'dapur_sesi_masak',
+      'siap_dapur_sesi_v1',
+      { col: 'tanggal', ascending: false },
+      kodeUnit
+    ),
+    fetchTableWithFallback<DapurAbsenPetugas>(
+      'dapur_absen_petugas',
+      'siap_dapur_absen_v1',
+      { col: 'tanggal', ascending: false },
+      kodeUnit
+    ),
+    fetchTableWithFallback<DapurKasItem>(
+      'dapur_kas',
+      'siap_dapur_kas_v1',
+      { col: 'tanggal', ascending: false },
+      kodeUnit
+    ),
+    fetchSarprasInventaris(kodeUnit),
+    fetchSarprasLaporan(kodeUnit),
+    fetchKegiatanAgenda(kodeUnit),
+    fetchLaundryCatatan(kodeUnit),
+    fetchLaundryJadwal(kodeUnit),
   ]);
 
   const santriData =

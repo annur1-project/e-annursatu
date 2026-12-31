@@ -288,7 +288,7 @@ function resolveMasakOverview(pagi?: DapurSesiMasak, sore?: DapurSesiMasak): {
 }
 
 export default function DashboardPage() {
-  const { pengurus } = useAuth();
+  const { pengurus, activeUnit } = useAuth();
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -330,6 +330,9 @@ export default function DashboardPage() {
   });
 
   const fetchSummary = useCallback(async () => {
+    if (!activeUnit) {
+      return;
+    }
     const now = new Date();
     const todayIso = getWibTodayIso(now);
     const [yyyyNum, mmNum, ddNum] = todayIso.split('-').map(Number);
@@ -359,26 +362,55 @@ export default function DashboardPage() {
       sakitRes,
       keamananRes,
     ] = await Promise.all([
-      supabase.from('santri').select('id, nama_lengkap, nis, status, tgl_masuk'),
-      supabase.from('pengaturan_aplikasi').select('*').limit(1).maybeSingle(),
-      supabase.from('absen_jamaah').select('santri_id, status').eq('tgl', todayIso),
+      supabase
+        .from('santri')
+        .select('id, nama_lengkap, nis, status, tgl_masuk')
+        .eq('kode_unit_asrama', activeUnit),
+      supabase
+        .from('pengaturan_aplikasi')
+        .select('*')
+        .eq('kode_unit', activeUnit)
+        .limit(1)
+        .maybeSingle(),
+      supabase
+        .from('absen_jamaah')
+        .select('santri_id, status')
+        .eq('tgl', todayIso)
+        .eq('kode_unit', activeUnit),
       supabase
         .from('izin_pulang')
         .select('id, jenis_izin, tgl_rencana_kembali, alasan, status')
+        .eq('kode_unit', activeUnit)
         .in('status', ['disetujui', 'terlambat']),
       supabase
         .from('pembayaran_santri_detail')
         .select('santri_id, item_kode, periode_bulan')
-        .eq('periode_bulan', monthPrefix),
+        .eq('periode_bulan', monthPrefix)
+        .eq('kode_unit', activeUnit),
       supabase
         .from('keuangan_transaksi')
         .select('dompet, tipe, kategori, keterangan')
-        .eq('tipe', 'masuk'),
-      fetchTableWithFallback<DapurSesiMasak>('dapur_sesi_masak', LS_DAPUR_SESI_KEY),
-      fetchSarprasLaporan(),
-      supabase.from('psb_pendaftaran').select('id').eq('status', 'menunggu_verifikasi'),
-      supabase.from('santri_sakit').select('tgl_sakit, status').in('status', ['rawat_uks', 'dirujuk']),
-      supabase.from('keamanan_pelanggaran').select('status_takzir').eq('status_takzir', 'belum_selesai'),
+        .eq('tipe', 'masuk')
+        .eq('kode_unit', activeUnit),
+      fetchTableWithFallback<DapurSesiMasak>('dapur_sesi_masak', LS_DAPUR_SESI_KEY, {
+        kodeUnit: activeUnit,
+      }),
+      fetchSarprasLaporan(activeUnit),
+      supabase
+        .from('psb_pendaftaran')
+        .select('id')
+        .eq('status', 'menunggu_verifikasi')
+        .eq('kode_unit', activeUnit),
+      supabase
+        .from('santri_sakit')
+        .select('tgl_sakit, status')
+        .eq('kode_unit', activeUnit)
+        .in('status', ['rawat_uks', 'dirujuk']),
+      supabase
+        .from('keamanan_pelanggaran')
+        .select('status_takzir')
+        .eq('status_takzir', 'belum_selesai')
+        .eq('kode_unit', activeUnit),
     ]);
 
     if (santriRes.error) throw santriRes.error;
@@ -507,7 +539,7 @@ export default function DashboardPage() {
       sakitLama,
       takzirPending,
     });
-  }, []);
+  }, [activeUnit]);
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -668,7 +700,7 @@ export default function DashboardPage() {
       const { error: dbErr } = await supabase
         .from('pengaturan_aplikasi')
         .update({ aturan_operasional: nextAturan })
-        .eq('id', rawPengaturanDb?.id || 1);
+        .eq('kode_unit', activeUnit);
 
       if (dbErr && !isMissingColumnError(dbErr)) {
         setToast({ open: true, message: 'Tersimpan di perangkat ini.', variant: 'success' });

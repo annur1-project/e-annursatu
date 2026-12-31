@@ -155,7 +155,7 @@ function generateDirectWorkTicketCode(
 }
 
 export default function SarprasPage() {
-  const { canEditModule } = useAuth();
+  const { canEditModule, activeUnit } = useAuth();
   const canEditSarpras = canEditModule('sarpras');
   const [activeTab, setActiveTab] = useState<ActiveTab>('laporan');
   const [todayStr, setTodayStr] = useState<string>('');
@@ -262,12 +262,16 @@ export default function SarprasPage() {
   }, []);
 
   const loadAllData = useCallback(async () => {
+    if (!activeUnit) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const [invRes, lapRes, aturanRes] = await Promise.all([
-        fetchSarprasInventaris(),
-        fetchSarprasLaporan(),
-        fetchLiveAturanOperasional(),
+        fetchSarprasInventaris(activeUnit),
+        fetchSarprasLaporan(activeUnit),
+        fetchLiveAturanOperasional(activeUnit),
       ]);
       setInventarisList(invRes.rows || []);
       setLaporanList(lapRes.rows || []);
@@ -283,7 +287,7 @@ export default function SarprasPage() {
     } finally {
       setLoading(false);
     }
-  }, [showToast]);
+  }, [activeUnit, showToast]);
 
   useEffect(() => {
     let active = true;
@@ -296,7 +300,8 @@ export default function SarprasPage() {
       void loadAllData();
     });
     const unsub = subscribePengaturanUpdated(() => {
-      void fetchLiveAturanOperasional().then((aturan) => {
+      if (!activeUnit) return;
+      void fetchLiveAturanOperasional(activeUnit).then((aturan) => {
         if (!active) return;
         if (Array.isArray(aturan.daftar_kamar) && aturan.daftar_kamar.length > 0) {
           setDaftarKamar(aturan.daftar_kamar);
@@ -307,7 +312,7 @@ export default function SarprasPage() {
       active = false;
       unsub();
     };
-  }, [loadAllData]);
+  }, [activeUnit, loadAllData]);
 
   // ==========================================
   // DERIVED METRICS
@@ -574,7 +579,7 @@ export default function SarprasPage() {
               ukuran_total_kb: nextKb,
             };
 
-      await updateSarprasLaporanRow(ticket.id, patch);
+      await updateSarprasLaporanRow(ticket.id, patch, activeUnit);
 
       setLaporanList((prev) =>
         prev.map((row) => (row.id === ticket.id ? { ...row, ...patch } : row))
@@ -589,7 +594,7 @@ export default function SarprasPage() {
             kondisi: 'baik',
             updated_at: new Date().toISOString(),
           };
-          await saveSarprasInventarisRow(updatedAsset, true);
+          await saveSarprasInventarisRow(updatedAsset, true, activeUnit);
           setInventarisList((prev) =>
             prev.map((a) => (a.id === updatedAsset.id ? updatedAsset : a))
           );
@@ -711,7 +716,7 @@ export default function SarprasPage() {
         ukuran_total_kb: totalKb,
       };
 
-      const { saved } = await createSarprasLaporanRow(payload);
+      const { saved } = await createSarprasLaporanRow(payload, activeUnit);
       const recordToAdd = saved || payload;
 
       setLaporanList((prev) => [recordToAdd, ...prev]);
@@ -812,7 +817,8 @@ export default function SarprasPage() {
 
       const { saved } = await saveSarprasInventarisRow(
         payload,
-        Boolean(editingInv)
+        Boolean(editingInv),
+        activeUnit
       );
 
       setInventarisList((prev) =>
@@ -848,7 +854,7 @@ export default function SarprasPage() {
       updated_at: new Date().toISOString(),
     };
     setInventarisList((prev) => prev.map((r) => (r.id === item.id ? updated : r)));
-    await saveSarprasInventarisRow(updated, true);
+    await saveSarprasInventarisRow(updated, true, activeUnit);
     showToast(
       'info',
       'Kondisi Diperbarui',
@@ -911,11 +917,11 @@ export default function SarprasPage() {
     setSaving(true);
     try {
       if (deleteConfirm.kind === 'inventaris') {
-        await deleteSarprasInventarisRow(deleteConfirm.id);
+        await deleteSarprasInventarisRow(deleteConfirm.id, activeUnit);
         setInventarisList((prev) => prev.filter((r) => r.id !== deleteConfirm.id));
         showToast('info', 'Aset Dihapus', `${deleteConfirm.label} telah dihapus dari inventaris.`);
       } else if (deleteConfirm.laporanObj) {
-        await deleteSarprasLaporanRow(deleteConfirm.laporanObj);
+        await deleteSarprasLaporanRow(deleteConfirm.laporanObj, activeUnit);
         setLaporanList((prev) => prev.filter((r) => r.id !== deleteConfirm.id));
         showToast('info', 'Laporan Dihapus', `Tiket ${deleteConfirm.label} beserta fotonya dihapus.`);
       }
@@ -940,12 +946,16 @@ export default function SarprasPage() {
 
       const candidateIds = new Set(cleanupCandidates.map((c) => c.id));
       for (const ticket of cleanupCandidates) {
-        await updateSarprasLaporanRow(ticket.id, {
-          foto_rusak_url: null,
-          foto_proses_url: null,
-          foto_selesai_url: null,
-          ukuran_total_kb: 0,
-        });
+        await updateSarprasLaporanRow(
+          ticket.id,
+          {
+            foto_rusak_url: null,
+            foto_proses_url: null,
+            foto_selesai_url: null,
+            ukuran_total_kb: 0,
+          },
+          activeUnit
+        );
       }
 
       setLaporanList((prev) =>

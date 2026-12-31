@@ -7,7 +7,14 @@ import {
   supabase,
   usernameToAuthEmail,
 } from '@/lib/supabase';
-import { getDynamicTahunAjaranAktif, isMissingColumnError } from '@/lib/pengaturan';
+import { getDynamicTahunAjaranAktif, isMissingColumnError, notifyPengaturanUpdated } from '@/lib/pengaturan';
+import {
+  dispatchActiveUnitChanged,
+  dispatchUnitConfigUpdated,
+  normalizeUnitKode,
+  readSuperAdminUnitOverride,
+  writeSuperAdminUnitOverride,
+} from '@/lib/unit';
 import { Eye, Lock } from 'lucide-react';
 
 export type AppModuleKey =
@@ -97,6 +104,10 @@ export interface AuthContextValue {
   canManageAccounts: boolean;
   canManageSettings: boolean;
   mustChangePassword: boolean;
+  activeUnit: string;
+  lockedUnit: string | null;
+  canSwitchUnit: boolean;
+  switchUnit: (kodeUnit: string) => void;
   authNotice: string | null;
   clearAuthNotice: () => void;
   canEditModule: (mod: AppModuleKey) => boolean;
@@ -805,6 +816,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [pengurus, setPengurus] = useState<PengurusAuthProfile | null>(null);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const [superAdminUnitOverride, setSuperAdminUnitOverride] = useState<string | null>(null);
 
   const pengurusRef = useRef<PengurusAuthProfile | null>(null);
   const lastSilentRefreshRef = useRef<number>(0);
@@ -945,8 +957,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         portalMergedModules = Array.from(modSet);
       }
 
+      let profileRow: { kode_unit?: string | null; role?: string | null } | null = null;
+      try {
+        const profRes = await supabase
+          .from('profiles')
+          .select('kode_unit, role')
+          .eq('id', sessionUser.id)
+          .maybeSingle();
+        if (profRes.error && isMissingColumnError(profRes.error)) {
+          const profFallback = await supabase
+            .from('profiles')
+            .select('role')
+            .eq('id', sessionUser.id)
+            .maybeSingle();
+          profileRow = (profFallback.data as { role?: string | null } | null) ?? null;
+        } else if (!profRes.error && profRes.data) {
+          profileRow = profRes.data as { kode_unit?: string | null; role?: string | null };
+        }
+      } catch {
+        // Optional profiles lookup; fallback handled strictly below without defaulting to induk_putra
+      }
+
       const fullCols =
-        'id, nama_lengkap, username, role, allowed_modules, auth_user_id, status, no_wa, foto_url, masa_khidmat, must_change_password';
+        'id, nama_lengkap, username, role, allowed_modules, auth_user_id, status, no_wa, foto_url, masa_khidmat, must_change_password, kode_unit_asrama';
       const fallbackCols =
         'id, nama_lengkap, username, auth_user_id, status, no_wa, foto_url, masa_khidmat, must_change_password';
 
@@ -992,8 +1025,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const portalNama = String(
           pRow.nama_lengkap || pRow.nama || meta.full_name || meta.name || unameFromEmail || email
         ).trim();
-        const isPortalSuper = portalRole === 'super_admin';
+        const isPortalSuper =
+          portalRole === 'super_admin' ||
+          isSuperAdminAccount({
+            role: profileRow?.role ?? portalRole,
+            username: unameFromEmail || email,
+            email,
+          });
         const isPortalAdminUnit = portalRole === 'admin_unit';
+
+        const resolvedUnitKode =
+          normalizeUnitKode(portalUnitKode) ||
+          normalizeUnitKode(profileRow?.kode_unit) ||
+          null;
+
+        if (!isPortalSuper && !resolvedUnitKode) {
+          setUserEmail(null);
+          pengurusRef.current = null;
+          setPengurus(null);
+          writeAuthCache(null);
+          writeSuperAdminUnitOverride(null);
+          setSuperAdminUnitOverride(null);
+          setAuthNotice(
+            'Akun Anda belum memiliki kode_unit asrama yang ditetapkan pada portal_akses/profiles. Hubungi Admin Utama.'
+          );
+          return;
+        }
 
         const defaultOperationalModules = ALL_MODULES.filter((m) => m !== 'pwa-tools');
         const defaultAdminUnitModules = ALL_MODULES.filter(
@@ -1021,7 +1078,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           pRow.nama_jabatan || pRow.jabatan
             ? [
                 {
-                  divisi: String(pRow.divisi || portalUnitKode || 'Portal SSO'),
+                  divisi: String(pRow.divisi || resolvedUnitKode || 'Portal SSO'),
                   nama_jabatan: String(pRow.nama_jabatan || pRow.jabatan),
                   is_utama: true,
                 },
@@ -1029,7 +1086,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             : !isPortalSuper
               ? [
                   {
-                    divisi: portalUnitKode || 'Portal SIAP',
+                    divisi: resolvedUnitKode || 'Portal SIAP',
                     nama_jabatan: roleLabel,
                     is_utama: true,
                   },
@@ -1048,7 +1105,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           foto_url: pRow.foto_url ? String(pRow.foto_url) : null,
           masa_khidmat: getDynamicTahunAjaranAktif(),
           must_change_password: false,
-          unit_kode: portalUnitKode,
+          unit_kode: resolvedUnitKode,
           jabatan_list: fallbackJabatan,
         };
 
@@ -1103,17 +1160,44 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const isPortalSuper = portalRole === 'super_admin';
       const isPortalAdminUnit = portalRole === 'admin_unit';
 
-      const resolvedRole = isSuperAdminAccount({
-        role: isPortalSuper ? 'super_admin' : person.role ? String(person.role) : null,
+      const isResolvedSuper = isSuperAdminAccount({
+        role: isPortalSuper
+          ? 'super_admin'
+          : profileRow?.role
+            ? String(profileRow.role)
+            : person.role
+              ? String(person.role)
+              : null,
         username: resolvedUsername,
         email,
-      })
+      });
+
+      const resolvedRole = isResolvedSuper
         ? 'super_admin'
-        : portalRole || String(person.role || 'pengurus');
+        : portalRole || String(profileRow?.role || person.role || 'pengurus');
+
+      const resolvedUnitKode =
+        normalizeUnitKode(portalUnitKode) ||
+        normalizeUnitKode(profileRow?.kode_unit) ||
+        normalizeUnitKode(person.kode_unit_asrama) ||
+        null;
+
+      if (!isResolvedSuper && !resolvedUnitKode) {
+        setUserEmail(null);
+        pengurusRef.current = null;
+        setPengurus(null);
+        writeAuthCache(null);
+        writeSuperAdminUnitOverride(null);
+        setSuperAdminUnitOverride(null);
+        setAuthNotice(
+          'Akun Anda belum memiliki kode_unit asrama yang ditetapkan pada portal_akses/profiles. Hubungi Admin Utama.'
+        );
+        return;
+      }
 
       // For SSO accounts, portal_akses is the single authoritative source of truth for modules
       // whenever sub-modules or wildcard '*' are present — never fall back to legacy allowed_modules or jabatan.
-      const mergedAllowedModules: string[] | null = isPortalSuper
+      const mergedAllowedModules: string[] | null = isResolvedSuper
         ? null
         : portalEval && portalHasWildcard
           ? ALL_MODULES.filter((m) => m !== 'pwa-tools')
@@ -1135,7 +1219,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         foto_url: person.foto_url ? String(person.foto_url) : null,
         masa_khidmat: person.masa_khidmat ? String(person.masa_khidmat) : getDynamicTahunAjaranAktif(),
         must_change_password: portalEval ? false : Boolean(person.must_change_password),
-        unit_kode: portalUnitKode,
+        unit_kode: resolvedUnitKode,
         jabatan_list: jabatanList,
       };
 
@@ -1161,12 +1245,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const cached = readAuthCache();
+    const savedOverride = readSuperAdminUnitOverride();
     const timer = setTimeout(() => {
+      if (savedOverride) {
+        setSuperAdminUnitOverride(savedOverride);
+      }
       if (cached) {
-        pengurusRef.current = cached.pengurus;
-        setUserEmail(cached.userEmail);
-        setPengurus(cached.pengurus);
-        setLoading(false);
+        const cachedIsSuper = isSuperAdminAccount({
+          role: cached.pengurus.role,
+          username: cached.pengurus.username,
+          email: cached.userEmail,
+        });
+        const cachedUnit = normalizeUnitKode(cached.pengurus.unit_kode);
+        if (cachedIsSuper || cachedUnit) {
+          pengurusRef.current = cached.pengurus;
+          setUserEmail(cached.userEmail);
+          setPengurus(cached.pengurus);
+          setLoading(false);
+        } else {
+          writeAuthCache(null);
+        }
       }
       void loadCurrentProfile({ silent: Boolean(cached) });
     }, 0);
@@ -1176,6 +1274,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setUserEmail(null);
         setPengurus(null);
         writeAuthCache(null);
+        writeSuperAdminUnitOverride(null);
+        setSuperAdminUnitOverride(null);
         setLoading(false);
         return;
       }
@@ -1336,9 +1436,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         .eq('id', String(person.id));
 
       await loadCurrentProfile();
+      if (!pengurusRef.current) {
+        return {
+          ok: false,
+          error:
+            'Akun Anda belum memiliki kode_unit asrama yang ditetapkan pada portal_akses/profiles. Hubungi Admin Utama.',
+        };
+      }
       return {
         ok: true,
-        mustChangePassword: Boolean(person.must_change_password),
+        mustChangePassword: Boolean(pengurusRef.current.must_change_password),
       };
     },
     [loadCurrentProfile]
@@ -1346,6 +1453,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = useCallback(async () => {
     writeAuthCache(null);
+    writeSuperAdminUnitOverride(null);
+    setSuperAdminUnitOverride(null);
     await supabase.auth.signOut();
     setUserEmail(null);
     pengurusRef.current = null;
@@ -1382,6 +1491,38 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [pengurus, perms]
   );
 
+  const canSwitchUnit = Boolean(pengurus && perms.isSuperAdmin);
+  const lockedUnit = useMemo(() => {
+    if (!pengurus || perms.isSuperAdmin) return null;
+    return normalizeUnitKode(pengurus.unit_kode);
+  }, [pengurus, perms.isSuperAdmin]);
+
+  const activeUnit = useMemo(() => {
+    if (!pengurus) return '';
+    if (perms.isSuperAdmin) {
+      return (
+        superAdminUnitOverride ||
+        normalizeUnitKode(pengurus.unit_kode) ||
+        'induk_putra'
+      );
+    }
+    return normalizeUnitKode(pengurus.unit_kode) || '';
+  }, [pengurus, perms.isSuperAdmin, superAdminUnitOverride]);
+
+  const switchUnit = useCallback(
+    (kodeUnit: string) => {
+      if (!perms.isSuperAdmin) return;
+      const norm = normalizeUnitKode(kodeUnit);
+      if (!norm) return;
+      writeSuperAdminUnitOverride(norm);
+      setSuperAdminUnitOverride(norm);
+      dispatchActiveUnitChanged(norm);
+      dispatchUnitConfigUpdated(undefined, norm);
+      notifyPengaturanUpdated();
+    },
+    [perms.isSuperAdmin]
+  );
+
   const value: AuthContextValue = {
     loading,
     isAuthenticated: Boolean(pengurus),
@@ -1399,6 +1540,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     canManageAccounts: perms.canManageAccounts,
     canManageSettings: perms.canManageSettings,
     mustChangePassword: Boolean(pengurus?.must_change_password),
+    activeUnit,
+    lockedUnit,
+    canSwitchUnit,
+    switchUnit,
     authNotice,
     clearAuthNotice: () => setAuthNotice(null),
     canEditModule,

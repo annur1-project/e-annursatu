@@ -46,7 +46,7 @@ function parseRibuanInput(val: string): number {
 }
 
 export default function KoperasiPage() {
-  const { canEditModule, pengurus } = useAuth();
+  const { canEditModule, pengurus, activeUnit } = useAuth();
   const canEdit = canEditModule('koperasi');
   const isReadOnly = !canEdit;
 
@@ -95,19 +95,49 @@ export default function KoperasiPage() {
   }, []);
 
   const fetchAll = useCallback(async () => {
+    if (!activeUnit) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const [cfgRes, kulaanRes, tutupRes, setoranRes] = await Promise.all([
-        supabase.from('koperasi_pengaturan').select('*').eq('id', 1).maybeSingle(),
-        supabase.from('koperasi_kulaan').select('*').order('tanggal', { ascending: false }).limit(200),
-        supabase.from('koperasi_tutup_kas').select('*').order('tanggal', { ascending: false }).limit(200),
-        supabase.from('koperasi_setoran_pondok').select('*').order('tanggal', { ascending: false }).limit(200),
+        supabase
+          .from('koperasi_pengaturan')
+          .select('*')
+          .eq('kode_unit', activeUnit)
+          .maybeSingle(),
+        supabase
+          .from('koperasi_kulaan')
+          .select('*')
+          .eq('kode_unit', activeUnit)
+          .order('tanggal', { ascending: false })
+          .limit(200),
+        supabase
+          .from('koperasi_tutup_kas')
+          .select('*')
+          .eq('kode_unit', activeUnit)
+          .order('tanggal', { ascending: false })
+          .limit(200),
+        supabase
+          .from('koperasi_setoran_pondok')
+          .select('*')
+          .eq('kode_unit', activeUnit)
+          .order('tanggal', { ascending: false })
+          .limit(200),
       ]);
 
       if (cfgRes.data) {
         const cfg = cfgRes.data as KoperasiPengaturan;
         setPengaturan(cfg);
         setModalRecehInput(formatRibuanInput(String(cfg.modal_receh_tetap ?? 200000)));
+      } else {
+        setPengaturan({
+          id: 1,
+          modal_receh_tetap: 200000,
+          saldo_kas_koperasi: 0,
+        });
+        setModalRecehInput('200.000');
       }
       setKulaanList((kulaanRes.data || []) as KoperasiKulaan[]);
       setTutupKasList((tutupRes.data || []) as KoperasiTutupKas[]);
@@ -115,7 +145,7 @@ export default function KoperasiPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [activeUnit]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -161,12 +191,12 @@ export default function KoperasiPage() {
         .from('koperasi_pengaturan')
         .upsert(
           {
-            id: 1,
+            kode_unit: activeUnit,
             modal_receh_tetap: nom,
             saldo_kas_koperasi: computedSaldoKas,
             updated_at: new Date().toISOString(),
           },
-          { onConflict: 'id' }
+          { onConflict: 'kode_unit' }
         );
       if (error) throw error;
       setPengaturan((p) => ({ ...p, modal_receh_tetap: nom }));
@@ -196,6 +226,7 @@ export default function KoperasiPage() {
         nominal,
         sumber_dana: kulaanSumber,
         dicatat_oleh: pengurus?.nama_lengkap || '',
+        kode_unit: activeUnit,
       });
       if (error) throw error;
 
@@ -205,12 +236,12 @@ export default function KoperasiPage() {
           .from('koperasi_pengaturan')
           .upsert(
             {
-              id: 1,
+              kode_unit: activeUnit,
               modal_receh_tetap: pengaturan.modal_receh_tetap,
               saldo_kas_koperasi: nextSaldo,
               updated_at: new Date().toISOString(),
             },
-            { onConflict: 'id' }
+            { onConflict: 'kode_unit' }
           );
       }
 
@@ -237,12 +268,12 @@ export default function KoperasiPage() {
           .from('koperasi_pengaturan')
           .upsert(
             {
-              id: 1,
+              kode_unit: activeUnit,
               modal_receh_tetap: pengaturan.modal_receh_tetap,
               saldo_kas_koperasi: computedSaldoKas + Number(item.nominal || 0),
               updated_at: new Date().toISOString(),
             },
-            { onConflict: 'id' }
+            { onConflict: 'kode_unit' }
           );
       }
       setDeleteKulaanTarget(null);
@@ -282,6 +313,7 @@ export default function KoperasiPage() {
         surplus_kas: surplusMasukKas,
         catatan: tutupCatatan.trim(),
         dicatat_oleh: pengurus?.nama_lengkap || '',
+        kode_unit: activeUnit,
       });
       if (error) throw error;
 
@@ -290,12 +322,12 @@ export default function KoperasiPage() {
         .from('koperasi_pengaturan')
         .upsert(
           {
-            id: 1,
+            kode_unit: activeUnit,
             modal_receh_tetap: pengaturan.modal_receh_tetap,
             saldo_kas_koperasi: nextSaldo,
             updated_at: new Date().toISOString(),
           },
-          { onConflict: 'id' }
+          { onConflict: 'kode_unit' }
         );
 
       setTutupTunaiBersih('');
@@ -338,6 +370,7 @@ export default function KoperasiPage() {
           metode_pembayaran: setoranMetode,
           keterangan: `${setoranKeterangan.trim() || 'Setoran Bulanan Koperasi Pondok'} (Otomatis dari Modul Koperasi)`,
           petugas_nama: pengurus?.nama_lengkap || 'Sie Koperasi',
+          kode_unit: activeUnit,
         },
       ]);
       if (txErr) throw txErr;
@@ -352,6 +385,7 @@ export default function KoperasiPage() {
         keterangan: setoranKeterangan.trim(),
         keuangan_transaksi_id: txId,
         dicatat_oleh: pengurus?.nama_lengkap || '',
+        kode_unit: activeUnit,
       });
       if (setErr) throw setErr;
 
@@ -361,12 +395,12 @@ export default function KoperasiPage() {
         .from('koperasi_pengaturan')
         .upsert(
           {
-            id: 1,
+            kode_unit: activeUnit,
             modal_receh_tetap: pengaturan.modal_receh_tetap,
             saldo_kas_koperasi: nextSaldo,
             updated_at: new Date().toISOString(),
           },
-          { onConflict: 'id' }
+          { onConflict: 'kode_unit' }
         );
 
       showToast(

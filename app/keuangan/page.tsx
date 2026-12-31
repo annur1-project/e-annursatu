@@ -70,7 +70,6 @@ import {
 } from '@/lib/keuangan';
 import { TransparencyBanner, useAuth } from '@/lib/auth';
 import {
-  ACTIVE_UNIT_KODE,
   mapDompetToLegacyKey,
   slugifyKode,
   UNIT_CONFIG_UPDATED_EVENT,
@@ -465,6 +464,7 @@ export default function KeuanganPage() {
     canEditModule,
     canViewBisyaroh,
     isPimpinanInti,
+    activeUnit,
   } = useAuth();
   const canEditKeuangan = canEditModule('keuangan');
 
@@ -701,6 +701,10 @@ export default function KeuanganPage() {
   // LOAD SELURUH DATA KEUANGAN DARI SUPABASE
   // ==========================================================================
   const fetchAllData = useCallback(async () => {
+    if (!activeUnit) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const [
@@ -714,28 +718,29 @@ export default function KeuanganPage() {
         unitDompetRes,
         unitPosRes,
       ] = await Promise.all([
-        supabase.from('santri').select('*').order('nama_lengkap', { ascending: true }),
+        supabase.from('santri').select('*').eq('kode_unit_asrama', activeUnit).order('nama_lengkap', { ascending: true }),
         supabase.from('master_pembayaran').select('*').eq('aktif', true).order('urutan', { ascending: true }),
         supabase.from('master_pembayaran_riwayat').select('*').order('berlaku_mulai', { ascending: false }),
-        supabase.from('pembayaran_santri_detail').select('*').order('created_at', { ascending: false }),
+        supabase.from('pembayaran_santri_detail').select('*').eq('kode_unit', activeUnit).order('created_at', { ascending: false }),
         supabase
           .from('keuangan_transaksi')
           .select('*, santri(nama_lengkap, nis, kamar)')
+          .eq('kode_unit', activeUnit)
           .order('tgl_transaksi', { ascending: false })
           .order('created_at', { ascending: false }),
-        supabase.from('pengaturan_aplikasi').select('*').limit(1).maybeSingle(),
+        supabase.from('pengaturan_aplikasi').select('*').eq('kode_unit', activeUnit).maybeSingle(),
         canViewBisyaroh
-          ? supabase.from('v_pengurus_lengkap').select('*').eq('status', 'aktif').order('nama_lengkap', { ascending: true })
+          ? supabase.from('v_pengurus_lengkap').select('*').eq('status', 'aktif').eq('kode_unit_asrama', activeUnit).order('nama_lengkap', { ascending: true })
           : Promise.resolve({ data: null, error: null }),
         supabase
           .from('master_dompet')
           .select('*')
-          .eq('kode_unit', ACTIVE_UNIT_KODE)
+          .eq('kode_unit', activeUnit)
           .order('urutan_tampil', { ascending: true }),
         supabase
           .from('master_pos_pembayaran')
           .select('*')
-          .eq('kode_unit', ACTIVE_UNIT_KODE)
+          .eq('kode_unit', activeUnit)
           .order('urutan_tampil', { ascending: true }),
       ]);
 
@@ -816,7 +821,7 @@ export default function KeuanganPage() {
     } finally {
       setLoading(false);
     }
-  }, [canViewBisyaroh, migrasiSantriId, selectedSantriId, showToast]);
+  }, [activeUnit, canViewBisyaroh, migrasiSantriId, selectedSantriId, showToast]);
 
   useEffect(() => {
     const timer = setTimeout(() => {

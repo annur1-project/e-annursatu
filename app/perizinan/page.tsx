@@ -314,7 +314,7 @@ function computeOverdueInfo(
 }
 
 export default function PerizinanPage() {
-  const { canEditModule, pengurus } = useAuth();
+  const { canEditModule, pengurus, activeUnit } = useAuth();
   const canEdit = canEditModule('perizinan');
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('daftar');
@@ -420,16 +420,40 @@ export default function PerizinanPage() {
   }, []);
 
   const fetchAllData = useCallback(async () => {
+    if (!activeUnit) {
+      return {
+        santri: [] as SantriRow[],
+        pengurus: [] as PengurusRow[],
+        izin: [] as IzinRecordRaw[],
+        pengaturan: null,
+        kamarOrder: DEFAULT_KAMAR_MASTER,
+        perizinanConfig: DEFAULT_ATURAN_OPERASIONAL.perizinan,
+      };
+    }
     const [santriRes, pengurusRes, izinRes, pengaturanRes] = await Promise.all([
       supabase
         .from('santri')
         .select(
           'id, nis, nama_lengkap, kamar, status, nama_ayah, no_wa_ayah, nama_ibu, no_wa_ibu, nama_wali, no_wa_wali'
         )
+        .eq('kode_unit_asrama', activeUnit)
         .in('status', ['aktif', 'ndalem', 'beasiswa_lazis']),
-      supabase.from('pengurus').select('id, nama_lengkap, status').eq('status', 'aktif'),
-      supabase.from('izin_pulang').select('*').order('created_at', { ascending: false }),
-      supabase.from('pengaturan_aplikasi').select('*').limit(1).maybeSingle(),
+      supabase
+        .from('pengurus')
+        .select('id, nama_lengkap, status')
+        .eq('kode_unit_asrama', activeUnit)
+        .eq('status', 'aktif'),
+      supabase
+        .from('izin_pulang')
+        .select('*')
+        .eq('kode_unit', activeUnit)
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('pengaturan_aplikasi')
+        .select('*')
+        .eq('kode_unit', activeUnit)
+        .limit(1)
+        .maybeSingle(),
     ]);
 
     if (santriRes.error) throw santriRes.error;
@@ -460,7 +484,7 @@ export default function PerizinanPage() {
       kamarOrder,
       perizinanConfig: mergedAturan.perizinan,
     };
-  }, []);
+  }, [activeUnit]);
 
   const handleReload = async () => {
     setLoading(true);
@@ -843,6 +867,7 @@ export default function PerizinanPage() {
         status: 'disetujui',
         petugas_id: selectedPetugas?.id || null,
         petugas_nama: namaPetugasFinal,
+        kode_unit: activeUnit,
       };
 
       let insertRes = await supabase

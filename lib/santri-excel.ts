@@ -1,5 +1,4 @@
 import {
-  generateNextNisForYear,
   type SkemaPendaftaranConfig,
 } from './pengaturan';
 
@@ -47,6 +46,7 @@ export const SANTRI_ALLOWED_DB_COLUMNS = [
   'status',
   'foto_url',
   'unit_asrama',
+  'kode_unit_asrama',
   'paket_pendaftaran',
   'nominal_pendaftaran',
   'catatan_keringanan',
@@ -181,6 +181,8 @@ export function buildSantriExcelImportPlan(params: {
   existingSantriList: ExistingSantriRecord[];
   skemaPendaftaran: SkemaPendaftaranConfig;
   todayStr: string;
+  kodeUnit?: string;
+  namaUnit?: string;
 }): SantriExcelImportPlan {
   const validRows = params.rows.filter((r) => {
     const nama = normalizeExcelCellString(r['Nama Lengkap']);
@@ -192,10 +194,6 @@ export function buildSantriExcelImportPlan(params: {
     const key = normalizeExcelNis(s.nis);
     if (key) existingByNis.set(key, s);
   });
-
-  const workingNisList: Array<{ nis?: string | null }> = params.existingSantriList.map((s) => ({
-    nis: s.nis,
-  }));
 
   const updates: SantriExcelUpdateItem[] = [];
   const inserts: SantriExcelInsertItem[] = [];
@@ -304,8 +302,8 @@ export function buildSantriExcelImportPlan(params: {
       });
     } else {
       const tglMasuk = rawTglMasuk || params.todayStr || '2027-07-01';
-      const assignedNis = excelNis || generateNextNisForYear(tglMasuk, workingNisList, 1);
-      workingNisList.push({ nis: assignedNis });
+      // NIS kosong sengaja dibiarkan agar caller memanggil RPC atomic PostgreSQL generate_next_nis
+      const assignedNis = excelNis || '';
 
       const kamar = rawKamar || 'A1';
       const tarif = resolveTarifFromRow({
@@ -356,7 +354,8 @@ export function buildSantriExcelImportPlan(params: {
         provinsi: normalizeExcelCellString(row['Provinsi']) || null,
         kode_pos: normalizeExcelCellString(row['Kode Pos']) || null,
         status: 'aktif',
-        unit_asrama: 'Induk Putra',
+        unit_asrama: params.namaUnit || 'Induk Putra',
+        ...(params.kodeUnit ? { kode_unit_asrama: params.kodeUnit } : {}),
       });
 
       inserts.push({

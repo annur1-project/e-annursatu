@@ -188,7 +188,7 @@ function formatRibuanInput(raw: string | number): string {
 }
 
 export default function DapurPage() {
-  const { canEditModule, pengurus } = useAuth();
+  const { canEditModule, pengurus, activeUnit } = useAuth();
   const canEditDapur = canEditModule('dapur');
 
   const [authProfile, setAuthProfile] = useState<{
@@ -361,6 +361,7 @@ export default function DapurPage() {
     rows: DapurBukuMasakItem[];
     error: unknown | null;
   }> => {
+    if (!activeUnit) return { rows: [], error: null };
     const pageSize = 1000;
     const allRows: DapurBukuMasakItem[] = [];
     let from = 0;
@@ -368,6 +369,7 @@ export default function DapurPage() {
       const baseQuery = supabase
         .from('dapur_buku_masak')
         .select('*')
+        .eq('kode_unit', activeUnit)
         .order('tanggal', { ascending: true })
         .order('created_at', { ascending: true });
       const hasRange = typeof (baseQuery as { range?: unknown }).range === 'function';
@@ -383,40 +385,55 @@ export default function DapurPage() {
       from += pageSize;
     }
     return { rows: allRows, error: null };
-  }, []);
+  }, [activeUnit]);
 
   const loadAllData = useCallback(async () => {
+    if (!activeUnit) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const [sesiRes, menuRes, absenRes, kasRes, bukuMasakRes, jualanMalamRes, pengurusRes, authRes] =
         await Promise.all([
-          fetchTableWithFallback<DapurSesiMasak>('dapur_sesi_masak', LS_DAPUR_SESI_KEY, {
-            col: 'tanggal',
-            ascending: false,
-          }),
-          fetchTableWithFallback<DapurMenuJadwal>('dapur_menu_jadwal', LS_DAPUR_MENU_KEY, {
-            col: 'tanggal',
-            ascending: true,
-          }),
+          fetchTableWithFallback<DapurSesiMasak>(
+            'dapur_sesi_masak',
+            LS_DAPUR_SESI_KEY,
+            { col: 'tanggal', ascending: false },
+            activeUnit
+          ),
+          fetchTableWithFallback<DapurMenuJadwal>(
+            'dapur_menu_jadwal',
+            LS_DAPUR_MENU_KEY,
+            { col: 'tanggal', ascending: true },
+            activeUnit
+          ),
           supabase
             .from('dapur_absen_petugas')
             .select('*')
+            .eq('kode_unit', activeUnit)
             .order('tanggal', { ascending: false }),
-          fetchTableWithFallback<DapurKasItem>('dapur_kas', LS_DAPUR_KAS_KEY, {
-            col: 'tanggal',
-            ascending: false,
-          }),
+          fetchTableWithFallback<DapurKasItem>(
+            'dapur_kas',
+            LS_DAPUR_KAS_KEY,
+            { col: 'tanggal', ascending: false },
+            activeUnit
+          ),
           fetchAllBukuMasakFromSupabase(),
           fetchTableWithFallback<DapurJualanMalamItem>(
             'dapur_jualan_malam',
             LS_DAPUR_JUALAN_MALAM_KEY,
-            { col: 'tanggal', ascending: false }
+            { col: 'tanggal', ascending: false },
+            activeUnit
           ),
-          supabase.from('v_pengurus_lengkap').select('*'),
+          supabase
+            .from('v_pengurus_lengkap')
+            .select('*')
+            .eq('kode_unit_asrama', activeUnit),
           supabase.auth.getUser(),
         ]);
 
-      void fetchLiveAturanOperasional().then((aturan) => {
+      void fetchLiveAturanOperasional(activeUnit).then((aturan) => {
         setJadwalMasak({
           pagi: aturan.jadwal.jam_masak_pagi || SHIFT_TARGET_TIME.pagi,
           sore: aturan.jadwal.jam_masak_sore || SHIFT_TARGET_TIME.sore,
@@ -455,7 +472,8 @@ export default function DapurPage() {
         const fallbackAbsen = await fetchTableWithFallback<DapurAbsenPetugas>(
           'dapur_absen_petugas',
           LS_DAPUR_ABSEN_KEY,
-          { col: 'tanggal', ascending: false }
+          { col: 'tanggal', ascending: false },
+          activeUnit
         );
         setAbsenList(fallbackAbsen.rows);
       }
@@ -476,7 +494,11 @@ export default function DapurPage() {
         loadedPengurus = pengurusRes.data as PengurusSourceRow[];
       } else {
         const [pgFallback, pjFallback] = await Promise.all([
-          supabase.from('pengurus').select('*').order('nama_lengkap', { ascending: true }),
+          supabase
+            .from('pengurus')
+            .select('*')
+            .eq('kode_unit_asrama', activeUnit)
+            .order('nama_lengkap', { ascending: true }),
           supabase.from('pengurus_jabatan').select('*'),
         ]);
         if (!pgFallback.error && Array.isArray(pgFallback.data)) {
@@ -507,7 +529,7 @@ export default function DapurPage() {
     } finally {
       setLoading(false);
     }
-  }, [fetchAllBukuMasakFromSupabase, formatSupabaseFullError, showToast]);
+  }, [activeUnit, fetchAllBukuMasakFromSupabase, formatSupabaseFullError, showToast]);
 
   useEffect(() => {
     let active = true;
@@ -517,7 +539,8 @@ export default function DapurPage() {
       }
     });
     const unsub = subscribePengaturanUpdated(() => {
-      void fetchLiveAturanOperasional().then((aturan) => {
+      if (!activeUnit) return;
+      void fetchLiveAturanOperasional(activeUnit).then((aturan) => {
         if (!active) return;
         setJadwalMasak({
           pagi: aturan.jadwal.jam_masak_pagi || SHIFT_TARGET_TIME.pagi,
@@ -529,7 +552,7 @@ export default function DapurPage() {
       active = false;
       unsub();
     };
-  }, [loadAllData]);
+  }, [activeUnit, loadAllData]);
 
   // Persistence helper for upsert/insert/delete across Supabase + localStorage
   const persistUpsert = useCallback(
@@ -539,9 +562,11 @@ export default function DapurPage() {
       nextRows: T[],
       itemToSave: T
     ): Promise<void> => {
-      writeLocalArray(lsKey, nextRows);
+      const scopedLsKey = activeUnit ? `${lsKey}__${activeUnit}` : lsKey;
+      writeLocalArray(scopedLsKey, nextRows);
       try {
-        const { error } = await supabase.from(table).upsert(itemToSave, { onConflict: 'id' });
+        const payload = activeUnit ? { ...itemToSave, kode_unit: activeUnit } : itemToSave;
+        const { error } = await supabase.from(table).upsert(payload, { onConflict: 'id' });
         if (error && !isMissingRelationError(error)) {
           throw error;
         }
@@ -549,7 +574,7 @@ export default function DapurPage() {
         // Fallback ke localStorage tetap berjalan otomatis
       }
     },
-    []
+    [activeUnit]
   );
 
   const persistDelete = useCallback(
@@ -559,14 +584,17 @@ export default function DapurPage() {
       nextRows: T[],
       id: string
     ): Promise<void> => {
-      writeLocalArray(lsKey, nextRows);
+      const scopedLsKey = activeUnit ? `${lsKey}__${activeUnit}` : lsKey;
+      writeLocalArray(scopedLsKey, nextRows);
       try {
-        await supabase.from(table).delete().eq('id', id);
+        let q = supabase.from(table).delete().eq('id', id);
+        if (activeUnit) q = q.eq('kode_unit', activeUnit);
+        await q;
       } catch {
         // Fallback ke localStorage tetap berjalan otomatis
       }
     },
-    []
+    [activeUnit]
   );
 
   const isSuperAdmin = useMemo(() => {
@@ -1199,6 +1227,7 @@ export default function DapurPage() {
       const { data: existingRows, error: findErr } = await supabase
         .from('dapur_absen_petugas')
         .select('id')
+        .eq('kode_unit', activeUnit)
         .eq('tanggal', tanggal)
         .eq('shift', shift)
         .in('petugas_id', [petugas.id, `pg-${petugas.id}`])
@@ -1232,6 +1261,7 @@ export default function DapurPage() {
         status,
         jam_catat: jamCatat,
         keterangan,
+        kode_unit: activeUnit,
       };
 
       const { data: inserted, error: insErr } = await supabase
@@ -1606,7 +1636,7 @@ export default function DapurPage() {
     try {
       const { data, error } = await supabase
         .from('dapur_buku_masak')
-        .insert(payload)
+        .insert({ ...payload, kode_unit: activeUnit })
         .select();
 
       if (error) {
@@ -1766,6 +1796,7 @@ export default function DapurPage() {
         uraian: 'Subsidi dari Kas Jualan Malam Dapur',
         penanggung_jawab: pjName,
         catatan: subsidiCatatan.trim(),
+        kode_unit: activeUnit,
       };
 
       const { data: insertedMasak, error: masakErr } = await supabase
@@ -1793,6 +1824,7 @@ export default function DapurPage() {
         uraian: 'Penarikan Subsidi Tutup Kekurangan Belanja Masak',
         penanggung_jawab: pjName,
         catatan: subsidiCatatan.trim(),
+        kode_unit: activeUnit,
         ...(insertedMasakId ? { linked_masak_id: insertedMasakId } : {}),
       };
 
@@ -1810,7 +1842,11 @@ export default function DapurPage() {
 
       const [refreshedMasak, refreshedJual] = await Promise.all([
         fetchAllBukuMasakFromSupabase(),
-        supabase.from('dapur_jualan_malam').select('*').order('tanggal', { ascending: false }),
+        supabase
+          .from('dapur_jualan_malam')
+          .select('*')
+          .eq('kode_unit', activeUnit)
+          .order('tanggal', { ascending: false }),
       ]);
 
       if (!refreshedMasak.error) {
@@ -1932,7 +1968,8 @@ export default function DapurPage() {
         const { error: delErr } = await supabase
           .from('dapur_buku_masak')
           .delete()
-          .eq('id', deleteDialog.id);
+          .eq('id', deleteDialog.id)
+          .eq('kode_unit', activeUnit);
         if (delErr) {
           const fullMsg = formatSupabaseFullError(delErr);
           console.error('[dapur_buku_masak] Gagal menghapus:', delErr);

@@ -17,6 +17,8 @@ export type PsbPaket = 'reguler' | 'vip';
 
 export interface PsbPendaftaranRecord {
   id: string;
+  kode_unit?: string;
+  nik?: string | null;
   no_registrasi: string;
   tahun_psb: number;
   status: PsbStatus;
@@ -420,16 +422,22 @@ function writeLocalPsb(rows: PsbPendaftaranRecord[]): void {
   }
 }
 
-export async function fetchPsbRecords(): Promise<{
+export async function fetchPsbRecords(kodeUnit?: string): Promise<{
   records: PsbPendaftaranRecord[];
   tableMissing: boolean;
 }> {
-  const localRows = readLocalPsb();
+  const localRows = readLocalPsb().filter((r) =>
+    kodeUnit ? !r.kode_unit || r.kode_unit === kodeUnit : true
+  );
   try {
-    const { data, error } = await supabase
+    let query = supabase
       .from('psb_pendaftaran')
       .select('*')
       .order('created_at', { ascending: false });
+    if (kodeUnit) {
+      query = query.eq('kode_unit', kodeUnit);
+    }
+    const { data, error } = await query;
 
     if (error) {
       const msg = String(error.message || '').toLowerCase();
@@ -444,13 +452,15 @@ export async function fetchPsbRecords(): Promise<{
     const remoteRows = (data || []) as PsbPendaftaranRecord[];
     const mergedMap = new Map<string, PsbPendaftaranRecord>();
     for (const r of remoteRows) mergedMap.set(r.id, r);
-    for (const l of localRows) {
-      if (!mergedMap.has(l.id)) mergedMap.set(l.id, l);
-    }
     const merged = Array.from(mergedMap.values()).sort((a, b) =>
       (b.created_at || '').localeCompare(a.created_at || '')
     );
-    writeLocalPsb(merged);
+    if (!kodeUnit) {
+      writeLocalPsb(merged);
+    } else {
+      const otherUnits = readLocalPsb().filter((r) => r.kode_unit && r.kode_unit !== kodeUnit);
+      writeLocalPsb([...merged, ...otherUnits]);
+    }
     return { records: merged, tableMissing: false };
   } catch {
     return { records: localRows, tableMissing: true };

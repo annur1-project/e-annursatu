@@ -592,16 +592,19 @@ export function getNextPrayerCountdown(
   };
 }
 
-export async function fetchKalenderAgenda(): Promise<KalenderAgendaItem[]> {
-  const local = readLocalArray<KalenderAgendaItem>(LS_KALENDER_AGENDA_KEY);
+export async function fetchKalenderAgenda(kodeUnit?: string): Promise<KalenderAgendaItem[]> {
+  const lsKey = kodeUnit ? `${LS_KALENDER_AGENDA_KEY}__${kodeUnit}` : LS_KALENDER_AGENDA_KEY;
+  const local = readLocalArray<KalenderAgendaItem>(lsKey);
   try {
-    const { data, error } = await supabase
+    let q = supabase
       .from('kalender_agenda')
       .select('*')
       .order('tanggal', { ascending: true });
+    if (kodeUnit) q = q.eq('kode_unit', kodeUnit);
+    const { data, error } = await q;
     if (!error && Array.isArray(data)) {
       const rows = data as KalenderAgendaItem[];
-      writeLocalArray(LS_KALENDER_AGENDA_KEY, rows);
+      writeLocalArray(lsKey, rows);
       return rows;
     }
     if (error && !isMissingRelationError(error)) {
@@ -615,17 +618,19 @@ export async function fetchKalenderAgenda(): Promise<KalenderAgendaItem[]> {
 
 export async function saveKalenderAgenda(
   item: KalenderAgendaItem,
-  isEdit: boolean
+  isEdit: boolean,
+  kodeUnit?: string
 ): Promise<KalenderAgendaItem> {
-  const current = readLocalArray<KalenderAgendaItem>(LS_KALENDER_AGENDA_KEY);
+  const lsKey = kodeUnit ? `${LS_KALENDER_AGENDA_KEY}__${kodeUnit}` : LS_KALENDER_AGENDA_KEY;
+  const current = readLocalArray<KalenderAgendaItem>(lsKey);
   const next = isEdit
     ? current.map((r) => (r.id === item.id ? item : r))
     : [item, ...current.filter((r) => r.id !== item.id)];
-  writeLocalArray(LS_KALENDER_AGENDA_KEY, next);
+  writeLocalArray(lsKey, next);
 
   try {
     if (isEdit) {
-      await supabase
+      let q = supabase
         .from('kalender_agenda')
         .update({
           tanggal: item.tanggal,
@@ -636,8 +641,11 @@ export async function saveKalenderAgenda(
           catatan: item.catatan,
         })
         .eq('id', item.id);
+      if (kodeUnit) q = q.eq('kode_unit', kodeUnit);
+      await q;
     } else {
-      await supabase.from('kalender_agenda').upsert([item], { onConflict: 'id' });
+      const payload = kodeUnit ? { ...item, kode_unit: kodeUnit } : item;
+      await supabase.from('kalender_agenda').upsert([payload], { onConflict: 'id' });
     }
   } catch {
     // local backup saved
@@ -645,14 +653,17 @@ export async function saveKalenderAgenda(
   return item;
 }
 
-export async function deleteKalenderAgenda(id: string): Promise<void> {
-  const current = readLocalArray<KalenderAgendaItem>(LS_KALENDER_AGENDA_KEY);
+export async function deleteKalenderAgenda(id: string, kodeUnit?: string): Promise<void> {
+  const lsKey = kodeUnit ? `${LS_KALENDER_AGENDA_KEY}__${kodeUnit}` : LS_KALENDER_AGENDA_KEY;
+  const current = readLocalArray<KalenderAgendaItem>(lsKey);
   writeLocalArray(
-    LS_KALENDER_AGENDA_KEY,
+    lsKey,
     current.filter((r) => r.id !== id)
   );
   try {
-    await supabase.from('kalender_agenda').delete().eq('id', id);
+    let q = supabase.from('kalender_agenda').delete().eq('id', id);
+    if (kodeUnit) q = q.eq('kode_unit', kodeUnit);
+    await q;
   } catch {
     // local backup updated
   }

@@ -473,7 +473,7 @@ function getTingkatStyle(tingkat: TingkatPelanggaran): {
 }
 
 export default function KeamananPage() {
-  const { canEditModule, pengurus } = useAuth();
+  const { canEditModule, pengurus, activeUnit } = useAuth();
   const canEdit = canEditModule('keamanan');
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('pelanggaran');
@@ -632,6 +632,22 @@ export default function KeamananPage() {
   }, []);
 
   const fetchAllData = useCallback(async () => {
+    if (!activeUnit) {
+      return {
+        santri: [] as SantriRow[],
+        pengurus: [] as PengurusRow[],
+        izin: [] as IzinPulangRaw[],
+        pengaturan: null,
+        kamarOrder: DEFAULT_KAMAR_MASTER,
+        keamananConfig: DEFAULT_ATURAN_OPERASIONAL.keamanan,
+        master: [] as MasterPelanggaranItem[],
+        pelanggaran: [] as PelanggaranRaw[],
+        sita: [] as SitaBarangRaw[],
+        masterLocal: false,
+        pelanggaranLocal: false,
+        sitaLocal: false,
+      };
+    }
     const [santriRes, pengurusRes, izinRes, pengaturanRes, masterRes, pelanggaranRes, sitaRes] =
       await Promise.all([
         supabase
@@ -639,17 +655,40 @@ export default function KeamananPage() {
           .select(
             'id, nis, nama_lengkap, kamar, status, nama_ayah, no_wa_ayah, nama_ibu, no_wa_ibu, nama_wali, no_wa_wali'
           )
+          .eq('kode_unit_asrama', activeUnit)
           .in('status', ['aktif', 'ndalem', 'beasiswa_lazis']),
-        supabase.from('pengurus').select('id, nama_lengkap, status').eq('status', 'aktif'),
+        supabase
+          .from('pengurus')
+          .select('id, nama_lengkap, status')
+          .eq('kode_unit_asrama', activeUnit)
+          .eq('status', 'aktif'),
         supabase
           .from('izin_pulang')
           .select(
             'id, santri_id, jenis_izin, tgl_pulang, tgl_rencana_kembali, tgl_aktual_kembali, alasan, status'
-          ),
-        supabase.from('pengaturan_aplikasi').select('*').limit(1).maybeSingle(),
-        supabase.from('keamanan_master_pelanggaran').select('*').order('poin', { ascending: true }),
-        supabase.from('keamanan_pelanggaran').select('*').order('tanggal', { ascending: false }),
-        supabase.from('keamanan_sita_barang').select('*').order('tgl_sita', { ascending: false }),
+          )
+          .eq('kode_unit', activeUnit),
+        supabase
+          .from('pengaturan_aplikasi')
+          .select('*')
+          .eq('kode_unit', activeUnit)
+          .limit(1)
+          .maybeSingle(),
+        supabase
+          .from('keamanan_master_pelanggaran')
+          .select('*')
+          .eq('kode_unit', activeUnit)
+          .order('poin', { ascending: true }),
+        supabase
+          .from('keamanan_pelanggaran')
+          .select('*')
+          .eq('kode_unit', activeUnit)
+          .order('tanggal', { ascending: false }),
+        supabase
+          .from('keamanan_sita_barang')
+          .select('*')
+          .eq('kode_unit', activeUnit)
+          .order('tgl_sita', { ascending: false }),
       ]);
 
     if (santriRes.error) throw santriRes.error;
@@ -693,9 +732,13 @@ export default function KeamananPage() {
       masterItems = (masterRes.data || []) as MasterPelanggaranItem[];
       if (masterItems.length === 0) {
         // Seed starter rules into database / mock client when empty
+        const scopedStarter = STARTER_MASTER_PELANGGARAN.map((item) => ({
+          ...item,
+          kode_unit: activeUnit,
+        }));
         const { data: insertedMaster } = await supabase
           .from('keamanan_master_pelanggaran')
-          .insert(STARTER_MASTER_PELANGGARAN)
+          .insert(scopedStarter)
           .select();
         if (Array.isArray(insertedMaster) && insertedMaster.length > 0) {
           masterItems = insertedMaster as MasterPelanggaranItem[];
@@ -730,7 +773,7 @@ export default function KeamananPage() {
       pelanggaranLocal: isPelanggaranMissing,
       sitaLocal: isSitaMissing,
     };
-  }, [readLocalArray, writeLocalArray]);
+  }, [activeUnit, readLocalArray, writeLocalArray]);
 
   const handleReload = async () => {
     setLoading(true);
@@ -1213,7 +1256,7 @@ export default function KeamananPage() {
       } else {
         const { data: inserted, error } = await supabase
           .from('keamanan_pelanggaran')
-          .insert(payload)
+          .insert({ ...payload, kode_unit: activeUnit })
           .select()
           .single();
         if (error) throw error;
@@ -1249,7 +1292,9 @@ export default function KeamananPage() {
           setSitaList(nextSita);
           writeLocalArray(LS_SITA_KEY, nextSita);
         } else {
-          const { error: sitaErr } = await supabase.from('keamanan_sita_barang').insert(sitaPayload);
+          const { error: sitaErr } = await supabase
+            .from('keamanan_sita_barang')
+            .insert({ ...sitaPayload, kode_unit: activeUnit });
           if (sitaErr) throw sitaErr;
         }
       }
@@ -1403,7 +1448,9 @@ export default function KeamananPage() {
         const refreshed = await fetchAllData();
         setSitaList(refreshed.sita);
       } else {
-        const { error } = await supabase.from('keamanan_sita_barang').insert(payload);
+        const { error } = await supabase
+          .from('keamanan_sita_barang')
+          .insert({ ...payload, kode_unit: activeUnit });
         if (error) throw error;
         const refreshed = await fetchAllData();
         setSitaList(refreshed.sita);
@@ -1531,7 +1578,9 @@ export default function KeamananPage() {
         const refreshed = await fetchAllData();
         setMasterList(refreshed.master);
       } else {
-        const { error } = await supabase.from('keamanan_master_pelanggaran').insert(payload);
+        const { error } = await supabase
+          .from('keamanan_master_pelanggaran')
+          .insert({ ...payload, kode_unit: activeUnit });
         if (error) throw error;
         const refreshed = await fetchAllData();
         setMasterList(refreshed.master);
@@ -1566,7 +1615,9 @@ export default function KeamananPage() {
       showToast('success', 'Template Dimuat', `${toAdd.length} kategori pelanggaran standar ditambahkan.`);
       return;
     }
-    const { error } = await supabase.from('keamanan_master_pelanggaran').insert(toAdd);
+    const { error } = await supabase
+      .from('keamanan_master_pelanggaran')
+      .insert(toAdd.map((item) => ({ ...item, kode_unit: activeUnit })));
     if (!error) {
       const refreshed = await fetchAllData();
       setMasterList(refreshed.master);
