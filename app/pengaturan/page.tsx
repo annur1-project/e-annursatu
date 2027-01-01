@@ -70,6 +70,7 @@ import {
   resolveCanonicalDompetForItem,
 } from '@/lib/keuangan';
 import { ModulAktifUnitTab } from '@/components/UnitSettingsTabs';
+import { MasterTahunAjaranTab } from '@/components/MasterTahunAjaranTab';
 import { useUnitConfig } from '@/components/UnitConfigProvider';
 import {
   GroupedMenuBackButton,
@@ -1101,6 +1102,7 @@ const TAB_ITEMS: Array<{
   { key: 'perizinan', label: 'Aturan Perizinan', icon: Shield },
   { key: 'keamanan_jadwal', label: 'Keamanan & Jadwal', icon: Clock },
   { key: 'profil_psb', label: 'Profil & Info PSB', icon: GraduationCap },
+  { key: 'tahun_ajaran', label: 'Tahun Ajaran', icon: Calendar },
   { key: 'modul', label: 'Modul Unit', icon: ToggleRight },
   { key: 'divisi', label: 'Divisi', icon: Layers },
   { key: 'tema', label: 'Tema', icon: Palette, allowKeuangan: true },
@@ -2074,6 +2076,8 @@ export default function PengaturanPage() {
           else if (tab.key === 'kamar' || tab.key === 'operasional')
             badge = `${formData.aturan_operasional.daftar_kamar.length} kamar`;
           else if (tab.key === 'modul') badge = `${activeModulCount}/${MODUL_AKTIF_META.length} aktif`;
+          else if (tab.key === 'tahun_ajaran')
+            badge = formData.aturan_operasional.tahun_ajaran_aktif || undefined;
           else if (tab.key === 'tema')
             badge = TEMA_MODE_LABELS[formData.aturan_operasional.tema.mode] || 'Terang';
           return {
@@ -2162,6 +2166,22 @@ export default function PengaturanPage() {
             setFormData((prev) => ({
               ...prev,
               aturan_operasional: updater(prev.aturan_operasional),
+            }));
+          }}
+        />
+      )}
+
+      {canAccessSettings && activeTab === 'tahun_ajaran' && (
+        <MasterTahunAjaranTab
+          canManage={canAccessSettings}
+          onToast={showToast}
+          onActiveTaChanged={(nextKodeTa) => {
+            setFormData((prev) => ({
+              ...prev,
+              aturan_operasional: {
+                ...prev.aturan_operasional,
+                tahun_ajaran_aktif: nextKodeTa,
+              },
             }));
           }}
         />

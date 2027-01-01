@@ -771,6 +771,32 @@ function createMockSupabaseClient(): SupabaseClient {
     psb_pendaftaran: [],
     psb_cicilan: [],
     pendaftar_online: [],
+    master_tahun_ajaran: (() => {
+      const now = new Date();
+      const yr = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
+      return [
+        {
+          id: `ta-${yr}`,
+          kode_ta: `${yr}/${yr + 1}`,
+          tanggal_mulai: `${yr}-07-01`,
+          tanggal_selesai: `${yr + 1}-06-30`,
+          is_aktif: true,
+          status: 'aktif',
+          created_at: nowIso,
+          updated_at: nowIso,
+        },
+        {
+          id: `ta-${yr + 1}`,
+          kode_ta: `${yr + 1}/${yr + 2}`,
+          tanggal_mulai: `${yr + 1}-07-01`,
+          tanggal_selesai: `${yr + 2}-06-30`,
+          is_aktif: false,
+          status: 'persiapan',
+          created_at: nowIso,
+          updated_at: nowIso,
+        },
+      ];
+    })(),
   };
 
   const mockNisCounters = new Map<string, number>();
@@ -1358,6 +1384,35 @@ function createMockSupabaseClient(): SupabaseClient {
           po.no_kuitansi_lunas = psb.no_kuitansi_lunas;
         }
         return { data: { cicilan: { ...cicilan }, pendaftaran: { ...psb }, sisa_tagihan: sisaBaru }, error: null };
+      }
+      if (fnName === 'set_tahun_ajaran_aktif') {
+        const kode = String(params?.p_kode_ta || '').trim();
+        if (!kode) return { data: null, error: { message: 'kode_ta wajib diisi.' } };
+        if (!db.master_tahun_ajaran) db.master_tahun_ajaran = [];
+        const target = db.master_tahun_ajaran.find((r) => String(r.kode_ta) === kode);
+        if (!target) {
+          return { data: null, error: { message: `Tahun Ajaran "${kode}" tidak ditemukan.` } };
+        }
+        const now = new Date().toISOString();
+        for (const r of db.master_tahun_ajaran) {
+          if (String(r.kode_ta) === kode) {
+            r.is_aktif = true;
+            r.status = 'aktif';
+            r.updated_at = now;
+          } else if (r.is_aktif) {
+            r.is_aktif = false;
+            r.status = 'arsip';
+            r.updated_at = now;
+          }
+        }
+        for (const p of db.pengaturan_aplikasi || []) {
+          const prevAturan =
+            p.aturan_operasional && typeof p.aturan_operasional === 'object'
+              ? (p.aturan_operasional as Record<string, unknown>)
+              : {};
+          p.aturan_operasional = { ...prevAturan, tahun_ajaran_aktif: kode };
+        }
+        return { data: { ...target }, error: null };
       }
       return { data: null, error: null };
     },

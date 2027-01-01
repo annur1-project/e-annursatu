@@ -6,6 +6,7 @@ export type PengaturanTabKey =
   | 'perizinan'
   | 'keamanan_jadwal'
   | 'profil_psb'
+  | 'tahun_ajaran'
   | 'operasional'
   | 'modul'
   | 'divisi'

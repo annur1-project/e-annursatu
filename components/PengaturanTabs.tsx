@@ -1709,6 +1709,137 @@ export function AturanDivisiTab({
                     </button>
                   </div>
                 </div>
+                <div className="md:col-span-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-3 border-t border-slate-100">
+                  <div>
+                    <label htmlFor="psb_unit_tahun_psb" className="font-semibold text-slate-700 block mb-1.5">
+                      Tahun PSB / Prefiks Reg &amp; NIS
+                    </label>
+                    <input
+                      id="psb_unit_tahun_psb"
+                      type="number"
+                      min={2025}
+                      max={2099}
+                      value={
+                        aturan.pendaftaran.tahun_psb && aturan.pendaftaran.tahun_psb > 0
+                          ? aturan.pendaftaran.tahun_psb
+                          : getDynamicTahunPsbInfo().tahunPsb
+                      }
+                      onChange={(e) => {
+                        const nextYr = Math.max(
+                          2025,
+                          Math.floor(Number(e.target.value) || getDynamicTahunPsbInfo().tahunPsb)
+                        );
+                        onUpdateAturan((prev) => ({
+                          ...prev,
+                          pendaftaran: {
+                            ...prev.pendaftaran,
+                            tahun_psb: nextYr,
+                          },
+                        }));
+                      }}
+                      className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-900 tabular-nums"
+                    />
+                  </div>
+
+                  <div>
+                    <label htmlFor="psb_unit_tahun_ajaran" className="font-semibold text-slate-700 block mb-1.5">
+                      Tahun Ajaran PSB Publik
+                    </label>
+                    <input
+                      id="psb_unit_tahun_ajaran"
+                      type="text"
+                      placeholder={getDynamicTahunPsbInfo().tahunAjaranPsb}
+                      value={
+                        aturan.pendaftaran.tahun_ajaran_psb ||
+                        getDynamicTahunPsbInfo().tahunAjaranPsb
+                      }
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        onUpdateAturan((prev) => ({
+                          ...prev,
+                          pendaftaran: {
+                            ...prev.pendaftaran,
+                            tahun_ajaran_psb: val,
+                          },
+                        }));
+                      }}
+                      className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-900 tabular-nums"
+                    />
+                  </div>
+
+                  <div>
+                    <label htmlFor="psb_unit_kuota_max" className="font-semibold text-slate-700 block mb-1.5">
+                      Kuota Maks. Gratis Uang Pangkal
+                    </label>
+                    <input
+                      id="psb_unit_kuota_max"
+                      type="number"
+                      min={0}
+                      inputMode="numeric"
+                      value={Number(aturan.pendaftaran.kuota_gratis_uang_pangkal ?? 0)}
+                      onChange={(e) => {
+                        const next = Math.max(0, Math.floor(Number(e.target.value) || 0));
+                        onUpdateAturan((prev) => ({
+                          ...prev,
+                          pendaftaran: {
+                            ...prev.pendaftaran,
+                            kuota_gratis_uang_pangkal: next,
+                          },
+                        }));
+                      }}
+                      className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-900 tabular-nums"
+                    />
+                  </div>
+
+                  <div>
+                    <label htmlFor="psb_unit_kuota_tampil" className="font-semibold text-slate-700 block mb-1.5">
+                      Tampilan Sisa Kuota Promo Awal
+                    </label>
+                    <input
+                      id="psb_unit_kuota_tampil"
+                      type="number"
+                      min={1}
+                      max={1000}
+                      inputMode="numeric"
+                      value={Number(aturan.pendaftaran.kuota_promo_tampil_awal ?? 25)}
+                      onChange={(e) => {
+                        const next = Math.max(1, Math.floor(Number(e.target.value) || 1));
+                        onUpdateAturan((prev) => ({
+                          ...prev,
+                          pendaftaran: {
+                            ...prev.pendaftaran,
+                            kuota_promo_tampil_awal: next,
+                          },
+                        }));
+                      }}
+                      className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-900 tabular-nums"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-2 lg:col-span-4 flex items-center justify-between gap-3 bg-emerald-50/60 border border-emerald-200 rounded-xl px-4 py-3">
+                    <div>
+                      <p className="font-bold text-slate-900">
+                        Status Promo Diskon / Gratis Uang Pangkal ({unitLabel})
+                      </p>
+                      <p className="text-[11px] text-slate-600 mt-0.5">
+                        Aktifkan untuk memberi potongan/gratis uang pangkal pada pendaftar unit {unitLabel} selama kuota masih tersedia.
+                      </p>
+                    </div>
+                    <ToggleSwitch
+                      checked={aturan.pendaftaran.promo_aktif !== false}
+                      onChange={(checked) =>
+                        onUpdateAturan((prev) => ({
+                          ...prev,
+                          pendaftaran: {
+                            ...prev.pendaftaran,
+                            promo_aktif: checked,
+                          },
+                        }))
+                      }
+                      id="psb_unit_promo_aktif"
+                    />
+                  </div>
+                </div>
               </div>
             </section>
 

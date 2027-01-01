@@ -54,6 +54,11 @@ import {
   type SkemaPendaftaranConfig,
 } from '@/lib/pengaturan';
 import {
+  buildTahunAjaranDropdownOptions,
+  fetchMasterTahunAjaran,
+  type MasterTahunAjaranRecord,
+} from '@/lib/tahun-ajaran';
+import {
   ANNUAL_FEE_FALLBACK_NOMINALS,
   computeWalletAndTransferSummary,
   extractKeuanganError,
@@ -509,6 +514,7 @@ export default function KeuanganPage() {
 
   // Tahun Ajaran & Tanggal Hari Ini (Client-safe dinamis)
   const [tahunAjaran, setTahunAjaran] = useState<string>('');
+  const [masterTaList, setMasterTaList] = useState<MasterTahunAjaranRecord[]>([]);
   const [todayStr, setTodayStr] = useState<string>('');
   const [currentMonthStr, setCurrentMonthStr] = useState<string>('');
 
@@ -666,8 +672,14 @@ export default function KeuanganPage() {
       setKasForm((prev) => ({ ...prev, tgl_transaksi: prev.tgl_transaksi || isoDate }));
       setBisyarohTgl((prev) => prev || isoDate);
 
-      // Tentukan Tahun Ajaran berjalan secara dinamis (Juli = awal TA baru)
+      // Tentukan Tahun Ajaran aktif dari saklar global master_tahun_ajaran (fallback dinamis bila tabel belum ada)
       setTahunAjaran((prev) => prev || getDynamicTahunAjaranAktif());
+      void fetchMasterTahunAjaran().then((taRes) => {
+        setMasterTaList(taRes.records);
+        if (taRes.activeRecord?.kode_ta) {
+          setTahunAjaran(taRes.activeRecord.kode_ta);
+        }
+      });
 
       const bulanIndo = [
         'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
@@ -3731,22 +3743,7 @@ export default function KeuanganPage() {
                             value={tahunAjaran}
                             onChange={setTahunAjaran}
                             size="sm"
-                            options={(() => {
-                              if (!todayStr && !tahunAjaran) return [];
-                              const refYr = todayStr
-                                ? Number(todayStr.slice(0, 4))
-                                : Number(tahunAjaran.split('/')[0]);
-                              const refMo = todayStr ? Number(todayStr.slice(5, 7)) : 7;
-                              const activeStart = refMo >= 7 ? refYr : refYr - 1;
-                              const maxStart = activeStart + 1;
-                              const minStart = Math.min(2024, activeStart - 2);
-                              const opts: string[] = [];
-                              for (let y = minStart; y <= maxStart; y += 1) {
-                                opts.push(`${y}/${y + 1}`);
-                              }
-                              if (tahunAjaran && !opts.includes(tahunAjaran)) opts.push(tahunAjaran);
-                              return opts.map((ta) => ({ value: ta, label: ta }));
-                            })()}
+                            options={buildTahunAjaranDropdownOptions(masterTaList, tahunAjaran)}
                           />
                         </div>
                         <div className="min-w-[140px]">

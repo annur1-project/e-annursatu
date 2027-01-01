@@ -43,6 +43,10 @@ import { insertKeuanganTransaksiResilient } from '@/lib/keuangan';
 import { requestNextGlobalNis, requestNextNoRegistrasi } from '@/lib/identifiers';
 import { getUnitDisplayName, normalizeUnitKode, toUnitUrlSlug } from '@/lib/unit';
 import {
+  classifyKamarSppTier,
+  SANTRI_NDALEM_TARIF_DEFAULT,
+} from '@/lib/tahun-ajaran';
+import {
   calculateCustomPsbPaket,
   computePsbSisaTagihan,
   deletePsbRecord,
@@ -1176,11 +1180,20 @@ export default function PendaftaranInternalPage() {
       };
     }
     const assignedNis = nisRes.nis;
-    const isVipRoom =
-      isVipPaket(rec.paket) || kamar.toUpperCase().includes('VIP');
-    const tarifSyahriyah = isVipRoom
-      ? Number(skema.syahriyah_vip || 0)
-      : Number(skema.syahriyah_reguler || 0);
+    const roomTier = classifyKamarSppTier(kamar);
+    const tipeSpp: 'reguler' | 'vip' | 'ndalem' =
+      roomTier === 'ndalem'
+        ? 'ndalem'
+        : isVipPaket(rec.paket) || roomTier === 'vip'
+        ? 'vip'
+        : 'reguler';
+    const isVipRoom = tipeSpp === 'vip';
+    const tarifSyahriyah =
+      tipeSpp === 'ndalem'
+        ? SANTRI_NDALEM_TARIF_DEFAULT
+        : tipeSpp === 'vip'
+        ? Number(skema.syahriyah_vip || 0)
+        : Number(skema.syahriyah_reguler || 0);
 
     const dpTerbayar = Math.max(0, Number(rec.dp_terbayar || 0));
     const pelunasanTerbayar = Math.max(0, Number(rec.pelunasan_terbayar || 0));
@@ -1193,6 +1206,7 @@ export default function PendaftaranInternalPage() {
       nik: rec.nik || null,
       kamar,
       tarif_syahriyah: tarifSyahriyah,
+      tipe_spp: tipeSpp,
       paket_pendaftaran: isVipRoom ? 'vip' : 'reguler',
       nominal_pendaftaran: totalBiayaPendaftaran,
       total_biaya_pendaftaran: totalBiayaPendaftaran,
@@ -1227,6 +1241,7 @@ export default function PendaftaranInternalPage() {
     if (santriErr && /column|schema cache/i.test(santriErr.message || '')) {
       const msg = santriErr.message || '';
       const fallbackPayload = { ...santriPayload };
+      if (msg.includes('tipe_spp')) delete fallbackPayload.tipe_spp;
       if (msg.includes('sisa_tagihan')) delete fallbackPayload.sisa_tagihan;
       if (msg.includes('total_biaya_pendaftaran')) delete fallbackPayload.total_biaya_pendaftaran;
       if (msg.includes('dp_terbayar')) delete fallbackPayload.dp_terbayar;

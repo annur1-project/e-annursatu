@@ -21,6 +21,7 @@ export interface PsbPendaftaranRecord {
   nik?: string | null;
   no_registrasi: string;
   tahun_psb: number;
+  kode_ta?: string | null;
   status: PsbStatus;
   paket: PsbPaket;
   kamar_rencana: string;

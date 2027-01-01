@@ -5,7 +5,7 @@ import { supabase } from '@/lib/supabase';
 import { 
   Users, Plus, Search, Filter, X, Upload, FileSpreadsheet,
   Copy, MessageCircle, Download, Printer, ArrowRightLeft, 
-  Camera, Edit3, CheckCircle2, AlertCircle, Info, ShieldCheck,
+  Camera, Edit3, CheckCircle2, AlertCircle, AlertTriangle, Info, ShieldCheck,
   MapPin, Phone, UserCheck, RefreshCw
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
@@ -25,9 +25,15 @@ import { requestNextGlobalNis } from '@/lib/identifiers';
 import { getUnitDisplayName } from '@/lib/unit';
 import { TransparencyBanner, maskIdentityNumber, useAuth } from '@/lib/auth';
 import { CustomDatePicker, CustomDropdown } from '@/components/ui';
+import {
+  getSppRoomMismatchWarning,
+  inferTipeSppFromSantri,
+  SANTRI_NDALEM_TARIF_DEFAULT,
+  type TipeSppSantri,
+} from '@/lib/tahun-ajaran';
 
 const ALLOWED_DB_COLUMNS = [
-  'nis', 'tgl_masuk', 'nama_lengkap', 'kamar', 'tarif_syahriyah',
+  'nis', 'tgl_masuk', 'nama_lengkap', 'kamar', 'tarif_syahriyah', 'tipe_spp',
   'nisn', 'nik', 'no_kk', 'tempat_lahir', 'tgl_lahir', 'jk', 'hobi', 'cita_cita',
   'status_ayah', 'nama_ayah', 'nik_ayah', 'pendidikan_ayah', 'pekerjaan_ayah', 'penghasilan_ayah', 'no_wa_ayah',
   'status_ibu', 'nama_ibu', 'nik_ibu', 'pendidikan_ibu', 'pekerjaan_ibu', 'penghasilan_ibu', 'no_wa_ibu',
@@ -49,6 +55,7 @@ interface SantriRow {
   nama_lengkap?: string;
   kamar?: string;
   tarif_syahriyah?: number;
+  tipe_spp?: TipeSppSantri | string;
   tempat_lahir?: string;
   tgl_lahir?: string;
   jk?: string;
@@ -584,11 +591,16 @@ export default function DataSantriPage() {
     fetchSantri();
   };
 
-  // Buka Modal Edit & Deteksi Otomatis Status Wali
+  // Buka Modal Edit & Deteksi Otomatis Status Wali & Tipe SPP
   const handleOpenEditModal = (item: SantriRow) => {
     if (!canEditSantri) return;
+    const inferredTipe = inferTipeSppFromSantri(item, {
+      reguler: skemaPendaftaran.syahriyah_reguler,
+      vip: skemaPendaftaran.syahriyah_vip,
+      ndalem: SANTRI_NDALEM_TARIF_DEFAULT,
+    });
     setSelectedSantri(item);
-    setEditFormData({ ...item });
+    setEditFormData({ ...item, tipe_spp: inferredTipe });
     setWaliSamaAyah(cekWaliSamaAyah(item));
     setActiveEditTab('pribadi');
     setWilayahQuery(item.desa ? `${item.desa}, ${item.kecamatan}, ${item.kabupaten}` : '');
@@ -602,6 +614,27 @@ export default function DataSantriPage() {
     setSaving(true);
 
     const draft = { ...editFormData };
+    const tipeSpp = inferTipeSppFromSantri(draft, {
+      reguler: skemaPendaftaran.syahriyah_reguler,
+      vip: skemaPendaftaran.syahriyah_vip,
+      ndalem: SANTRI_NDALEM_TARIF_DEFAULT,
+    });
+    draft.tipe_spp = tipeSpp;
+    if (tipeSpp === 'vip') {
+      draft.tarif_syahriyah = Number(skemaPendaftaran.syahriyah_vip || 0);
+    } else if (tipeSpp === 'ndalem') {
+      draft.tarif_syahriyah = SANTRI_NDALEM_TARIF_DEFAULT;
+    } else if (tipeSpp === 'reguler') {
+      draft.tarif_syahriyah = Number(skemaPendaftaran.syahriyah_reguler || 0);
+    } else {
+      const customNom = Math.max(0, Math.round(Number(draft.tarif_syahriyah || 0)));
+      if (!Number.isFinite(customNom) || customNom < 0) {
+        setSaving(false);
+        showToast('error', 'Nominal Khusus Tidak Valid', 'Masukkan nominal Syahriah khusus dalam angka yang benar.');
+        return;
+      }
+      draft.tarif_syahriyah = customNom;
+    }
 
     if (draft.status_ayah === 'Meninggal') {
       draft.nama_ayah = null;
@@ -629,10 +662,18 @@ export default function DataSantriPage() {
 
     const cleanData = sanitizePayload(draft);
 
-    const { error } = await supabase
+    let { error } = await supabase
       .from('santri')
       .update(cleanData)
       .eq('id', selectedSantri.id);
+
+    if (error && /column|schema cache/i.test(error.message || '')) {
+      const fallbackData = { ...cleanData };
+      if ((error.message || '').includes('tipe_spp')) delete fallbackData.tipe_spp;
+      if ((error.message || '').includes('catatan_keringanan')) delete fallbackData.catatan_keringanan;
+      const retry = await supabase.from('santri').update(fallbackData).eq('id', selectedSantri.id);
+      error = retry.error;
+    }
 
     setSaving(false);
     if (error) {
@@ -2221,51 +2262,144 @@ export default function DataSantriPage() {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                    <div>
-                      <CustomDropdown
-                        label="Khos / Kamar *Wajib"
-                        size="sm"
-                        searchable={daftarKamar.length > 6}
-                        value={editFormData.kamar || 'A1'}
-                        onChange={(val) => setEditFormData({ ...editFormData, kamar: val })}
-                        options={daftarKamar.map((k) => ({ value: k, label: `Kamar ${k}` }))}
-                      />
-                    </div>
-                    <div>
-                      <CustomDropdown
-                        label="Tipe SPP / Syahriyah *Wajib"
-                        size="sm"
-                        value={String(editFormData.tarif_syahriyah || skemaPendaftaran.syahriyah_reguler)}
-                        onChange={(val) => setEditFormData({ ...editFormData, tarif_syahriyah: Number(val) })}
-                        options={[
-                          {
-                            value: String(skemaPendaftaran.syahriyah_reguler),
-                            label: `Reguler (Rp ${skemaPendaftaran.syahriyah_reguler.toLocaleString('id-ID')})`,
-                          },
-                          {
-                            value: String(skemaPendaftaran.syahriyah_vip),
-                            label: `VIP / Al-Fachriyah (Rp ${skemaPendaftaran.syahriyah_vip.toLocaleString('id-ID')})`,
-                          },
-                          { value: '145000', label: 'Santri Ndalem (Rp 145.000)' },
-                        ]}
-                      />
-                    </div>
-                    <div>
-                      <CustomDropdown
-                        label="Status Santri"
-                        size="sm"
-                        value={editFormData.status || 'aktif'}
-                        onChange={(val) => setEditFormData({ ...editFormData, status: val })}
-                        options={[
-                          { value: 'aktif', label: 'Aktif (Induk)' },
-                          { value: 'pindah_al_burhany', label: 'Pindah An-Nur Al-Burhany' },
-                          { value: 'boyong', label: 'Boyong' },
-                          { value: 'alumni', label: 'Alumni' },
-                        ]}
-                      />
-                    </div>
-                  </div>
+                  {(() => {
+                    const currentTipeSpp: TipeSppSantri = inferTipeSppFromSantri(editFormData, {
+                      reguler: skemaPendaftaran.syahriyah_reguler,
+                      vip: skemaPendaftaran.syahriyah_vip,
+                      ndalem: SANTRI_NDALEM_TARIF_DEFAULT,
+                    });
+                    const mismatch = getSppRoomMismatchWarning(editFormData.kamar, currentTipeSpp);
+                    const applyTier = (tier: TipeSppSantri) => {
+                      const nextTarif =
+                        tier === 'vip'
+                          ? Number(skemaPendaftaran.syahriyah_vip || 0)
+                          : tier === 'ndalem'
+                          ? SANTRI_NDALEM_TARIF_DEFAULT
+                          : tier === 'reguler'
+                          ? Number(skemaPendaftaran.syahriyah_reguler || 0)
+                          : Number(editFormData.tarif_syahriyah || skemaPendaftaran.syahriyah_reguler);
+                      setEditFormData({
+                        ...editFormData,
+                        tipe_spp: tier,
+                        tarif_syahriyah: nextTarif,
+                      });
+                    };
+
+                    return (
+                      <>
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                          <div>
+                            <CustomDropdown
+                              label="Khos / Kamar *Wajib"
+                              size="sm"
+                              searchable={daftarKamar.length > 6}
+                              value={editFormData.kamar || 'A1'}
+                              onChange={(val) => setEditFormData({ ...editFormData, kamar: val })}
+                              options={daftarKamar.map((k) => ({ value: k, label: `Kamar ${k}` }))}
+                            />
+                          </div>
+                          <div>
+                            <CustomDropdown
+                              label="Tipe SPP / Syahriyah *Wajib"
+                              size="sm"
+                              value={currentTipeSpp}
+                              onChange={(val) => applyTier(val as TipeSppSantri)}
+                              options={[
+                                {
+                                  value: 'reguler',
+                                  label: `Reguler (Rp ${skemaPendaftaran.syahriyah_reguler.toLocaleString('id-ID')})`,
+                                },
+                                {
+                                  value: 'vip',
+                                  label: `VIP / Al-Fachriyah (Rp ${skemaPendaftaran.syahriyah_vip.toLocaleString('id-ID')})`,
+                                },
+                                {
+                                  value: 'ndalem',
+                                  label: `Santri Ndalem (Rp ${SANTRI_NDALEM_TARIF_DEFAULT.toLocaleString('id-ID')})`,
+                                },
+                                {
+                                  value: 'custom',
+                                  label: 'Custom / Keringanan',
+                                },
+                              ]}
+                            />
+                          </div>
+                          <div>
+                            <CustomDropdown
+                              label="Status Santri"
+                              size="sm"
+                              value={editFormData.status || 'aktif'}
+                              onChange={(val) => setEditFormData({ ...editFormData, status: val })}
+                              options={[
+                                { value: 'aktif', label: 'Aktif (Induk)' },
+                                { value: 'pindah_al_burhany', label: 'Pindah An-Nur Al-Burhany' },
+                                { value: 'boyong', label: 'Boyong' },
+                                { value: 'alumni', label: 'Alumni' },
+                              ]}
+                            />
+                          </div>
+                        </div>
+
+                        {mismatch && (
+                          <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-amber-950">
+                            <div className="flex items-start gap-2 text-[11px]">
+                              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                              <span>{mismatch.message}</span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => applyTier(mismatch.expectedTier)}
+                              className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold shrink-0 cursor-pointer"
+                            >
+                              Sesuaikan ke {mismatch.expectedTier === 'ndalem' ? 'Ndalem' : mismatch.expectedTier === 'vip' ? 'VIP' : 'Reguler'}
+                            </button>
+                          </div>
+                        )}
+
+                        {currentTipeSpp === 'custom' && (
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 bg-sky-50/70 border border-sky-200 rounded-xl p-3.5">
+                            <div>
+                              <label className="font-semibold text-slate-800 block mb-1">
+                                Nominal Syahriah Khusus (Rp) <span className="text-rose-600">*Wajib</span>
+                              </label>
+                              <input
+                                type="number"
+                                min={0}
+                                required
+                                value={editFormData.tarif_syahriyah ?? ''}
+                                onChange={(e) =>
+                                  setEditFormData({
+                                    ...editFormData,
+                                    tipe_spp: 'custom',
+                                    tarif_syahriyah: e.target.value === '' ? 0 : Number(e.target.value),
+                                  })
+                                }
+                                placeholder="Contoh: 250000"
+                                className="w-full p-2.5 bg-white border border-sky-300 rounded-xl font-bold tabular-nums"
+                              />
+                            </div>
+                            <div>
+                              <label className="font-semibold text-slate-800 block mb-1">
+                                Catatan / Alasan Keringanan <span className="text-slate-400">(Opsional)</span>
+                              </label>
+                              <input
+                                type="text"
+                                value={editFormData.catatan_keringanan || ''}
+                                onChange={(e) =>
+                                  setEditFormData({
+                                    ...editFormData,
+                                    catatan_keringanan: e.target.value,
+                                  })
+                                }
+                                placeholder="Contoh: Yatim / beasiswa pengurus / dispensasi keluarga"
+                                className="w-full p-2.5 bg-white border border-sky-300 rounded-xl"
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </>
+                    );
+                  })()}
 
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                     <div>
