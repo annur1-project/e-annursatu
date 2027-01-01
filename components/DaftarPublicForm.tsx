@@ -15,7 +15,6 @@ import {
   MapPin,
   MessageCircle,
   ShieldCheck,
-  Sparkles,
   Upload,
   UserCheck,
   Wallet,
@@ -48,6 +47,20 @@ import { CustomDatePicker, CustomDropdown, ToastNotification } from '@/component
 
 const MIN_DP_BOOKING = 300000;
 const PSB_PAKET_LOCAL_KEY = 'siap_psb_paket_list_v1';
+
+/**
+ * Mengubah huruf awal tiap kata menjadi kapital sambil mempertahankan spasi
+ * agar tidak mengganggu posisi kursor saat mengetik.
+ */
+function toTitleCase(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/(^|[\s\-/])([a-z])/g, (_match, sep: string, ch: string) => `${sep}${ch.toUpperCase()}`);
+}
+
+function normalizeTitleCaseFinal(raw: string): string {
+  return toTitleCase(raw.replace(/\s+/g, ' ').trim());
+}
 
 interface PsbPaketCostItem {
   id: string;
@@ -426,12 +439,16 @@ export default function DaftarPublicForm({ unitKode = 'induk_putra' }: { unitKod
   };
 
   const handleSelectWilayah = (item: WilayahRow) => {
-    setDesa(item.Kelurahan || '');
-    setKecamatan(item.Kecamatan || '');
-    setKabupaten(item.Kabupaten || '');
-    setProvinsi(item.Provinsi || '');
+    const cleanDesa = normalizeTitleCaseFinal(item.Kelurahan || '');
+    const cleanKec = normalizeTitleCaseFinal(item.Kecamatan || '');
+    const cleanKab = normalizeTitleCaseFinal(item.Kabupaten || '');
+    const cleanProv = normalizeTitleCaseFinal(item.Provinsi || '');
+    setDesa(cleanDesa);
+    setKecamatan(cleanKec);
+    setKabupaten(cleanKab);
+    setProvinsi(cleanProv);
     setKodePos(String(item['Kode Pos'] || ''));
-    setWilayahQuery(`${item.Kelurahan}, ${item.Kecamatan}, ${item.Kabupaten}`);
+    setWilayahQuery([cleanDesa, cleanKec, cleanKab].filter(Boolean).join(', '));
     setWilayahResults([]);
   };
 
@@ -527,27 +544,38 @@ export default function DaftarPublicForm({ unitKode = 'induk_putra' }: { unitKod
       return;
     }
 
+    const cleanNamaSantri = normalizeTitleCaseFinal(namaLengkap);
+    const cleanTempatLahir = normalizeTitleCaseFinal(tempatLahir);
+    const cleanNamaWali = normalizeTitleCaseFinal(namaWali);
+    const cleanNamaAyah = normalizeTitleCaseFinal(namaAyah) || cleanNamaWali;
+    const cleanNamaIbu = normalizeTitleCaseFinal(namaIbu);
+    const cleanAlamatJalan = normalizeTitleCaseFinal(alamatJalan);
+    const cleanDesa = normalizeTitleCaseFinal(desa);
+    const cleanKecamatan = normalizeTitleCaseFinal(kecamatan);
+    const cleanKabupaten = normalizeTitleCaseFinal(kabupaten);
+    const cleanProvinsi = normalizeTitleCaseFinal(provinsi);
+
     const rpcRes = await submitPsbPublicViaRpc({
       kode_unit: lockedUnit,
       tahun_psb: tahunPsbAktif,
       paket: selectedPaketNama as PsbPaket,
       kamar_rencana: '',
       rencana_tgl_masuk: todayIso,
-      nama_lengkap: namaLengkap.trim(),
+      nama_lengkap: cleanNamaSantri,
       nik: nikDigits,
       jk,
-      tempat_lahir: tempatLahir.trim(),
+      tempat_lahir: cleanTempatLahir,
       tgl_lahir: tglLahir || null,
       jenjang_pendidikan: jenjangPendidikan,
-      nama_ayah: namaAyah.trim() || namaWali.trim(),
-      nama_ibu: namaIbu.trim(),
-      nama_wali: namaWali.trim(),
+      nama_ayah: cleanNamaAyah,
+      nama_ibu: cleanNamaIbu,
+      nama_wali: cleanNamaWali,
       no_wa_wali: normalizeWaNumber(noWaWali),
-      alamat_jalan: alamatJalan.trim(),
-      desa: desa.trim(),
-      kecamatan: kecamatan.trim(),
-      kabupaten: kabupaten.trim(),
-      provinsi: provinsi.trim(),
+      alamat_jalan: cleanAlamatJalan,
+      desa: cleanDesa,
+      kecamatan: cleanKecamatan,
+      kabupaten: cleanKabupaten,
+      provinsi: cleanProvinsi,
       kode_pos: kodePos.trim(),
       dapat_promo_pangkal: selectedBilling.hasPromoItem,
       total_biaya_awal: selectedBilling.totalEfektif,
@@ -761,34 +789,58 @@ export default function DaftarPublicForm({ unitKode = 'induk_putra' }: { unitKod
       />
 
       <main className="max-w-4xl mx-auto px-3 sm:px-4 pt-3.5 sm:pt-5 space-y-3.5 sm:space-y-4">
-        {/* Hero Ringkas + Sisa Kuota Promo */}
+        {/* Hero Ringkas + Banner Promo Gratis Uang Pangkal */}
         <section className="bg-gradient-to-br from-emerald-900 via-emerald-800 to-teal-800 text-white rounded-2xl p-4 sm:p-5 shadow-sm space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-base sm:text-xl font-extrabold tracking-tight leading-tight">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-base sm:text-xl font-extrabold tracking-tight leading-tight truncate">
               Pendaftaran {lockedUnitName}
             </h2>
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/15 text-emerald-100 text-[11px] font-bold tabular-nums whitespace-nowrap">
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-white/15 text-emerald-100 text-[11px] font-bold tabular-nums whitespace-nowrap shrink-0">
               TA {tahunAjaranPsbAktif}
             </span>
           </div>
 
-          <div className="bg-white/12 border border-white/20 rounded-xl px-3.5 py-2.5 space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-xs sm:text-sm font-bold tabular-nums inline-flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                {loadingInit
-                  ? 'Memuat kuota promo...'
-                  : isPromoAktif
-                  ? `Tersisa ${sisaKuota} Kuota Promo Free Uang Pangkal`
-                  : 'Kuota Promo Telah Penuh'}
-              </p>
+          <div className="bg-white/10 border border-amber-300/40 rounded-xl px-3.5 py-3 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0 space-y-0.5">
+                <p className="text-sm sm:text-base font-extrabold tracking-tight leading-tight text-white">
+                  {loadingInit
+                    ? 'Memuat Promo...'
+                    : isPromoAktif
+                    ? 'Promo Gratis Uang Pangkal'
+                    : 'Kuota Promo Telah Penuh'}
+                </p>
+                <p className="text-[11px] text-emerald-100/85 leading-snug">
+                  {loadingInit
+                    ? 'Mengecek ketersediaan kuota unit...'
+                    : isPromoAktif
+                    ? 'Kembali ke tarif normal setelah kuota habis.'
+                    : 'Pendaftaran tetap dibuka dengan tarif normal.'}
+                </p>
+              </div>
+              {!loadingInit && (
+                <span
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold tabular-nums whitespace-nowrap shrink-0 shadow-xs ${
+                    isPromoAktif
+                      ? 'bg-gradient-to-r from-amber-300 to-amber-400 text-amber-950'
+                      : 'bg-white/15 text-emerald-100 border border-white/25'
+                  }`}
+                >
+                  {isPromoAktif ? (
+                    <>
+                      <span aria-hidden="true">🔥</span>
+                      Sisa {sisaKuota} Kuota
+                    </>
+                  ) : (
+                    'Kuota Habis'
+                  )}
+                </span>
+              )}
             </div>
-            <div className="w-full h-1.5 bg-white/20 rounded-full overflow-hidden">
+            <div className="w-full h-2 bg-white/20 rounded-full overflow-hidden">
               <div
-                className={`h-full rounded-full transition-all duration-500 ${
-                  sisaKuota <= 5 ? 'bg-amber-300' : 'bg-emerald-300'
-                }`}
-                style={{ width: loadingInit ? '40%' : `${promoProgressPercent}%` }}
+                className="h-full rounded-full bg-gradient-to-r from-amber-300 via-amber-400 to-orange-500 transition-all duration-500"
+                style={{ width: loadingInit ? '35%' : `${promoProgressPercent}%` }}
               />
             </div>
           </div>
@@ -967,26 +1019,29 @@ export default function DaftarPublicForm({ unitKode = 'induk_putra' }: { unitKod
             {/* Accordion Profil Pondok diletakkan rapi di bawah kartu paket agar paket langsung terlihat di layar pertama */}
             <PsbPondokInfoCard profil={profilPondok} />
 
-            <div className="bg-amber-50/70 border border-amber-200 rounded-xl p-4 space-y-2 text-xs text-amber-950">
+            <div className="bg-amber-50/70 border border-amber-200 rounded-xl p-3.5 sm:p-4 space-y-2.5 text-xs text-amber-950">
               <p className="font-bold flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 text-amber-700" />
-                Ketentuan Santri &amp; Wali Santri
+                <ShieldCheck className="w-4 h-4 text-amber-700 shrink-0" />
+                Ketentuan Santri &amp; Wali
               </p>
-              <ul className="list-disc list-inside space-y-1 text-[11px]">
-                {profilPondok.ketentuanWali.map((k) => (
-                  <li key={k}>{k}</li>
-                ))}
-                <li>Wajib membawa berkas fisik ({profilPondok.berkasFisikWajib.slice(0, 5).join(', ')}) saat kedatangan.</li>
+              <ul className="list-disc list-inside space-y-1 text-[11px] leading-snug">
+                <li>Taat aturan pondok &amp; prosedur izin resmi.</li>
+                <li>Sambang/jenguk sesuai jadwal resmi asrama.</li>
+                <li>Penjemputan wajib melalui prosedur pengurus.</li>
+                <li>Syahriyah dibayarkan maksimal tanggal 10 setiap bulan.</li>
               </ul>
-              <label className="flex items-start gap-2.5 pt-2 cursor-pointer select-none">
+              <p className="text-[11px] text-amber-900/90 pt-0.5">
+                Membawa berkas fisik lengkap saat sowan (lihat tab <strong>Berkas</strong> di atas).
+              </p>
+              <label className="flex items-start gap-2.5 pt-1.5 border-t border-amber-200/70 cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={setujuKetentuan}
                   onChange={(e) => setSetujuKetentuan(e.target.checked)}
-                  className="mt-0.5 w-4 h-4 accent-emerald-700"
+                  className="mt-0.5 w-4 h-4 accent-emerald-700 shrink-0"
                 />
-                <span className="font-bold text-slate-900">
-                  Saya telah membaca Profil Pondok, ketentuan wali santri, serta rincian pembiayaan di atas dan menyatakan bersedia mematuhinya.
+                <span className="font-bold text-slate-900 leading-snug">
+                  Saya telah membaca Profil Pondok, ketentuan wali, dan rincian biaya serta bersedia mematuhinya.
                 </span>
               </label>
             </div>
@@ -1020,14 +1075,16 @@ export default function DaftarPublicForm({ unitKode = 'induk_putra' }: { unitKod
             <div className="grid grid-cols-2 gap-3 sm:gap-4 text-xs">
               <div className="col-span-2">
                 <label htmlFor="nama_lengkap" className="block font-bold text-slate-700 mb-1.5">
-                  Nama Lengkap Calon Santri * ({lockedUnitName})
+                  Nama Lengkap Calon Santri *
                 </label>
                 <input
                   id="nama_lengkap"
                   type="text"
+                  autoCapitalize="words"
                   placeholder="Sesuai Akta Kelahiran / Ijazah"
                   value={namaLengkap}
-                  onChange={(e) => setNamaLengkap(e.target.value)}
+                  onChange={(e) => setNamaLengkap(toTitleCase(e.target.value))}
+                  onBlur={() => setNamaLengkap((prev) => normalizeTitleCaseFinal(prev))}
                   className="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm"
                 />
               </div>
@@ -1094,9 +1151,11 @@ export default function DaftarPublicForm({ unitKode = 'induk_putra' }: { unitKod
                 <input
                   id="tempat_lahir"
                   type="text"
+                  autoCapitalize="words"
                   placeholder="Contoh: Malang"
                   value={tempatLahir}
-                  onChange={(e) => setTempatLahir(e.target.value)}
+                  onChange={(e) => setTempatLahir(toTitleCase(e.target.value))}
+                  onBlur={() => setTempatLahir((prev) => normalizeTitleCaseFinal(prev))}
                   className="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm"
                 />
               </div>
@@ -1111,6 +1170,7 @@ export default function DaftarPublicForm({ unitKode = 'induk_putra' }: { unitKod
                   placeholder="Pilih tanggal"
                   clearable
                   size="md"
+                  align="right"
                   className="w-full"
                 />
               </div>
@@ -1122,9 +1182,11 @@ export default function DaftarPublicForm({ unitKode = 'induk_putra' }: { unitKod
                 <input
                   id="nama_wali"
                   type="text"
+                  autoCapitalize="words"
                   placeholder="Nama Ayah / Ibu / Wali"
                   value={namaWali}
-                  onChange={(e) => setNamaWali(e.target.value)}
+                  onChange={(e) => setNamaWali(toTitleCase(e.target.value))}
+                  onBlur={() => setNamaWali((prev) => normalizeTitleCaseFinal(prev))}
                   className="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm"
                 />
               </div>
@@ -1154,9 +1216,11 @@ export default function DaftarPublicForm({ unitKode = 'induk_putra' }: { unitKod
                 <input
                   id="nama_ayah"
                   type="text"
+                  autoCapitalize="words"
                   placeholder="Nama Ayah"
                   value={namaAyah}
-                  onChange={(e) => setNamaAyah(e.target.value)}
+                  onChange={(e) => setNamaAyah(toTitleCase(e.target.value))}
+                  onBlur={() => setNamaAyah((prev) => normalizeTitleCaseFinal(prev))}
                   className="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm"
                 />
               </div>
@@ -1168,9 +1232,11 @@ export default function DaftarPublicForm({ unitKode = 'induk_putra' }: { unitKod
                 <input
                   id="nama_ibu"
                   type="text"
+                  autoCapitalize="words"
                   placeholder="Nama Ibu"
                   value={namaIbu}
-                  onChange={(e) => setNamaIbu(e.target.value)}
+                  onChange={(e) => setNamaIbu(toTitleCase(e.target.value))}
+                  onBlur={() => setNamaIbu((prev) => normalizeTitleCaseFinal(prev))}
                   className="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm"
                 />
               </div>
@@ -1204,9 +1270,12 @@ export default function DaftarPublicForm({ unitKode = 'induk_putra' }: { unitKod
                         onClick={() => handleSelectWilayah(w)}
                         className="w-full text-left px-3.5 py-2.5 hover:bg-emerald-50 border-b border-slate-100 last:border-0 text-xs cursor-pointer"
                       >
-                        <span className="font-bold text-slate-900">{w.Kelurahan}</span>, Kec.{' '}
-                        {w.Kecamatan}, {w.Kabupaten}, {w.Provinsi} (
-                        <span className="font-mono text-emerald-700">{w['Kode Pos']}</span>)
+                        <span className="font-bold text-slate-900">
+                          {normalizeTitleCaseFinal(w.Kelurahan)}
+                        </span>
+                        , Kec. {normalizeTitleCaseFinal(w.Kecamatan)},{' '}
+                        {normalizeTitleCaseFinal(w.Kabupaten)}, {normalizeTitleCaseFinal(w.Provinsi)}{' '}
+                        (<span className="tabular-nums text-emerald-700">{w['Kode Pos']}</span>)
                       </button>
                     ))}
                   </div>
@@ -1221,8 +1290,10 @@ export default function DaftarPublicForm({ unitKode = 'induk_putra' }: { unitKod
                   <input
                     id="desa_input"
                     type="text"
+                    autoCapitalize="words"
                     value={desa}
-                    onChange={(e) => setDesa(e.target.value)}
+                    onChange={(e) => setDesa(toTitleCase(e.target.value))}
+                    onBlur={() => setDesa((prev) => normalizeTitleCaseFinal(prev))}
                     placeholder="Desa/Kelurahan"
                     className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs"
                   />
@@ -1234,8 +1305,10 @@ export default function DaftarPublicForm({ unitKode = 'induk_putra' }: { unitKod
                   <input
                     id="kec_input"
                     type="text"
+                    autoCapitalize="words"
                     value={kecamatan}
-                    onChange={(e) => setKecamatan(e.target.value)}
+                    onChange={(e) => setKecamatan(toTitleCase(e.target.value))}
+                    onBlur={() => setKecamatan((prev) => normalizeTitleCaseFinal(prev))}
                     placeholder="Kecamatan"
                     className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs"
                   />
@@ -1247,8 +1320,10 @@ export default function DaftarPublicForm({ unitKode = 'induk_putra' }: { unitKod
                   <input
                     id="kab_input"
                     type="text"
+                    autoCapitalize="words"
                     value={kabupaten}
-                    onChange={(e) => setKabupaten(e.target.value)}
+                    onChange={(e) => setKabupaten(toTitleCase(e.target.value))}
+                    onBlur={() => setKabupaten((prev) => normalizeTitleCaseFinal(prev))}
                     placeholder="Kabupaten/Kota"
                     className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs"
                   />
@@ -1260,10 +1335,11 @@ export default function DaftarPublicForm({ unitKode = 'induk_putra' }: { unitKod
                   <input
                     id="pos_input"
                     type="text"
+                    inputMode="numeric"
                     value={kodePos}
                     onChange={(e) => setKodePos(e.target.value)}
                     placeholder="65171"
-                    className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono"
+                    className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs tabular-nums"
                   />
                 </div>
               </div>
@@ -1275,9 +1351,11 @@ export default function DaftarPublicForm({ unitKode = 'induk_putra' }: { unitKod
                 <input
                   id="alamat_jalan"
                   type="text"
+                  autoCapitalize="words"
                   placeholder="Contoh: Dusun Krajan RT 02 RW 01 No. 15"
                   value={alamatJalan}
-                  onChange={(e) => setAlamatJalan(e.target.value)}
+                  onChange={(e) => setAlamatJalan(toTitleCase(e.target.value))}
+                  onBlur={() => setAlamatJalan((prev) => normalizeTitleCaseFinal(prev))}
                   className="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm"
                 />
               </div>
@@ -1472,24 +1550,60 @@ export default function DaftarPublicForm({ unitKode = 'induk_putra' }: { unitKod
               />
             </div>
 
-            {/* Ringkasan Final */}
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs space-y-1.5">
-              <p className="font-bold text-slate-900 mb-1">Ringkasan Pendaftaran:</p>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Calon Santri</span>
-                <span className="font-bold text-slate-900">{namaLengkap}</span>
+            {/* Ringkasan Final (1 Baris = 1 Data) */}
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs space-y-2">
+              <p className="font-bold text-slate-900">Ringkasan Pendaftaran</p>
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-slate-500 whitespace-nowrap shrink-0">Calon Santri</span>
+                  <span className="font-bold text-slate-900 text-right truncate">
+                    {normalizeTitleCaseFinal(namaLengkap) || '-'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-slate-500 whitespace-nowrap shrink-0">Paket</span>
+                  <span className="font-semibold text-slate-800 text-right truncate">
+                    {selectedPaketNama}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-slate-500 whitespace-nowrap shrink-0">Asal Daerah</span>
+                  <span className="font-semibold text-slate-800 text-right truncate">
+                    {[normalizeTitleCaseFinal(desa), normalizeTitleCaseFinal(kabupaten)]
+                      .filter(Boolean)
+                      .join(', ') || '-'}
+                  </span>
+                </div>
               </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Paket &amp; Asal</span>
-                <span className="font-semibold text-slate-800">
-                  {selectedPaketNama} · {desa}, {kabupaten}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Total Biaya / Transfer Sekarang</span>
-                <span className="font-mono font-bold text-emerald-800">
-                  {formatRupiah(selectedBilling.totalEfektif)} / DP {formatRupiah(effectiveBayarNominal)}
-                </span>
+
+              <div className="border-t border-slate-200 pt-2 space-y-1.5">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-slate-500 whitespace-nowrap shrink-0">Total Biaya</span>
+                  <span className="font-semibold tabular-nums text-slate-900 text-right whitespace-nowrap">
+                    {formatRupiah(selectedBilling.totalEfektif)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-slate-700 font-semibold whitespace-nowrap shrink-0">
+                    {jenisBayar === 'lunas' ? 'Transfer Sekarang (Lunas)' : 'Transfer Sekarang (DP)'}
+                  </span>
+                  <span className="font-bold tabular-nums text-emerald-700 text-right whitespace-nowrap">
+                    {formatRupiah(effectiveBayarNominal)}
+                  </span>
+                </div>
+                {jenisBayar === 'dp' && (
+                  <div className="pt-0.5 space-y-0.5">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-slate-500 whitespace-nowrap shrink-0">Sisa Pelunasan</span>
+                      <span className="font-semibold tabular-nums text-slate-900 text-right whitespace-nowrap">
+                        {formatRupiah(Math.max(0, selectedBilling.totalEfektif - effectiveBayarNominal))}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 text-right">
+                      Dilunasi saat sowan / kedatangan ke pondok.
+                    </p>
+                  </div>
+                )}
               </div>
             </div>
 

@@ -209,30 +209,40 @@ export default function CustomDatePicker({
       </div>
 
       {open && (
-        <div
-          className={`absolute z-50 ${align === 'right' ? 'right-0' : 'left-0'} mt-1.5 w-[280px] rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-lg p-3`}
-        >
-          <div className="flex items-center justify-between mb-3">
-            <button
-              type="button"
-              onClick={goPrevMonth}
-              aria-label="Bulan sebelumnya"
-              className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
-              {BULAN_INDO[viewMonth - 1]} {viewYear}
-            </p>
-            <button
-              type="button"
-              onClick={goNextMonth}
-              aria-label="Bulan berikutnya"
-              className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
+        <>
+          <div
+            aria-hidden="true"
+            onClick={() => setOpen(false)}
+            className="sm:hidden fixed inset-0 z-[90] bg-slate-950/40 backdrop-blur-[1px]"
+          />
+          <div
+            role="dialog"
+            aria-label={label || placeholder}
+            className={`fixed sm:absolute z-[100] sm:z-50 top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 sm:top-auto sm:translate-x-0 sm:translate-y-0 ${
+              align === 'right' ? 'sm:left-auto sm:right-0' : 'sm:left-0'
+            } sm:mt-1.5 w-[min(320px,calc(100vw-2rem))] sm:w-[280px] rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl sm:shadow-lg p-3.5 sm:p-3`}
+          >
+            <div className="flex items-center justify-between mb-3">
+              <button
+                type="button"
+                onClick={goPrevMonth}
+                aria-label="Bulan sebelumnya"
+                className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
+                {BULAN_INDO[viewMonth - 1]} {viewYear}
+              </p>
+              <button
+                type="button"
+                onClick={goNextMonth}
+                aria-label="Bulan berikutnya"
+                className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
 
           <div className="grid grid-cols-7 gap-1 mb-1">
             {HARI_SINGKAT.map((h) => (
@@ -300,7 +310,8 @@ export default function CustomDatePicker({
               </button>
             )}
           </div>
-        </div>
+          </div>
+        </>
       )}
     </div>
   );
