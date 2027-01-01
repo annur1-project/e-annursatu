@@ -36,9 +36,9 @@ import { CustomDropdown, ToggleSwitch } from '@/components/ui';
 import { getUnitDisplayName, toUnitUrlSlug } from '@/lib/unit';
 import {
   addKamarItem,
+  buildDefaultProfilPondokForUnit,
   computeTotalSaldoAwal,
   DEFAULT_KAMAR_MASTER,
-  DEFAULT_PROFIL_PONDOK_PSB,
   DEFAULT_SKEMA_PENDAFTARAN,
   DEFAULT_TEMA_APLIKASI,
   FONT_OPTIONS,
@@ -1602,34 +1602,45 @@ export function AturanDivisiTab({
 
       {/* Bagian 3: Profil Pondok, Berkas Wajib & Jadwal Santri (Tampil di /daftar) */}
       {showProfilPsb && (() => {
-        const profil = mergeProfilPondokPsb(aturan.profil_pondok);
+        const unitDefaults = buildDefaultProfilPondokForUnit(
+          activeUnitKode,
+          formData.alamat_lengkap,
+          formData.nama_pengasuh
+        );
+        const profil = mergeProfilPondokPsb(aturan.profil_pondok, unitDefaults);
         const updateProfil = (
           updater: (curr: ProfilPondokPsbConfig) => ProfilPondokPsbConfig
         ) => {
           onUpdateAturan((prev) => ({
             ...prev,
-            profil_pondok: updater(mergeProfilPondokPsb(prev.profil_pondok)),
+            profil_pondok: updater(mergeProfilPondokPsb(prev.profil_pondok, unitDefaults)),
           }));
         };
         const linesToArray = (text: string) =>
-          text
-            .split('\n')
-            .map((s) => s.trim())
-            .filter(Boolean);
-        const jadwalToText = (items: Array<{ waktu: string; kegiatan: string }>) =>
-          items.map((j) => `${j.waktu} | ${j.kegiatan}`).join('\n');
-        const textToJadwal = (text: string) =>
-          text
-            .split('\n')
-            .map((line) => {
-              const idx = line.indexOf('|');
-              if (idx === -1) return { waktu: '', kegiatan: line.trim() };
-              return {
-                waktu: line.slice(0, idx).trim(),
-                kegiatan: line.slice(idx + 1).trim(),
-              };
-            })
-            .filter((item) => item.waktu || item.kegiatan);
+          text.split('\n').map((s) => s.trimStart());
+        const updateJadwalRow = (
+          field: 'jadwalHarian' | 'jadwalJumat',
+          idx: number,
+          key: 'waktu' | 'kegiatan',
+          val: string
+        ) => {
+          updateProfil((p) => ({
+            ...p,
+            [field]: p[field].map((row, i) => (i === idx ? { ...row, [key]: val } : row)),
+          }));
+        };
+        const addJadwalRow = (field: 'jadwalHarian' | 'jadwalJumat') => {
+          updateProfil((p) => ({
+            ...p,
+            [field]: [...p[field], { waktu: '', kegiatan: '' }],
+          }));
+        };
+        const removeJadwalRow = (field: 'jadwalHarian' | 'jadwalJumat', idx: number) => {
+          updateProfil((p) => ({
+            ...p,
+            [field]: p[field].filter((_, i) => i !== idx),
+          }));
+        };
 
         const unitSlug = toUnitUrlSlug(activeUnitKode || 'induk_putra');
         const unitLabel = getUnitDisplayName(activeUnitKode || 'induk_putra');
@@ -1706,21 +1717,29 @@ export function AturanDivisiTab({
               <div>
                 <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
                   <GraduationCap className="w-4 h-4 siap-text-accent shrink-0" />
-                  Profil Pondok, Berkas Wajib &amp; Jadwal Santri (Tampil di /daftar)
+                  Profil &amp; Info Pondok ({unitLabel})
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Atur teks Sejarah, Visi, Misi, Berkas Wajib, Tata Tertib, dan Jadwal Kegiatan yang dibaca wali santri saat mendaftar.
+                  Seluruh teks di bawah tampil langsung di halaman <strong>/daftar/{unitSlug}</strong> khusus untuk unit {unitLabel}.
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() =>
+                onClick={() => {
                   onUpdateAturan((prev) => ({
                     ...prev,
-                    profil_pondok: { ...DEFAULT_PROFIL_PONDOK_PSB },
-                  }))
-                }
-                className="min-h-[34px] px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                    profil_pondok: buildDefaultProfilPondokForUnit(
+                      activeUnitKode,
+                      formData.alamat_lengkap,
+                      formData.nama_pengasuh
+                    ),
+                  }));
+                  onToast?.(
+                    'success',
+                    `Profil PSB ${unitLabel} direset ke standar unit. Tekan Simpan Pengaturan untuk menerapkan.`
+                  );
+                }}
+                className="min-h-[34px] px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 Reset Profil Standar
@@ -1728,54 +1747,42 @@ export function AturanDivisiTab({
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-              <div className="md:col-span-2">
-                <label htmlFor="profil_sejarah" className="font-semibold text-slate-700 block mb-1.5">
-                  Sejarah Singkat Pesantren
+              <div>
+                <label htmlFor="profil_pendiri" className="font-semibold text-slate-700 block mb-1.5">
+                  Pendiri
                 </label>
-                <textarea
-                  id="profil_sejarah"
-                  rows={3}
-                  value={profil.sejarahSingkat}
-                  onChange={(e) =>
-                    updateProfil((p) => ({ ...p, sejarahSingkat: e.target.value }))
-                  }
+                <input
+                  id="profil_pendiri"
+                  type="text"
+                  placeholder="Contoh: KH. Anwar Noer (1940)"
+                  value={profil.pendiri}
+                  onChange={(e) => updateProfil((p) => ({ ...p, pendiri: e.target.value }))}
                   className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl"
                 />
               </div>
 
               <div>
-                <label htmlFor="profil_visi" className="font-semibold text-slate-700 block mb-1.5">
-                  Visi Pesantren
+                <label htmlFor="profil_pengasuh" className="font-semibold text-slate-700 block mb-1.5">
+                  Pengasuh
                 </label>
-                <textarea
-                  id="profil_visi"
-                  rows={3}
-                  value={profil.visi}
-                  onChange={(e) => updateProfil((p) => ({ ...p, visi: e.target.value }))}
+                <input
+                  id="profil_pengasuh"
+                  type="text"
+                  placeholder="Nama lengkap pengasuh"
+                  value={profil.pengasuh}
+                  onChange={(e) => updateProfil((p) => ({ ...p, pengasuh: e.target.value }))}
                   className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl"
                 />
               </div>
 
               <div>
-                <label htmlFor="profil_misi" className="font-semibold text-slate-700 block mb-1.5">
-                  Misi Pesantren
-                </label>
-                <textarea
-                  id="profil_misi"
-                  rows={3}
-                  value={profil.misi}
-                  onChange={(e) => updateProfil((p) => ({ ...p, misi: e.target.value }))}
-                  className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl"
-                />
-              </div>
-
-              <div className="md:col-span-2">
                 <label htmlFor="profil_jam_kantor" className="font-semibold text-slate-700 block mb-1.5">
-                  Jam Layanan Kantor Sekretariat / Sowan
+                  Jam Layanan Kantor / Sowan
                 </label>
                 <input
                   id="profil_jam_kantor"
                   type="text"
+                  placeholder="Contoh: Setiap Hari, Pukul 07.00 – 16.00 WIB"
                   value={profil.jamKantorOffline}
                   onChange={(e) =>
                     updateProfil((p) => ({ ...p, jamKantorOffline: e.target.value }))
@@ -1785,12 +1792,28 @@ export function AturanDivisiTab({
               </div>
 
               <div>
+                <label htmlFor="profil_alamat" className="font-semibold text-slate-700 block mb-1.5">
+                  Alamat Lengkap Asrama
+                </label>
+                <input
+                  id="profil_alamat"
+                  type="text"
+                  placeholder="Alamat lengkap asrama unit ini"
+                  value={profil.alamatAsrama}
+                  onChange={(e) =>
+                    updateProfil((p) => ({ ...p, alamatAsrama: e.target.value }))
+                  }
+                  className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl"
+                />
+              </div>
+
+              <div>
                 <label htmlFor="profil_berkas" className="font-semibold text-slate-700 block mb-1">
-                  Berkas Fisik Wajib (1 baris = 1 poin)
+                  Berkas Fisik Wajib Saat Sowan (1 baris = 1 poin)
                 </label>
                 <textarea
                   id="profil_berkas"
-                  rows={5}
+                  rows={6}
                   value={profil.berkasFisikWajib.join('\n')}
                   onChange={(e) =>
                     updateProfil((p) => ({
@@ -1798,8 +1821,17 @@ export function AturanDivisiTab({
                       berkasFisikWajib: linesToArray(e.target.value),
                     }))
                   }
+                  onBlur={() =>
+                    updateProfil((p) => ({
+                      ...p,
+                      berkasFisikWajib: p.berkasFisikWajib.map((s) => s.trim()).filter(Boolean),
+                    }))
+                  }
                   className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl"
                 />
+                <p className="text-[11px] text-slate-500 mt-1">
+                  Akhiri baris dengan <strong>— 2 lembar</strong> atau <strong>— 2 lbr</strong> untuk menampilkan badge jumlah otomatis.
+                </p>
               </div>
 
               <div>
@@ -1808,7 +1840,7 @@ export function AturanDivisiTab({
                 </label>
                 <textarea
                   id="profil_ketentuan"
-                  rows={5}
+                  rows={6}
                   value={profil.ketentuanWali.join('\n')}
                   onChange={(e) =>
                     updateProfil((p) => ({
@@ -1816,13 +1848,22 @@ export function AturanDivisiTab({
                       ketentuanWali: linesToArray(e.target.value),
                     }))
                   }
+                  onBlur={() =>
+                    updateProfil((p) => ({
+                      ...p,
+                      ketentuanWali: p.ketentuanWali.map((s) => s.trim()).filter(Boolean),
+                    }))
+                  }
                   className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl"
                 />
+                <p className="text-[11px] text-slate-500 mt-1">
+                  Tampil di kotak kuning persetujuan wali santri pada Langkah 1.
+                </p>
               </div>
 
               <div className="md:col-span-2">
                 <label htmlFor="profil_larangan" className="font-semibold text-slate-700 block mb-1">
-                  Larangan &amp; Tata Tertib Pondok (1 baris = 1 poin)
+                  Larangan Utama (1 baris = 1 poin)
                 </label>
                 <textarea
                   id="profil_larangan"
@@ -1834,44 +1875,115 @@ export function AturanDivisiTab({
                       laranganTataTertib: linesToArray(e.target.value),
                     }))
                   }
+                  onBlur={() =>
+                    updateProfil((p) => ({
+                      ...p,
+                      laranganTataTertib: p.laranganTataTertib.map((s) => s.trim()).filter(Boolean),
+                    }))
+                  }
                   className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl"
                 />
+                <p className="text-[11px] text-slate-500 mt-1">
+                  Tampil di kotak merah di bawah daftar berkas pada tab Berkas.
+                </p>
               </div>
 
-              <div>
-                <label htmlFor="profil_jadwal_harian" className="font-semibold text-slate-700 block mb-1">
-                  Jadwal Harian Santri (Format: <code className="font-mono">Waktu | Kegiatan</code>)
-                </label>
-                <textarea
-                  id="profil_jadwal_harian"
-                  rows={5}
-                  value={jadwalToText(profil.jadwalHarian)}
-                  onChange={(e) =>
-                    updateProfil((p) => ({
-                      ...p,
-                      jadwalHarian: textToJadwal(e.target.value),
-                    }))
-                  }
-                  className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono text-[11px]"
-                />
+              {/* Editor Baris per Baris: Jadwal Harian */}
+              <div className="md:col-span-2 border border-slate-200 rounded-xl p-3.5 sm:p-4 space-y-2.5 bg-slate-50/50">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="font-bold text-slate-900">Jadwal Harian (Sabtu – Kamis)</p>
+                    <p className="text-[11px] text-slate-500">Edit jam &amp; kegiatan per baris.</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => addJadwalRow('jadwalHarian')}
+                    className="min-h-[32px] px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Tambah Baris
+                  </button>
+                </div>
+                <div className="space-y-2">
+                  {profil.jadwalHarian.map((row, idx) => (
+                    <div key={`jh-${idx}`} className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        placeholder="03.00 – 05.40"
+                        value={row.waktu}
+                        onChange={(e) => updateJadwalRow('jadwalHarian', idx, 'waktu', e.target.value)}
+                        className="w-28 sm:w-36 shrink-0 px-2.5 py-2 bg-white border border-slate-200 rounded-lg text-xs tabular-nums"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Kegiatan santri"
+                        value={row.kegiatan}
+                        onChange={(e) => updateJadwalRow('jadwalHarian', idx, 'kegiatan', e.target.value)}
+                        className="flex-1 min-w-0 px-2.5 py-2 bg-white border border-slate-200 rounded-lg text-xs"
+                      />
+                      <button
+                        type="button"
+                        aria-label={`Hapus baris jadwal harian ${idx + 1}`}
+                        onClick={() => removeJadwalRow('jadwalHarian', idx)}
+                        className="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 hover:border-rose-200 text-slate-400 hover:text-rose-600 flex items-center justify-center shrink-0 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                  {profil.jadwalHarian.length === 0 && (
+                    <p className="text-[11px] text-slate-400 italic py-1">Belum ada baris jadwal harian.</p>
+                  )}
+                </div>
               </div>
 
-              <div>
-                <label htmlFor="profil_jadwal_jumat" className="font-semibold text-slate-700 block mb-1">
-                  Jadwal Malam Jumat &amp; Hari Jumat (Format: <code className="font-mono">Waktu | Kegiatan</code>)
-                </label>
-                <textarea
-                  id="profil_jadwal_jumat"
-                  rows={5}
-                  value={jadwalToText(profil.jadwalJumat)}
-                  onChange={(e) =>
-                    updateProfil((p) => ({
-                      ...p,
-                      jadwalJumat: textToJadwal(e.target.value),
-                    }))
-                  }
-                  className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono text-[11px]"
-                />
+              {/* Editor Baris per Baris: Malam Jum'at & Hari Jum'at */}
+              <div className="md:col-span-2 border border-slate-200 rounded-xl p-3.5 sm:p-4 space-y-2.5 bg-slate-50/50">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="font-bold text-slate-900">Malam Jum&apos;at &amp; Hari Jum&apos;at</p>
+                    <p className="text-[11px] text-slate-500">Edit jam &amp; kegiatan per baris.</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => addJadwalRow('jadwalJumat')}
+                    className="min-h-[32px] px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Tambah Baris
+                  </button>
+                </div>
+                <div className="space-y-2">
+                  {profil.jadwalJumat.map((row, idx) => (
+                    <div key={`jj-${idx}`} className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        placeholder="Kamis 18.00 – 21.00"
+                        value={row.waktu}
+                        onChange={(e) => updateJadwalRow('jadwalJumat', idx, 'waktu', e.target.value)}
+                        className="w-32 sm:w-40 shrink-0 px-2.5 py-2 bg-white border border-slate-200 rounded-lg text-xs tabular-nums"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Kegiatan malam/hari Jum'at"
+                        value={row.kegiatan}
+                        onChange={(e) => updateJadwalRow('jadwalJumat', idx, 'kegiatan', e.target.value)}
+                        className="flex-1 min-w-0 px-2.5 py-2 bg-white border border-slate-200 rounded-lg text-xs"
+                      />
+                      <button
+                        type="button"
+                        aria-label={`Hapus baris jadwal Jumat ${idx + 1}`}
+                        onClick={() => removeJadwalRow('jadwalJumat', idx)}
+                        className="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 hover:border-rose-200 text-slate-400 hover:text-rose-600 flex items-center justify-center shrink-0 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                  {profil.jadwalJumat.length === 0 && (
+                    <p className="text-[11px] text-slate-400 italic py-1">Belum ada baris jadwal Jum&apos;at.</p>
+                  )}
+                </div>
               </div>
             </div>
             </section>

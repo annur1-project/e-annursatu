@@ -16,7 +16,6 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { DEFAULT_PROFIL_PONDOK_PSB, type ProfilPondokPsbConfig } from '@/lib/pengaturan';
-import { PSB_PROFIL_PONDOK } from '@/lib/psb';
 
 export function PsbPublicHeader({
   activePage,
@@ -105,13 +104,6 @@ function parseBerkasItem(raw: string): { label: string; qty?: string } {
   return { label: cleaned };
 }
 
-function getShortSejarah(text: string): string {
-  const clean = text.replace(/\s+/g, ' ').trim();
-  const sentences = clean.match(/[^.!?]+[.!?]+/g);
-  if (!sentences || sentences.length <= 3) return clean;
-  return sentences.slice(0, 3).join(' ').trim();
-}
-
 export function PsbPondokInfoCard({
   defaultOpen = false,
   profil,
@@ -140,7 +132,7 @@ export function PsbPondokInfoCard({
               Profil &amp; Info Pondok
             </h2>
             <p className="text-[11px] text-slate-500 leading-tight truncate mt-0.5">
-              Sejarah, berkas fisik &amp; jadwal santri
+              Info, berkas fisik &amp; jadwal santri
             </p>
           </div>
         </div>
@@ -183,30 +175,25 @@ export function PsbPondokInfoCard({
           </div>
 
           {tab === 'profil' && (
-            <div className="space-y-3 leading-relaxed">
-              <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-1">
-                <p className="font-bold text-emerald-950 text-xs sm:text-sm">
-                  {PSB_PROFIL_PONDOK.namaResmi}
-                </p>
-                <p className="text-slate-700 text-xs leading-relaxed">
-                  {getShortSejarah(p.sejarahSingkat)}
-                </p>
-              </div>
-
-              <div className="border border-slate-200 rounded-xl divide-y divide-slate-100 text-xs">
-                <div className="px-3 py-2 flex items-start justify-between gap-3">
+            <div className="border border-slate-200 rounded-xl divide-y divide-slate-100 text-xs">
+              {p.pendiri && (
+                <div className="px-3 py-2.5 flex items-start justify-between gap-3">
                   <span className="text-slate-500 shrink-0">Pendiri</span>
                   <span className="font-semibold text-slate-900 text-right tabular-nums">
-                    {PSB_PROFIL_PONDOK.pendiri} ({PSB_PROFIL_PONDOK.tahunBerdiri})
+                    {p.pendiri}
                   </span>
                 </div>
-                <div className="px-3 py-2 flex items-start justify-between gap-3">
+              )}
+              {p.pengasuh && (
+                <div className="px-3 py-2.5 flex items-start justify-between gap-3">
                   <span className="text-slate-500 shrink-0">Pengasuh</span>
                   <span className="font-semibold text-slate-900 text-right">
-                    {PSB_PROFIL_PONDOK.pengasuhSekarang}
+                    {p.pengasuh}
                   </span>
                 </div>
-                <div className="px-3 py-2 flex items-start justify-between gap-3">
+              )}
+              {p.jamKantorOffline && (
+                <div className="px-3 py-2.5 flex items-start justify-between gap-3">
                   <span className="text-slate-500 shrink-0 inline-flex items-center gap-1">
                     <Phone className="w-3 h-3 text-emerald-700" />
                     Jam Layanan
@@ -215,16 +202,18 @@ export function PsbPondokInfoCard({
                     {p.jamKantorOffline}
                   </span>
                 </div>
-                <div className="px-3 py-2 flex items-start justify-between gap-3">
+              )}
+              {p.alamatAsrama && (
+                <div className="px-3 py-2.5 flex items-start justify-between gap-3">
                   <span className="text-slate-500 shrink-0 inline-flex items-center gap-1">
                     <MapPin className="w-3 h-3 text-emerald-700" />
                     Alamat
                   </span>
-                  <span className="text-slate-700 text-right">
-                    {PSB_PROFIL_PONDOK.alamat}
+                  <span className="text-slate-700 text-right leading-snug">
+                    {p.alamatAsrama}
                   </span>
                 </div>
-              </div>
+              )}
             </div>
           )}
 

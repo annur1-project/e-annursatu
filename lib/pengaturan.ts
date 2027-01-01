@@ -72,9 +72,9 @@ export interface ProfilPondokJadwalItem {
 }
 
 export interface ProfilPondokPsbConfig {
-  sejarahSingkat: string;
-  visi: string;
-  misi: string;
+  pendiri: string;
+  pengasuh: string;
+  alamatAsrama: string;
   jamKantorOffline: string;
   berkasFisikWajib: string[];
   ketentuanWali: string[];
@@ -191,26 +191,23 @@ export const DEFAULT_SKEMA_PENDAFTARAN: SkemaPendaftaranConfig = {
 };
 
 export const DEFAULT_PROFIL_PONDOK_PSB: ProfilPondokPsbConfig = {
-  sejarahSingkat:
-    'Didirikan oleh KH. Anwar Noer pada tahun 1940 berawal dari langgar mengaji di desa Bululawang. Kini di bawah bimbingan Dr. KH. A. Fahrur Rozi Burhan, S.Ag., M.Pd., An-Nur 1 memadukan ketajaman intelektual, pengajian kitab & Al-Qur’an, serta pembinaan akhlaqul karimah.',
-  visi:
-    'Mewujudkan insan kamil yang berimbang dalam kapasitas intelektual dan moralitas serta mencetak pribadi yang shalihin dan shalihat.',
-  misi:
-    'Menyediakan akses pendidikan sesuai dengan tingkatan, membimbing santri dalam penguatan kajian keagamaan, serta membina santri dalam keberagamaan.',
+  pendiri: 'KH. Anwar Noer (1940)',
+  pengasuh: 'Dr. KH. A. Fahrur Rozi Burhan, S.Ag., M.Pd.',
+  alamatAsrama: 'Jl. Diponegoro IV / 2-6 Bululawang (65171), Kab. Malang, Jawa Timur',
   jamKantorOffline: 'Setiap Hari, Pukul 07.00 – 16.00 WIB',
   berkasFisikWajib: [
-    'Fotocopy / Scan Kartu Keluarga (KK) — 2 lembar',
-    'Fotocopy / Scan KTP Orang Tua — 2 lembar',
-    'Fotocopy / Scan Akta Kelahiran — 2 lembar',
-    'Fotocopy / Scan Ijazah / SKL terakhir — 2 lembar',
-    'Pas Foto ukuran 3×4 — 2 lembar',
+    'Fotokopi Kartu Keluarga (KK) — 2 lembar',
+    'Fotokopi KTP Orang Tua — 2 lembar',
+    'Fotokopi Akta Kelahiran — 2 lembar',
+    'Fotokopi Ijazah / SKL terakhir — 2 lembar',
+    'Pas Foto 3×4 — 2 lembar',
     'Wajib diantar Wali Santri & Sowan Pengasuh saat masuk pondok',
   ],
   ketentuanWali: [
-    'Santri wajib menaati peraturan pondok pesantren dan prosedur perizinan.',
-    'Wali tidak menjenguk santri saat kegiatan belajar/mengaji sedang berlangsung.',
-    'Wali tidak menjemput santri keluar lingkungan pondok kecuali sesuai prosedur resmi.',
-    'Pembayaran Syahriyah bulanan dilunasi paling lambat tanggal 10 setiap bulan.',
+    'Taat aturan pondok & prosedur izin resmi.',
+    'Sambang/jenguk sesuai jadwal resmi asrama.',
+    'Penjemputan wajib melalui prosedur pengurus.',
+    'Syahriyah dibayarkan maksimal tanggal 10 setiap bulan.',
   ],
   laranganTataTertib: [
     'Membawa atau menggunakan alat elektronik terlarang (HP, MP3, MP4, radio, dll.).',
@@ -230,6 +227,34 @@ export const DEFAULT_PROFIL_PONDOK_PSB: ProfilPondokPsbConfig = {
     { waktu: 'Jum’at 11.30 – 16.00', kegiatan: 'Sholat Jum’at (Masjid An-Nur Al-Burhany), Ashar, Yasin & Tahlil di Maqbaroh' },
   ],
 };
+
+export function buildDefaultProfilPondokForUnit(
+  kodeUnit?: string,
+  fallbackAlamat?: string,
+  fallbackPengasuh?: string
+): ProfilPondokPsbConfig {
+  const norm = String(kodeUnit || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+  let defaultAlamat = DEFAULT_PROFIL_PONDOK_PSB.alamatAsrama;
+  if (norm === 'al_burhany') {
+    defaultAlamat = 'Asrama Al-Burhany, Jl. Diponegoro IV / 2-6 Bululawang (65171), Kab. Malang';
+  } else if (norm === 'az_zubaidah') {
+    defaultAlamat = 'Asrama Az-Zubaidah (Putri), Jl. Diponegoro IV / 2-6 Bululawang (65171), Kab. Malang';
+  } else if (norm === 'induk_putra') {
+    defaultAlamat = 'Asrama Induk Putra, Jl. Diponegoro IV / 2-6 Bululawang (65171), Kab. Malang';
+  }
+
+  return {
+    pendiri: DEFAULT_PROFIL_PONDOK_PSB.pendiri,
+    pengasuh: (fallbackPengasuh || '').trim() || DEFAULT_PROFIL_PONDOK_PSB.pengasuh,
+    alamatAsrama: (fallbackAlamat || '').trim() || defaultAlamat,
+    jamKantorOffline: DEFAULT_PROFIL_PONDOK_PSB.jamKantorOffline,
+    berkasFisikWajib: [...DEFAULT_PROFIL_PONDOK_PSB.berkasFisikWajib],
+    ketentuanWali: [...DEFAULT_PROFIL_PONDOK_PSB.ketentuanWali],
+    laranganTataTertib: [...DEFAULT_PROFIL_PONDOK_PSB.laranganTataTertib],
+    jadwalHarian: DEFAULT_PROFIL_PONDOK_PSB.jadwalHarian.map((j) => ({ ...j })),
+    jadwalJumat: DEFAULT_PROFIL_PONDOK_PSB.jadwalJumat.map((j) => ({ ...j })),
+  };
+}
 
 export const THEME_PRESETS: Array<{
   key: Exclude<ThemePresetKey, 'custom'>;
@@ -952,48 +977,68 @@ export function mergeAturanOperasional(raw: unknown): AturanOperasional {
   };
 }
 
-export function mergeProfilPondokPsb(raw: unknown): ProfilPondokPsbConfig {
+export function mergeProfilPondokPsb(
+  raw: unknown,
+  fallback?: Partial<ProfilPondokPsbConfig>
+): ProfilPondokPsbConfig {
   const obj = raw && typeof raw === 'object' ? (raw as Partial<ProfilPondokPsbConfig>) : {};
-  const strArr = (val: unknown, fallback: string[]) =>
+  const fb = fallback || {};
+  const strArr = (val: unknown, fbArr: string[]) =>
     Array.isArray(val) && val.map((x) => String(x || '').trim()).filter(Boolean).length > 0
       ? val.map((x) => String(x || '').trim()).filter(Boolean)
-      : [...fallback];
-  const jadwalArr = (val: unknown, fallback: ProfilPondokJadwalItem[]) => {
-    if (!Array.isArray(val)) return fallback.map((j) => ({ ...j }));
+      : [...fbArr];
+  const strArrAllowEmpty = (val: unknown, fbArr: string[]) => {
+    if (!Array.isArray(val)) return [...fbArr];
+    return val.map((x) => String(x || '').trim()).filter(Boolean);
+  };
+  const jadwalArr = (val: unknown, fbArr: ProfilPondokJadwalItem[]) => {
+    if (!Array.isArray(val)) return fbArr.map((j) => ({ ...j }));
     const cleaned = val
       .map((item) => ({
         waktu: String((item as Partial<ProfilPondokJadwalItem>)?.waktu || '').trim(),
         kegiatan: String((item as Partial<ProfilPondokJadwalItem>)?.kegiatan || '').trim(),
       }))
       .filter((item) => item.waktu || item.kegiatan);
-    return cleaned.length > 0 ? cleaned : fallback.map((j) => ({ ...j }));
+    return cleaned.length > 0 ? cleaned : fbArr.map((j) => ({ ...j }));
   };
 
   return {
-    sejarahSingkat:
-      typeof obj.sejarahSingkat === 'string' && obj.sejarahSingkat.trim()
-        ? obj.sejarahSingkat.trim()
-        : DEFAULT_PROFIL_PONDOK_PSB.sejarahSingkat,
-    visi:
-      typeof obj.visi === 'string' && obj.visi.trim()
-        ? obj.visi.trim()
-        : DEFAULT_PROFIL_PONDOK_PSB.visi,
-    misi:
-      typeof obj.misi === 'string' && obj.misi.trim()
-        ? obj.misi.trim()
-        : DEFAULT_PROFIL_PONDOK_PSB.misi,
+    pendiri:
+      typeof obj.pendiri === 'string' && obj.pendiri.trim()
+        ? obj.pendiri.trim()
+        : fb.pendiri || DEFAULT_PROFIL_PONDOK_PSB.pendiri,
+    pengasuh:
+      typeof obj.pengasuh === 'string' && obj.pengasuh.trim()
+        ? obj.pengasuh.trim()
+        : fb.pengasuh || DEFAULT_PROFIL_PONDOK_PSB.pengasuh,
+    alamatAsrama:
+      typeof obj.alamatAsrama === 'string' && obj.alamatAsrama.trim()
+        ? obj.alamatAsrama.trim()
+        : fb.alamatAsrama || DEFAULT_PROFIL_PONDOK_PSB.alamatAsrama,
     jamKantorOffline:
       typeof obj.jamKantorOffline === 'string' && obj.jamKantorOffline.trim()
         ? obj.jamKantorOffline.trim()
-        : DEFAULT_PROFIL_PONDOK_PSB.jamKantorOffline,
-    berkasFisikWajib: strArr(obj.berkasFisikWajib, DEFAULT_PROFIL_PONDOK_PSB.berkasFisikWajib),
-    ketentuanWali: strArr(obj.ketentuanWali, DEFAULT_PROFIL_PONDOK_PSB.ketentuanWali),
-    laranganTataTertib: strArr(
-      obj.laranganTataTertib,
-      DEFAULT_PROFIL_PONDOK_PSB.laranganTataTertib
+        : fb.jamKantorOffline || DEFAULT_PROFIL_PONDOK_PSB.jamKantorOffline,
+    berkasFisikWajib: strArr(
+      obj.berkasFisikWajib,
+      fb.berkasFisikWajib || DEFAULT_PROFIL_PONDOK_PSB.berkasFisikWajib
     ),
-    jadwalHarian: jadwalArr(obj.jadwalHarian, DEFAULT_PROFIL_PONDOK_PSB.jadwalHarian),
-    jadwalJumat: jadwalArr(obj.jadwalJumat, DEFAULT_PROFIL_PONDOK_PSB.jadwalJumat),
+    ketentuanWali: strArr(
+      obj.ketentuanWali,
+      fb.ketentuanWali || DEFAULT_PROFIL_PONDOK_PSB.ketentuanWali
+    ),
+    laranganTataTertib: strArrAllowEmpty(
+      obj.laranganTataTertib,
+      fb.laranganTataTertib || DEFAULT_PROFIL_PONDOK_PSB.laranganTataTertib
+    ),
+    jadwalHarian: jadwalArr(
+      obj.jadwalHarian,
+      fb.jadwalHarian || DEFAULT_PROFIL_PONDOK_PSB.jadwalHarian
+    ),
+    jadwalJumat: jadwalArr(
+      obj.jadwalJumat,
+      fb.jadwalJumat || DEFAULT_PROFIL_PONDOK_PSB.jadwalJumat
+    ),
   };
 }
 

@@ -21,11 +21,12 @@ import {
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import {
-  DEFAULT_PROFIL_PONDOK_PSB,
+  buildDefaultProfilPondokForUnit,
   DEFAULT_SKEMA_PENDAFTARAN,
   getDynamicTahunPsbInfo,
   getDynamicTodayIsoWib,
   mergeAturanOperasional,
+  mergeProfilPondokPsb,
   readExtendedLocal,
   type ProfilPondokPsbConfig,
   type SkemaPendaftaranConfig,
@@ -218,7 +219,9 @@ export default function DaftarPublicForm({ unitKode = 'induk_putra' }: { unitKod
   const [paketList, setPaketList] = useState<PsbPaketCustom[]>(() =>
     buildDefaultPsbPaketList(DEFAULT_SKEMA_PENDAFTARAN)
   );
-  const [profilPondok, setProfilPondok] = useState<ProfilPondokPsbConfig>(DEFAULT_PROFIL_PONDOK_PSB);
+  const [profilPondok, setProfilPondok] = useState<ProfilPondokPsbConfig>(() =>
+    buildDefaultProfilPondokForUnit(lockedUnit)
+  );
   const [quotaUsed, setQuotaUsed] = useState(0);
 
   // Form Steps Data
@@ -331,9 +334,19 @@ export default function DaftarPublicForm({ unitKode = 'induk_putra' }: { unitKod
           normalizedPakets.some((p) => p.aktif && p.id === prev) ? prev : firstActive.id
         );
       }
-      if (mergedAturan.profil_pondok) {
-        setProfilPondok(mergedAturan.profil_pondok);
-      }
+      const rawAturanObj =
+        (row.aturan_operasional && typeof row.aturan_operasional === 'object'
+          ? (row.aturan_operasional as Record<string, unknown>)
+          : undefined) ||
+        (localExt?.aturan_operasional && typeof localExt.aturan_operasional === 'object'
+          ? (localExt.aturan_operasional as unknown as Record<string, unknown>)
+          : undefined);
+      const unitProfilDefaults = buildDefaultProfilPondokForUnit(
+        lockedUnit,
+        typeof row.alamat_lengkap === 'string' ? row.alamat_lengkap : undefined,
+        typeof row.nama_pengasuh === 'string' ? row.nama_pengasuh : undefined
+      );
+      setProfilPondok(mergeProfilPondokPsb(rawAturanObj?.profil_pondok, unitProfilDefaults));
 
       setTodayIso(getDynamicTodayIsoWib());
       setDynamicPsbInfo(getDynamicTahunPsbInfo());
@@ -496,6 +509,14 @@ export default function DaftarPublicForm({ unitKode = 'induk_putra' }: { unitKod
     const nikDigits = nikCalon.replace(/[^0-9]/g, '');
     if (nikDigits.length !== 16) {
       setErrorMsg('NIK Santri wajib diisi tepat 16 digit sesuai Kartu Keluarga (KK).');
+      return;
+    }
+    if (!tempatLahir.trim()) {
+      setErrorMsg('Tempat lahir calon santri wajib diisi.');
+      return;
+    }
+    if (!tglLahir.trim()) {
+      setErrorMsg('Tanggal lahir calon santri wajib diisi.');
       return;
     }
     if (!namaWali.trim()) {
@@ -1025,10 +1046,9 @@ export default function DaftarPublicForm({ unitKode = 'induk_putra' }: { unitKod
                 Ketentuan Santri &amp; Wali
               </p>
               <ul className="list-disc list-inside space-y-1 text-[11px] leading-snug">
-                <li>Taat aturan pondok &amp; prosedur izin resmi.</li>
-                <li>Sambang/jenguk sesuai jadwal resmi asrama.</li>
-                <li>Penjemputan wajib melalui prosedur pengurus.</li>
-                <li>Syahriyah dibayarkan maksimal tanggal 10 setiap bulan.</li>
+                {profilPondok.ketentuanWali.map((item, idx) => (
+                  <li key={`${idx}-${item}`}>{item}</li>
+                ))}
               </ul>
               <p className="text-[11px] text-amber-900/90 pt-0.5">
                 Membawa berkas fisik lengkap saat sowan (lihat tab <strong>Berkas</strong> di atas).
@@ -1145,8 +1165,8 @@ export default function DaftarPublicForm({ unitKode = 'induk_putra' }: { unitKod
               </div>
 
               <div>
-                <label htmlFor="tempat_lahir" className="block font-semibold text-slate-700 mb-1.5">
-                  Tempat Lahir
+                <label htmlFor="tempat_lahir" className="block font-bold text-slate-700 mb-1.5">
+                  Tempat Lahir *
                 </label>
                 <input
                   id="tempat_lahir"
@@ -1161,8 +1181,8 @@ export default function DaftarPublicForm({ unitKode = 'induk_putra' }: { unitKod
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1.5">
-                  Tanggal Lahir
+                <label className="block font-bold text-slate-700 mb-1.5">
+                  Tanggal Lahir *
                 </label>
                 <CustomDatePicker
                   value={tglLahir}
