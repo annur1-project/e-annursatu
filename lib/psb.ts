@@ -708,3 +708,488 @@ export async function compressBuktiTransfer(file: File): Promise<{
     reader.readAsDataURL(file);
   });
 }
+
+// ============================================================================
+// Alur Cicilan / Pelunasan PSB (terisolasi per kode_unit)
+// ============================================================================
+
+export type PsbCicilanStatus = 'menunggu_verifikasi' | 'terverifikasi' | 'ditolak';
+
+export interface PsbCicilanRecord {
+  id: string;
+  psb_id: string;
+  kode_unit: string;
+  no_registrasi: string;
+  nominal: number;
+  bukti_url: string;
+  catatan_wali: string | null;
+  catatan_admin?: string | null;
+  status: PsbCicilanStatus;
+  no_kuitansi: string | null;
+  verified_at: string | null;
+  verified_by: string | null;
+  created_at: string;
+}
+
+export const LS_PSB_CICILAN_KEY = 'siap_psb_cicilan_v1';
+
+export const PSB_CICILAN_STATUS_META: Record<
+  PsbCicilanStatus,
+  { label: string; badgeClass: string }
+> = {
+  menunggu_verifikasi: {
+    label: 'Menunggu Verifikasi',
+    badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+  },
+  terverifikasi: {
+    label: 'Terverifikasi',
+    badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+  },
+  ditolak: {
+    label: 'Ditolak',
+    badgeClass: 'bg-rose-50 text-rose-800 border-rose-200',
+  },
+};
+
+export function computePsbSisaTagihan(rec: Pick<PsbPendaftaranRecord, 'total_biaya_akhir' | 'dp_terbayar' | 'pelunasan_terbayar'>): {
+  totalBiaya: number;
+  dpTerbayar: number;
+  cicilanMasuk: number;
+  totalDibayar: number;
+  sisaTagihan: number;
+} {
+  const totalBiaya = Math.max(0, Number(rec.total_biaya_akhir || 0));
+  const dpTerbayar = Math.max(0, Number(rec.dp_terbayar || 0));
+  const cicilanMasuk = Math.max(0, Number(rec.pelunasan_terbayar || 0));
+  const totalDibayar = dpTerbayar + cicilanMasuk;
+  const sisaTagihan = Math.max(0, totalBiaya - totalDibayar);
+  return { totalBiaya, dpTerbayar, cicilanMasuk, totalDibayar, sisaTagihan };
+}
+
+function readLocalPsbCicilan(): PsbCicilanRecord[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(LS_PSB_CICILAN_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as PsbCicilanRecord[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalPsbCicilan(rows: PsbCicilanRecord[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(LS_PSB_CICILAN_KEY, JSON.stringify(rows));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function isMissingRelationOrRpcError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as { message?: string; code?: string };
+  const msg = String(e.message || '').toLowerCase();
+  const code = String(e.code || '');
+  return (
+    code === 'PGRST205' ||
+    code === 'PGRST202' ||
+    code === '42P01' ||
+    code === '42883' ||
+    msg.includes('does not exist') ||
+    msg.includes('could not find')
+  );
+}
+
+export function groupCicilanByPsbId(rows: PsbCicilanRecord[]): Record<string, PsbCicilanRecord[]> {
+  const map: Record<string, PsbCicilanRecord[]> = {};
+  for (const row of rows) {
+    const key = String(row.psb_id || '');
+    if (!key) continue;
+    if (!map[key]) map[key] = [];
+    map[key].push(row);
+  }
+  for (const key of Object.keys(map)) {
+    map[key].sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
+  }
+  return map;
+}
+
+export async function fetchPsbCicilanForUnit(kodeUnit: string): Promise<{
+  records: PsbCicilanRecord[];
+  tableMissing: boolean;
+}> {
+  if (!kodeUnit) return { records: [], tableMissing: false };
+  const localRows = readLocalPsbCicilan()
+    .filter((r) => r.kode_unit === kodeUnit)
+    .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
+
+  try {
+    const { data, error } = await supabase
+      .from('psb_cicilan')
+      .select('*')
+      .eq('kode_unit', kodeUnit)
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      return { records: localRows, tableMissing: isMissingRelationOrRpcError(error) };
+    }
+
+    const remoteRows = (data || []) as PsbCicilanRecord[];
+    const otherUnits = readLocalPsbCicilan().filter((r) => r.kode_unit !== kodeUnit);
+    writeLocalPsbCicilan([...remoteRows, ...otherUnits]);
+    return { records: remoteRows, tableMissing: false };
+  } catch {
+    return { records: localRows, tableMissing: true };
+  }
+}
+
+export async function fetchPsbCicilanForGuardian(
+  noWaWali: string,
+  noRegistrasi = '',
+  matchedPsbIds: string[] = []
+): Promise<{
+  records: PsbCicilanRecord[];
+  tableMissing: boolean;
+}> {
+  const normWa = normalizeWaNumber(noWaWali);
+  const idSet = new Set(matchedPsbIds);
+  const localRows = readLocalPsbCicilan()
+    .filter((r) => (idSet.size > 0 ? idSet.has(r.psb_id) : false))
+    .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
+
+  if (normWa.length < 8) return { records: [], tableMissing: false };
+
+  try {
+    const { data, error } = await supabase.rpc('get_psb_cicilan_publik', {
+      p_no_wa_wali: normWa,
+      p_no_registrasi: noRegistrasi.trim().toUpperCase(),
+    });
+
+    if (error) {
+      return { records: localRows, tableMissing: isMissingRelationOrRpcError(error) };
+    }
+
+    const rows = Array.isArray(data) ? (data as PsbCicilanRecord[]) : [];
+    const sorted = rows.sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
+    return { records: sorted, tableMissing: false };
+  } catch {
+    return { records: localRows, tableMissing: true };
+  }
+}
+
+export async function submitPsbCicilanViaRpc(payload: {
+  psb_id: string;
+  kode_unit: string;
+  no_registrasi: string;
+  no_wa_wali: string;
+  nominal: number;
+  bukti_url: string;
+  catatan_wali?: string;
+}): Promise<{ record: PsbCicilanRecord | null; error: string | null }> {
+  const cleanPayload = {
+    psb_id: payload.psb_id,
+    kode_unit: payload.kode_unit,
+    no_registrasi: payload.no_registrasi,
+    no_wa_wali: normalizeWaNumber(payload.no_wa_wali),
+    nominal: Math.round(Number(payload.nominal || 0)),
+    bukti_url: payload.bukti_url.trim(),
+    catatan_wali: (payload.catatan_wali || '').trim(),
+  };
+
+  try {
+    const { data, error } = await supabase.rpc('submit_psb_cicilan_publik', {
+      p_payload: cleanPayload,
+    });
+
+    if (error) {
+      return { record: null, error: error.message || 'Gagal mengirim bukti cicilan.' };
+    }
+
+    if (data && typeof data === 'object') {
+      const saved = data as PsbCicilanRecord;
+      const local = readLocalPsbCicilan().filter((r) => r.id !== saved.id);
+      writeLocalPsbCicilan([saved, ...local]);
+      return { record: saved, error: null };
+    }
+
+    return { record: null, error: 'Server tidak mengembalikan data cicilan.' };
+  } catch (err: unknown) {
+    return {
+      record: null,
+      error: err instanceof Error ? err.message : 'Terjadi kendala saat mengirim bukti cicilan.',
+    };
+  }
+}
+
+export async function verifikasiPsbCicilanViaRpc(params: {
+  cicilanId: string;
+  aksi: 'terverifikasi' | 'ditolak';
+  verifiedBy: string;
+  catatanAdmin?: string;
+}): Promise<{
+  cicilan: PsbCicilanRecord | null;
+  pendaftaran: PsbPendaftaranRecord | null;
+  sisaTagihan: number;
+  error: string | null;
+}> {
+  try {
+    const { data, error } = await supabase.rpc('verifikasi_psb_cicilan', {
+      p_cicilan_id: params.cicilanId,
+      p_aksi: params.aksi,
+      p_verified_by: params.verifiedBy.trim(),
+      p_catatan_admin: (params.catatanAdmin || '').trim(),
+    });
+
+    if (error) {
+      return {
+        cicilan: null,
+        pendaftaran: null,
+        sisaTagihan: 0,
+        error: error.message || 'Gagal memproses verifikasi cicilan.',
+      };
+    }
+
+    const res = (data || {}) as {
+      cicilan?: PsbCicilanRecord;
+      pendaftaran?: PsbPendaftaranRecord;
+      sisa_tagihan?: number;
+    };
+
+    if (res.cicilan) {
+      const local = readLocalPsbCicilan().filter((r) => r.id !== res.cicilan!.id);
+      writeLocalPsbCicilan([res.cicilan, ...local]);
+    }
+    if (res.pendaftaran) {
+      const localPsb = readLocalPsb().filter((r) => r.id !== res.pendaftaran!.id);
+      writeLocalPsb([res.pendaftaran, ...localPsb]);
+    }
+
+    return {
+      cicilan: res.cicilan || null,
+      pendaftaran: res.pendaftaran || null,
+      sisaTagihan: Number(res.sisa_tagihan ?? 0),
+      error: null,
+    };
+  } catch (err: unknown) {
+    return {
+      cicilan: null,
+      pendaftaran: null,
+      sisaTagihan: 0,
+      error: err instanceof Error ? err.message : 'Gagal menghubungi server saat verifikasi.',
+    };
+  }
+}
+
+function formatRpSimple(val: number): string {
+  return `Rp ${Math.max(0, Math.round(Number(val || 0))).toLocaleString('id-ID')}`;
+}
+
+export async function downloadPsbCicilanNotaPng(params: {
+  cicilan: PsbCicilanRecord;
+  record: PsbPendaftaranRecord;
+  pengaturan: {
+    nama_pesantren: string;
+    alamat_lengkap: string;
+    no_telepon: string;
+    email?: string;
+    logo_url?: string;
+    logo_watermark_url?: string;
+    stempel_url?: string;
+    nama_bendahara?: string;
+    ttd_bendahara_url?: string;
+  };
+}): Promise<void> {
+  const { cicilan, record, pengaturan } = params;
+  const width = 1680;
+  const height = 800;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Browser tidak mendukung pembuatan gambar nota.');
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, width, height);
+
+  ctx.strokeStyle = '#065f46';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(20, 20, width - 40, height - 40);
+
+  const loadImg = (url?: string): Promise<HTMLImageElement | null> =>
+    new Promise((resolve) => {
+      if (!url) return resolve(null);
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = url;
+    });
+
+  const [logoKopImg, watermarkImg, stempelImg, ttdImg] = await Promise.all([
+    loadImg(pengaturan.logo_url),
+    loadImg(pengaturan.logo_watermark_url || pengaturan.logo_url),
+    loadImg(pengaturan.stempel_url),
+    loadImg(pengaturan.ttd_bendahara_url),
+  ]);
+
+  if (watermarkImg) {
+    ctx.save();
+    ctx.globalAlpha = 0.08;
+    ctx.globalCompositeOperation = 'multiply';
+    const wmSize = 420;
+    const aspect = watermarkImg.width / Math.max(1, watermarkImg.height);
+    const wmW = aspect >= 1 ? wmSize : wmSize * aspect;
+    const wmH = aspect >= 1 ? wmSize / aspect : wmSize;
+    ctx.drawImage(watermarkImg, (width - wmW) / 2, (height - wmH) / 2 + 20, wmW, wmH);
+    ctx.restore();
+  }
+
+  let textStartX = 48;
+  if (logoKopImg) {
+    ctx.drawImage(logoKopImg, 44, 34, 88, 88);
+    textStartX = 148;
+  }
+
+  ctx.fillStyle = '#064e3b';
+  ctx.font = 'bold 28px sans-serif';
+  ctx.fillText(String(pengaturan.nama_pesantren || PSB_PROFIL_PONDOK.namaResmi).toUpperCase(), textStartX, 68);
+
+  ctx.fillStyle = '#475569';
+  ctx.font = '18px sans-serif';
+  ctx.fillText(pengaturan.alamat_lengkap || PSB_PROFIL_PONDOK.alamat, textStartX, 96);
+  ctx.fillText(
+    `Telp/WA: ${pengaturan.no_telepon || PSB_PROFIL_PONDOK.waAdminDefault}${pengaturan.email ? `  |  Email: ${pengaturan.email}` : ''}`,
+    textStartX,
+    120
+  );
+
+  const nomorNota = cicilan.no_kuitansi || `KWT-PSBC-${cicilan.id.slice(0, 8).toUpperCase()}`;
+  const tanggalNota = (cicilan.verified_at || cicilan.created_at || new Date().toISOString()).slice(0, 10);
+
+  ctx.fillStyle = '#065f46';
+  ctx.fillRect(width - 470, 36, 426, 44);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 20px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('NOTA CICILAN / PELUNASAN PSB', width - 257, 65);
+
+  ctx.fillStyle = '#0f172a';
+  ctx.font = 'bold 20px monospace';
+  ctx.fillText(nomorNota, width - 257, 105);
+  ctx.fillStyle = '#475569';
+  ctx.font = '16px sans-serif';
+  ctx.fillText(`Tanggal Verifikasi: ${tanggalNota}`, width - 257, 127);
+  ctx.textAlign = 'left';
+
+  ctx.strokeStyle = '#065f46';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(40, 142);
+  ctx.lineTo(width - 40, 142);
+  ctx.stroke();
+
+  const billing = computePsbSisaTagihan(record);
+
+  ctx.fillStyle = 'rgba(248, 250, 252, 0.88)';
+  ctx.fillRect(44, 166, width - 88, 224);
+  ctx.strokeStyle = '#cbd5e1';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(44, 166, width - 88, 224);
+
+  const drawPair = (label: string, val: string, xLabel: number, xVal: number, y: number, boldVal = true) => {
+    ctx.fillStyle = '#475569';
+    ctx.font = '19px sans-serif';
+    ctx.fillText(label, xLabel, y);
+    ctx.fillStyle = '#0f172a';
+    ctx.font = boldVal ? 'bold 20px sans-serif' : '20px sans-serif';
+    ctx.fillText(val, xVal, y);
+  };
+
+  drawPair('No. Registrasi :', record.no_registrasi, 72, 260, 214);
+  drawPair('Calon Santri :', toTitleCase(record.nama_lengkap), 72, 260, 262);
+  drawPair('Nama Wali :', `${toTitleCase(record.nama_wali)} (${record.no_wa_wali})`, 72, 260, 310, false);
+  drawPair('Paket Program :', String(record.paket || '').toUpperCase(), 72, 260, 358);
+
+  drawPair('Total Biaya Akhir :', formatRpSimple(billing.totalBiaya), 880, 1095, 214);
+  drawPair('DP Terbayar :', formatRpSimple(billing.dpTerbayar), 880, 1095, 262);
+  drawPair('Total Cicilan Masuk :', formatRpSimple(billing.cicilanMasuk), 880, 1095, 310);
+
+  ctx.fillStyle = '#475569';
+  ctx.font = '19px sans-serif';
+  ctx.fillText('Sisa Tagihan :', 880, 358);
+  ctx.fillStyle = billing.sisaTagihan > 0 ? '#92400e' : '#047857';
+  ctx.font = 'bold 21px sans-serif';
+  ctx.fillText(billing.sisaTagihan > 0 ? formatRpSimple(billing.sisaTagihan) : 'LUNAS', 1095, 358);
+
+  ctx.fillStyle = '#ecfdf5';
+  ctx.fillRect(44, 422, 980, 118);
+  ctx.strokeStyle = '#059669';
+  ctx.lineWidth = 2.5;
+  ctx.strokeRect(44, 422, 980, 118);
+
+  ctx.fillStyle = '#047857';
+  ctx.font = 'bold 19px sans-serif';
+  ctx.fillText('NOMINAL CICILAN / PELUNASAN DITERIMA', 68, 460);
+
+  ctx.fillStyle = '#064e3b';
+  ctx.font = 'bold 38px sans-serif';
+  ctx.fillText(formatRpSimple(cicilan.nominal), 68, 514);
+
+  ctx.fillStyle = '#334155';
+  ctx.font = '18px sans-serif';
+  if (billing.sisaTagihan > 0) {
+    ctx.fillText(`Sisa tagihan pendaftaran saat ini: ${formatRpSimple(billing.sisaTagihan)}.`, 48, 590);
+    ctx.fillText('Dapat dicicil atau dilunasi kembali sebelum peresmian Santri Aktif.', 48, 620);
+  } else {
+    ctx.fillText('Status Pembayaran Pendaftaran: LUNAS. Menunggu kedatangan & peresmian Santri Aktif.', 48, 594);
+  }
+  if (cicilan.catatan_wali) {
+    ctx.fillStyle = '#475569';
+    ctx.font = '17px sans-serif';
+    ctx.fillText(`Catatan Wali: ${cicilan.catatan_wali}`, 48, 658);
+  }
+
+  ctx.fillStyle = '#64748b';
+  ctx.font = 'italic 16px sans-serif';
+  ctx.fillText('Catatan: Harap simpan gambar nota kuitansi ini sebagai bukti pembayaran resmi pondok.', 48, 724);
+
+  const signCenterX = width - 255;
+  ctx.fillStyle = '#334155';
+  ctx.font = '19px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(`Bululawang, ${tanggalNota}`, signCenterX, 456);
+  ctx.fillText('Bendahara / Penerima,', signCenterX, 484);
+
+  if (stempelImg) {
+    ctx.save();
+    ctx.globalAlpha = 0.85;
+    ctx.drawImage(stempelImg, signCenterX - 115, 505, 115, 115);
+    ctx.restore();
+  }
+  if (ttdImg) {
+    ctx.drawImage(ttdImg, signCenterX - 75, 515, 150, 88);
+  }
+
+  const signerName = pengaturan.nama_bendahara || cicilan.verified_by || 'Bendahara PSB';
+  ctx.fillStyle = '#0f172a';
+  ctx.font = 'bold 20px sans-serif';
+  ctx.fillText(signerName, signCenterX, 668);
+
+  const nameW = ctx.measureText(signerName).width;
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(signCenterX - nameW / 2, 675);
+  ctx.lineTo(signCenterX + nameW / 2, 675);
+  ctx.stroke();
+  ctx.textAlign = 'left';
+
+  const dataUrl = canvas.toDataURL('image/png');
+  const link = document.createElement('a');
+  link.download = `Nota_Cicilan_${nomorNota}_${toTitleCase(record.nama_lengkap).replace(/\s+/g, '_')}.png`;
+  link.href = dataUrl;
+  link.click();
+}
+

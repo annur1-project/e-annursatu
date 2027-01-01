@@ -6,11 +6,13 @@ import {
   BedDouble,
   CheckCircle2,
   ClipboardCopy,
+  CreditCard,
   Database,
   Download,
   ExternalLink,
   Eye,
   HelpCircle,
+  Info,
   MessageCircle,
   RefreshCw,
   Search,
@@ -42,14 +44,19 @@ import { requestNextGlobalNis, requestNextNoRegistrasi } from '@/lib/identifiers
 import { getUnitDisplayName, normalizeUnitKode, toUnitUrlSlug } from '@/lib/unit';
 import {
   calculateCustomPsbPaket,
+  computePsbSisaTagihan,
   deletePsbRecord,
+  downloadPsbCicilanNotaPng,
+  fetchPsbCicilanForUnit,
   fetchPsbRecords,
+  groupCicilanByPsbId,
   isVipPaket,
   matchPsbPaketFromList,
   normalizePaketKey,
   normalizePsbPaketListShared,
   normalizeTitleCaseFinal,
   normalizeWaNumber,
+  PSB_CICILAN_STATUS_META,
   PSB_JENJANG_OPTIONS,
   PSB_PAKET_LOCAL_KEY,
   PSB_STATUS_META,
@@ -58,6 +65,8 @@ import {
   savePsbRecord,
   toTitleCase,
   toWaMeDigits,
+  verifikasiPsbCicilanViaRpc,
+  type PsbCicilanRecord,
   type PsbPaket,
   type PsbPaketCustom,
   type PsbPendaftaranRecord,
@@ -203,6 +212,13 @@ export default function PendaftaranInternalPage() {
   } | null>(null);
   const [downloadingNotaPng, setDownloadingNotaPng] = useState(false);
 
+  // Alur Cicilan / Pelunasan PSB per unit
+  const [cicilanByPsbId, setCicilanByPsbId] = useState<Record<string, PsbCicilanRecord[]>>({});
+  const [cicilanActionId, setCicilanActionId] = useState<string | null>(null);
+  const [cicilanRejectNotes, setCicilanRejectNotes] = useState<Record<string, string>>({});
+  const [downloadingCicilanId, setDownloadingCicilanId] = useState<string | null>(null);
+  const [previewCicilanImg, setPreviewCicilanImg] = useState<string | null>(null);
+
   const fetchPsbKuotaTerpakai = useCallback(
     async (fallbackRecords: PsbPendaftaranRecord[]): Promise<number> => {
       if (!activeUnit) return 0;
@@ -240,11 +256,12 @@ export default function PendaftaranInternalPage() {
     }
     setLoading(true);
     clearPsbLocalCache();
-    const [psbRes, setRes, authRes, livePsbIdsRes] = await Promise.all([
+    const [psbRes, setRes, authRes, livePsbIdsRes, cicilanRes] = await Promise.all([
       fetchPsbRecords(activeUnit),
       supabase.from('pengaturan_aplikasi').select('*').eq('kode_unit', activeUnit).maybeSingle(),
       supabase.auth.getUser(),
       supabase.from('psb_pendaftaran').select('id').eq('kode_unit', activeUnit),
+      fetchPsbCicilanForUnit(activeUnit),
     ]);
 
     let finalRecords = psbRes.records;
@@ -259,6 +276,7 @@ export default function PendaftaranInternalPage() {
 
     clearPsbLocalCache();
     setRecords(finalRecords);
+    setCicilanByPsbId(groupCicilanByPsbId(cicilanRes.records));
     setQuotaUsed(usedCount);
     setTableMissing(finalTableMissing);
 
@@ -441,8 +459,9 @@ export default function PendaftaranInternalPage() {
 
   const buildWaNotaDpUrl = (rec: PsbPendaftaranRecord) => {
     const dpMasuk = Number(rec.dp_terbayar || rec.dp_nominal || 0);
+    const cicilanMasuk = Number(rec.pelunasan_terbayar || 0);
     const totalBiaya = Number(rec.total_biaya_akhir || 0);
-    const sisaKekurangan = Math.max(0, totalBiaya - dpMasuk);
+    const sisaKekurangan = Math.max(0, totalBiaya - dpMasuk - cicilanMasuk);
     const noKuitansi =
       rec.no_kuitansi_dp ||
       `KWT-PSBDP-${todayIso.replace(/-/g, '').slice(2)}-${rec.no_registrasi.slice(-3)}`;
@@ -572,7 +591,8 @@ export default function PendaftaranInternalPage() {
       const rec = preview.record;
       const totalBiaya = Number(rec.total_biaya_akhir || 0);
       const dpBayar = Number(preview.nominal || 0);
-      const sisaTagihan = Math.max(0, totalBiaya - dpBayar);
+      const cicilanMasuk = Number(rec.pelunasan_terbayar || 0);
+      const sisaTagihan = Math.max(0, totalBiaya - dpBayar - cicilanMasuk);
       const jalurLabel =
         preview.metode === 'tunai'
           ? 'DP Pendaftaran Offline (Tunai)'
@@ -711,6 +731,123 @@ export default function PendaftaranInternalPage() {
       );
     } finally {
       setDownloadingNotaPng(false);
+    }
+  };
+
+  const buildWaNotaCicilanUrl = (rec: PsbPendaftaranRecord, cicilan: PsbCicilanRecord) => {
+    const billing = computePsbSisaTagihan(rec);
+    const noNota = cicilan.no_kuitansi || `KWT-PSBC-${cicilan.id.slice(0, 8).toUpperCase()}`;
+    const msg =
+      `*NOTA KUITANSI CICILAN / PELUNASAN PSB*\n` +
+      `${pengaturan.nama_pesantren}\n` +
+      `--------------------------------\n` +
+      `No. Kuitansi : ${noNota}\n` +
+      `No. Registrasi : ${rec.no_registrasi}\n` +
+      `Calon Santri : ${toTitleCase(rec.nama_lengkap)}\n` +
+      `Wali Santri : ${toTitleCase(rec.nama_wali)}\n` +
+      `Nominal Cicilan : ${formatRupiah(cicilan.nominal)}\n` +
+      `DP Terbayar : ${formatRupiah(billing.dpTerbayar)}\n` +
+      `Total Cicilan Masuk : ${formatRupiah(billing.cicilanMasuk)}\n` +
+      `Sisa Tagihan : ${billing.sisaTagihan > 0 ? formatRupiah(billing.sisaTagihan) : 'LUNAS'}\n` +
+      `--------------------------------\n` +
+      `Terima kasih. Mohon simpan pesan ini sebagai bukti pembayaran resmi pondok.`;
+    return `https://wa.me/${toWaMeDigits(rec.no_wa_wali)}?text=${encodeURIComponent(msg)}`;
+  };
+
+  const handleVerifikasiCicilan = async (
+    rec: PsbPendaftaranRecord,
+    cicilan: PsbCicilanRecord,
+    aksi: 'terverifikasi' | 'ditolak'
+  ) => {
+    setCicilanActionId(cicilan.id);
+    const catatanAdmin = (cicilanRejectNotes[cicilan.id] || '').trim();
+    const res = await verifikasiPsbCicilanViaRpc({
+      cicilanId: cicilan.id,
+      aksi,
+      verifiedBy: petugasNama,
+      catatanAdmin,
+    });
+    setCicilanActionId(null);
+
+    if (res.error || !res.cicilan) {
+      showToast('error', res.error || 'Gagal memproses verifikasi cicilan.');
+      return;
+    }
+
+    if (aksi === 'terverifikasi') {
+      await insertKeuanganTransaksiResilient(
+        [
+          {
+            dompet: 'pendaftaran',
+            tipe: 'masuk',
+            kategori: `PSB Cicilan (${String(rec.paket || '').toUpperCase()})`,
+            nominal: res.cicilan.nominal,
+            keterangan: `Cicilan PSB ${rec.no_registrasi} - ${toTitleCase(rec.nama_lengkap)} (${toTitleCase(rec.nama_wali)})`,
+            metode_pembayaran: 'transfer',
+            tgl_transaksi: todayIso || getDynamicTodayIsoWib(),
+            no_kuitansi: res.cicilan.no_kuitansi || undefined,
+          },
+        ],
+        cicilan.bukti_url || undefined
+      );
+    }
+
+    setCicilanByPsbId((prev) => ({
+      ...prev,
+      [rec.id]: (prev[rec.id] || []).map((item) =>
+        item.id === res.cicilan!.id ? res.cicilan! : item
+      ),
+    }));
+
+    if (res.pendaftaran) {
+      setRecords((prev) =>
+        prev.map((r) => (r.id === res.pendaftaran!.id ? res.pendaftaran! : r))
+      );
+      setSelected((prev) =>
+        prev && prev.id === res.pendaftaran!.id ? res.pendaftaran! : prev
+      );
+    }
+
+    setCicilanRejectNotes((prev) => {
+      const next = { ...prev };
+      delete next[cicilan.id];
+      return next;
+    });
+
+    if (aksi === 'terverifikasi') {
+      showToast(
+        'success',
+        res.sisaTagihan === 0
+          ? `Cicilan ${res.cicilan.no_kuitansi || ''} terverifikasi. Tagihan pendaftaran sekarang LUNAS (menunggu peresmian santri aktif)!`
+          : `Cicilan ${res.cicilan.no_kuitansi || ''} terverifikasi! Sisa tagihan: ${formatRupiah(res.sisaTagihan)}.`
+      );
+    } else {
+      showToast('success', 'Pengajuan cicilan telah ditolak.');
+    }
+  };
+
+  const handleDownloadCicilanNota = async (
+    rec: PsbPendaftaranRecord,
+    cicilan: PsbCicilanRecord
+  ) => {
+    setDownloadingCicilanId(cicilan.id);
+    try {
+      await downloadPsbCicilanNotaPng({
+        cicilan,
+        record: rec,
+        pengaturan,
+      });
+      showToast(
+        'success',
+        `Nota Cicilan PNG (${cicilan.no_kuitansi || 'PSB'}) berhasil diunduh.`
+      );
+    } catch (err) {
+      showToast(
+        'error',
+        err instanceof Error ? err.message : 'Gagal membuat gambar PNG nota cicilan.'
+      );
+    } finally {
+      setDownloadingCicilanId(null);
     }
   };
 
@@ -1599,6 +1736,9 @@ export default function PendaftaranInternalPage() {
               const canBulkCheck =
                 rec.status === 'dp_terverifikasi' || rec.status === 'lunas_menunggu_kedatangan';
               const checked = selectedIds.includes(rec.id);
+              const pendingCicilanCount = (cicilanByPsbId[rec.id] || []).filter(
+                (c) => c.status === 'menunggu_verifikasi'
+              ).length;
               return (
                 <div
                   key={rec.id}
@@ -1627,9 +1767,16 @@ export default function PendaftaranInternalPage() {
                         </p>
                       </div>
                     </div>
-                    <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border shrink-0 ${meta.badgeClass}`}>
-                      {meta.shortLabel}
-                    </span>
+                    <div className="flex flex-col items-end gap-1 shrink-0">
+                      <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border ${meta.badgeClass}`}>
+                        {meta.shortLabel}
+                      </span>
+                      {pendingCicilanCount > 0 && (
+                        <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300 tabular-nums">
+                          {pendingCicilanCount} Cicilan Baru
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   <div className="grid grid-cols-3 gap-2 bg-slate-50 rounded-xl p-2.5 text-[11px]">
@@ -1760,11 +1907,25 @@ export default function PendaftaranInternalPage() {
                           {formatRupiah(sisa)}
                         </td>
                         <td className="px-4 py-3">
-                          <span
-                            className={`inline-block px-2.5 py-1 rounded-lg text-[11px] font-bold border ${meta.badgeClass}`}
-                          >
-                            {meta.shortLabel}
-                          </span>
+                          <div className="flex flex-col items-start gap-1">
+                            <span
+                              className={`inline-block px-2.5 py-1 rounded-lg text-[11px] font-bold border ${meta.badgeClass}`}
+                            >
+                              {meta.shortLabel}
+                            </span>
+                            {(cicilanByPsbId[rec.id] || []).some(
+                              (c) => c.status === 'menunggu_verifikasi'
+                            ) && (
+                              <span className="inline-block px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300 tabular-nums">
+                                {
+                                  (cicilanByPsbId[rec.id] || []).filter(
+                                    (c) => c.status === 'menunggu_verifikasi'
+                                  ).length
+                                }{' '}
+                                Cicilan Baru
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="px-4 py-3 text-right">
                           <button
@@ -2052,9 +2213,7 @@ export default function PendaftaranInternalPage() {
                       <strong>{selected.metode_dp === 'tunai' ? 'Tunai (Offline)' : 'Transfer (Online)'}</strong>
                       {selected.no_kuitansi_dp ? ` · No. ${selected.no_kuitansi_dp}` : ''}. Sisa tagihan:{' '}
                       <strong className="font-mono text-amber-800">
-                        {formatRupiah(
-                          Math.max(0, Number(selected.total_biaya_akhir || 0) - Number(selected.dp_terbayar || 0))
-                        )}
+                        {formatRupiah(computePsbSisaTagihan(selected).sisaTagihan)}
                       </strong>{' '}
                       (dapat dicicil atau dilunasi melalui Kantor Bendahara Pondok / transfer rekening resmi pesantren).
                     </p>
@@ -2091,6 +2250,167 @@ export default function PendaftaranInternalPage() {
                 </div>
               )}
 
+              {/* RIWAYAT CICILAN / PELUNASAN PSB */}
+              {selected.status !== 'menunggu_verifikasi' && selected.status !== 'ditolak' && (
+                <div className="border border-slate-200 bg-slate-50/50 rounded-xl p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="font-bold text-slate-900 flex items-center gap-1.5">
+                      <CreditCard className="w-4 h-4 text-sky-700" />
+                      Riwayat Cicilan / Pelunasan
+                    </p>
+                    <span className="text-[11px] font-semibold text-slate-600 tabular-nums">
+                      DP: {formatRupiah(selected.dp_terbayar || 0)} · Cicilan Masuk:{' '}
+                      <strong className="text-sky-700">
+                        {formatRupiah(selected.pelunasan_terbayar || 0)}
+                      </strong>{' '}
+                      · Sisa:{' '}
+                      <strong className="text-amber-800">
+                        {formatRupiah(computePsbSisaTagihan(selected).sisaTagihan)}
+                      </strong>
+                    </span>
+                  </div>
+
+                  {selected.status === 'diterima_aktif' && (
+                    <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-2.5 flex items-start gap-2 text-[11px] text-emerald-950">
+                      <Info className="w-3.5 h-3.5 text-emerald-700 shrink-0 mt-0.5" />
+                      <span>
+                        Santri sudah resmi aktif. Pembayaran sisa tagihan berikutnya dicatat melalui{' '}
+                        <strong>Loket / Tunggakan Aplikasi Keuangan</strong>.
+                      </span>
+                    </div>
+                  )}
+
+                  {(cicilanByPsbId[selected.id] || []).length === 0 ? (
+                    <p className="text-[11px] text-slate-500">
+                      Belum ada pengajuan cicilan / pelunasan lanjutan dari wali santri.
+                    </p>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {(cicilanByPsbId[selected.id] || []).map((c) => {
+                        const cMeta = PSB_CICILAN_STATUS_META[c.status];
+                        const isBusy = cicilanActionId === c.id;
+                        return (
+                          <div
+                            key={c.id}
+                            className="bg-white border border-slate-200 rounded-xl p-3 space-y-2.5 text-xs"
+                          >
+                            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                              <div className="flex items-start gap-3">
+                                {c.bukti_url ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => setPreviewCicilanImg(c.bukti_url)}
+                                    className="w-16 h-16 rounded-lg overflow-hidden border border-slate-200 shrink-0 hover:ring-2 hover:ring-emerald-500 cursor-pointer"
+                                    title="Klik untuk memperbesar bukti transfer"
+                                  >
+                                    <img
+                                      src={c.bukti_url}
+                                      alt="Bukti transfer cicilan"
+                                      className="w-full h-full object-cover"
+                                    />
+                                  </button>
+                                ) : (
+                                  <div className="w-16 h-16 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center text-[10px] text-slate-400 shrink-0">
+                                    No Foto
+                                  </div>
+                                )}
+                                <div className="space-y-0.5">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="text-sm font-extrabold text-slate-900 tabular-nums">
+                                      {formatRupiah(c.nominal)}
+                                    </span>
+                                    <span
+                                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${cMeta.badgeClass}`}
+                                    >
+                                      {cMeta.label}
+                                    </span>
+                                  </div>
+                                  <p className="text-[11px] text-slate-500 tabular-nums">
+                                    Tgl Ajuan: {(c.created_at || '').slice(0, 10)}
+                                    {c.no_kuitansi ? ` · ${c.no_kuitansi}` : ''}
+                                    {c.verified_by ? ` · Oleh ${c.verified_by}` : ''}
+                                  </p>
+                                  {c.catatan_wali && (
+                                    <p className="text-[11px] text-slate-700">
+                                      Catatan Wali: {c.catatan_wali}
+                                    </p>
+                                  )}
+                                  {c.status === 'ditolak' && c.catatan_admin && (
+                                    <p className="text-[11px] text-rose-700 font-semibold">
+                                      Alasan Tolak: {c.catatan_admin}
+                                    </p>
+                                  )}
+                                </div>
+                              </div>
+
+                              {c.status === 'terverifikasi' && (
+                                <div className="flex flex-wrap gap-2 shrink-0">
+                                  <button
+                                    type="button"
+                                    disabled={downloadingCicilanId === c.id}
+                                    onClick={() => void handleDownloadCicilanNota(selected, c)}
+                                    className="px-3 py-1.5 siap-btn-primary text-[11px] font-bold rounded-lg inline-flex items-center gap-1.5 cursor-pointer"
+                                  >
+                                    <Download className="w-3.5 h-3.5" />
+                                    {downloadingCicilanId === c.id
+                                      ? 'Menyiapkan...'
+                                      : 'Unduh / Kirim Nota Kuitansi'}
+                                  </button>
+                                  <a
+                                    href={buildWaNotaCicilanUrl(selected, c)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 text-[11px] font-bold rounded-lg inline-flex items-center gap-1.5"
+                                  >
+                                    <MessageCircle className="w-3.5 h-3.5" />
+                                    Kirim WA Wali
+                                  </a>
+                                </div>
+                              )}
+                            </div>
+
+                            {canEdit && c.status === 'menunggu_verifikasi' && (
+                              <div className="pt-2 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center gap-2">
+                                <input
+                                  type="text"
+                                  placeholder="Catatan / alasan penolakan (opsional)"
+                                  value={cicilanRejectNotes[c.id] || ''}
+                                  onChange={(e) =>
+                                    setCicilanRejectNotes((prev) => ({
+                                      ...prev,
+                                      [c.id]: e.target.value,
+                                    }))
+                                  }
+                                  className="flex-1 px-3 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-[11px]"
+                                />
+                                <div className="flex items-center gap-2 shrink-0">
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => void handleVerifikasiCicilan(selected, c, 'terverifikasi')}
+                                    className="px-3 py-1.5 siap-btn-primary text-[11px] font-bold rounded-lg cursor-pointer disabled:opacity-60"
+                                  >
+                                    {isBusy ? 'Memproses...' : 'Verifikasi Cicilan'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => void handleVerifikasiCicilan(selected, c, 'ditolak')}
+                                    className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-bold rounded-lg cursor-pointer disabled:opacity-60"
+                                  >
+                                    Tolak
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* AKSI TAHAP 2: RESMIKAN JADI SANTRI AKTIF */}
               {canEdit &&
                 (selected.status === 'dp_terverifikasi' ||
@@ -2103,10 +2423,17 @@ export default function PendaftaranInternalPage() {
                     </p>
                     <p className="text-[11px] text-indigo-900/80">
                       Menyimpan Total Biaya Pendaftaran{' '}
-                      <strong className="font-mono">{formatRupiah(selected.total_biaya_akhir)}</strong> dan DP Terbayar{' '}
-                      <strong className="font-mono">{formatRupiah(selected.dp_terbayar)}</strong> ke data santri agar sisa{' '}
+                      <strong className="font-mono">{formatRupiah(selected.total_biaya_akhir)}</strong>, DP Terbayar{' '}
+                      <strong className="font-mono">{formatRupiah(selected.dp_terbayar)}</strong>
+                      {Number(selected.pelunasan_terbayar || 0) > 0 && (
+                        <>
+                          , dan Cicilan Masuk{' '}
+                          <strong className="font-mono">{formatRupiah(selected.pelunasan_terbayar)}</strong>
+                        </>
+                      )}{' '}
+                      ke data santri agar sisa{' '}
                       <strong className="font-mono">
-                        {formatRupiah(Math.max(0, Number(selected.total_biaya_akhir || 0) - Number(selected.dp_terbayar || 0)))}
+                        {formatRupiah(computePsbSisaTagihan(selected).sisaTagihan)}
                       </strong>{' '}
                       otomatis terbaca untuk dicicil atau dilunasi melalui Kantor Bendahara Pondok.
                     </p>
@@ -2687,6 +3014,31 @@ export default function PendaftaranInternalPage() {
                 })()}
               </div>
             </div>
+          </div>
+        </div>
+      )}
+      {previewCicilanImg && (
+        <div
+          className="fixed inset-0 z-[120] bg-slate-950/80 flex items-center justify-center p-4"
+          onClick={() => setPreviewCicilanImg(null)}
+        >
+          <div
+            className="relative max-w-2xl w-full bg-white rounded-2xl p-2 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setPreviewCicilanImg(null)}
+              aria-label="Tutup preview bukti transfer"
+              className="absolute top-3 right-3 p-1.5 rounded-full bg-slate-900/70 text-white hover:bg-slate-900 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+            <img
+              src={previewCicilanImg}
+              alt="Bukti transfer cicilan PSB"
+              className="w-full max-h-[80vh] object-contain rounded-xl"
+            />
           </div>
         </div>
       )}

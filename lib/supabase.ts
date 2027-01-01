@@ -769,6 +769,7 @@ function createMockSupabaseClient(): SupabaseClient {
     dapur_buku_masak: [],
     dapur_jualan_malam: [],
     psb_pendaftaran: [],
+    psb_cicilan: [],
     pendaftar_online: [],
   };
 
@@ -1144,6 +1145,219 @@ function createMockSupabaseClient(): SupabaseClient {
           setting.sisa_kuota_promo = remaining;
         }
         return { data: { ...rec, sisa_kuota_promo_terbaru: remaining }, error: null };
+      }
+      if (fnName === 'get_psb_cicilan_publik') {
+        const normWa = (raw: unknown): string => {
+          const d = String(raw || '').replace(/[^0-9]/g, '');
+          if (!d) return '';
+          if (d.startsWith('62')) return `0${d.slice(2)}`;
+          if (d.startsWith('8')) return `0${d}`;
+          return d;
+        };
+        const wa = normWa(params?.p_no_wa_wali);
+        const reg = String(params?.p_no_registrasi || '').trim().toUpperCase();
+        if (wa.length < 8) return { data: [], error: null };
+        const matchedPsb = (db.psb_pendaftaran || []).filter((p) => {
+          if (normWa(p.no_wa_wali) !== wa) return false;
+          if (reg && String(p.no_registrasi || '').trim().toUpperCase() !== reg) return false;
+          return true;
+        });
+        const validPairs = new Set(
+          matchedPsb.map((p) => `${String(p.id)}:${String(p.kode_unit || '')}`)
+        );
+        const rows = (db.psb_cicilan || [])
+          .filter((c) => validPairs.has(`${String(c.psb_id)}:${String(c.kode_unit || '')}`))
+          .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+        return { data: rows, error: null };
+      }
+      if (fnName === 'submit_psb_cicilan_publik') {
+        const normWa = (raw: unknown): string => {
+          const d = String(raw || '').replace(/[^0-9]/g, '');
+          if (!d) return '';
+          if (d.startsWith('62')) return `0${d.slice(2)}`;
+          if (d.startsWith('8')) return `0${d}`;
+          return d;
+        };
+        const payload = (params?.p_payload || {}) as Row;
+        const psbId = String(payload.psb_id || '').trim();
+        const noReg = String(payload.no_registrasi || '').trim().toUpperCase();
+        const unit = normalizeUnitKode(payload.kode_unit);
+        const waInput = normWa(payload.no_wa_wali);
+        const nominal = Math.round(Number(payload.nominal || 0));
+        const buktiUrl = String(payload.bukti_url || '').trim();
+        const catatanWali = String(payload.catatan_wali || '').trim() || null;
+
+        if (!psbId && !noReg) {
+          return { data: null, error: { message: 'Identitas pendaftar wajib diisi.' } };
+        }
+        if (waInput.length < 8) {
+          return { data: null, error: { message: 'Nomor WhatsApp wali wajib diisi.' } };
+        }
+        if (!Number.isFinite(nominal) || nominal <= 0) {
+          return { data: null, error: { message: 'Nominal cicilan harus lebih dari Rp 0.' } };
+        }
+        if (!buktiUrl) {
+          return { data: null, error: { message: 'Bukti transfer cicilan wajib diunggah.' } };
+        }
+
+        const psb = (db.psb_pendaftaran || []).find((p) =>
+          psbId
+            ? String(p.id) === psbId
+            : String(p.no_registrasi || '').trim().toUpperCase() === noReg
+        );
+        if (!psb) {
+          return { data: null, error: { message: 'Data pendaftaran PSB tidak ditemukan.' } };
+        }
+        if (normWa(psb.no_wa_wali) !== waInput) {
+          return { data: null, error: { message: 'Nomor WhatsApp wali tidak sesuai dengan data pendaftaran.' } };
+        }
+        if (unit && String(psb.kode_unit || '') !== unit) {
+          return { data: null, error: { message: 'Unit asrama tidak sesuai dengan data pendaftaran.' } };
+        }
+        if (psb.status === 'diterima_aktif') {
+          return {
+            data: null,
+            error: {
+              message:
+                'Santri sudah resmi aktif. Pembayaran sisa tagihan dilakukan melalui Loket / Tunggakan Aplikasi Keuangan.',
+            },
+          };
+        }
+        if (psb.status !== 'dp_terverifikasi') {
+          return {
+            data: null,
+            error: {
+              message: 'Cicilan PSB hanya dapat diajukan untuk pendaftar berstatus DP Terverifikasi.',
+            },
+          };
+        }
+        const sisa = Math.max(
+          0,
+          Number(psb.total_biaya_akhir || 0) -
+            Number(psb.dp_terbayar || 0) -
+            Number(psb.pelunasan_terbayar || 0)
+        );
+        if (nominal > sisa) {
+          return {
+            data: null,
+            error: { message: `Nominal cicilan melebihi sisa tagihan (Rp ${sisa.toLocaleString('id-ID')}).` },
+          };
+        }
+        const row: Row = {
+          id: createId('psb_cicilan'),
+          psb_id: psb.id,
+          kode_unit: psb.kode_unit,
+          no_registrasi: psb.no_registrasi,
+          nominal,
+          bukti_url: buktiUrl,
+          catatan_wali: catatanWali,
+          catatan_admin: null,
+          status: 'menunggu_verifikasi',
+          no_kuitansi: null,
+          verified_at: null,
+          verified_by: null,
+          created_at: new Date().toISOString(),
+        };
+        if (!db.psb_cicilan) db.psb_cicilan = [];
+        db.psb_cicilan.push(row);
+        return { data: row, error: null };
+      }
+      if (fnName === 'verifikasi_psb_cicilan') {
+        const cicilanId = String(params?.p_cicilan_id || '').trim();
+        const aksi = String(params?.p_aksi || 'terverifikasi').trim().toLowerCase();
+        const verifiedBy = String(params?.p_verified_by || '').trim() || 'Admin Unit';
+        const catatanAdmin = String(params?.p_catatan_admin || '').trim() || null;
+        if (!['terverifikasi', 'ditolak'].includes(aksi)) {
+          return { data: null, error: { message: 'Aksi verifikasi tidak valid.' } };
+        }
+        const cicilan = (db.psb_cicilan || []).find((c) => String(c.id) === cicilanId);
+        if (!cicilan) {
+          return { data: null, error: { message: 'Data cicilan PSB tidak ditemukan.' } };
+        }
+        if (cicilan.status !== 'menunggu_verifikasi') {
+          return { data: null, error: { message: 'Cicilan ini sudah diproses sebelumnya.' } };
+        }
+        const psb = (db.psb_pendaftaran || []).find(
+          (p) => String(p.id) === String(cicilan.psb_id) && String(p.kode_unit) === String(cicilan.kode_unit)
+        );
+        if (!psb) {
+          return { data: null, error: { message: 'Data pendaftar PSB induk tidak ditemukan.' } };
+        }
+        const now = new Date().toISOString();
+        if (aksi === 'ditolak') {
+          cicilan.status = 'ditolak';
+          cicilan.catatan_admin = catatanAdmin;
+          cicilan.verified_at = now;
+          cicilan.verified_by = verifiedBy;
+          const sisa = Math.max(
+            0,
+            Number(psb.total_biaya_akhir || 0) -
+              Number(psb.dp_terbayar || 0) -
+              Number(psb.pelunasan_terbayar || 0)
+          );
+          return { data: { cicilan: { ...cicilan }, pendaftaran: { ...psb }, sisa_tagihan: sisa }, error: null };
+        }
+        if (psb.status === 'diterima_aktif') {
+          return {
+            data: null,
+            error: { message: 'Santri sudah resmi aktif. Gunakan Loket / Tunggakan Aplikasi Keuangan.' },
+          };
+        }
+        if (psb.status !== 'dp_terverifikasi') {
+          return {
+            data: null,
+            error: { message: 'Verifikasi cicilan hanya untuk status DP Terverifikasi.' },
+          };
+        }
+        const sisaSebelum = Math.max(
+          0,
+          Number(psb.total_biaya_akhir || 0) -
+            Number(psb.dp_terbayar || 0) -
+            Number(psb.pelunasan_terbayar || 0)
+        );
+        const nom = Number(cicilan.nominal || 0);
+        if (nom > sisaSebelum) {
+          return { data: null, error: { message: 'Nominal cicilan melebihi sisa tagihan terbaru.' } };
+        }
+        const yymmdd = now.slice(2, 10).replace(/-/g, '');
+        const prefix = `KWT-PSBC-${yymmdd}-`;
+        let maxSeq = 0;
+        for (const row of db.psb_cicilan || []) {
+          const nk = String(row.no_kuitansi || '');
+          if (nk.startsWith(prefix)) {
+            const seq = parseInt(nk.slice(prefix.length), 10);
+            if (!Number.isNaN(seq) && seq > maxSeq) maxSeq = seq;
+          }
+        }
+        const noKuitansi = `${prefix}${String(maxSeq + 1).padStart(3, '0')}`;
+        cicilan.status = 'terverifikasi';
+        cicilan.no_kuitansi = noKuitansi;
+        cicilan.catatan_admin = catatanAdmin;
+        cicilan.verified_at = now;
+        cicilan.verified_by = verifiedBy;
+
+        const pelunasanBaru = Number(psb.pelunasan_terbayar || 0) + nom;
+        const sisaBaru = Math.max(
+          0,
+          Number(psb.total_biaya_akhir || 0) - Number(psb.dp_terbayar || 0) - pelunasanBaru
+        );
+        psb.pelunasan_terbayar = pelunasanBaru;
+        if (sisaBaru === 0) {
+          psb.status = 'lunas_menunggu_kedatangan';
+          psb.tgl_lunas = psb.tgl_lunas || now;
+          psb.no_kuitansi_lunas = noKuitansi;
+        }
+        psb.updated_at = now;
+        const po = (db.pendaftar_online || []).find(
+          (r) => r.no_registrasi === psb.no_registrasi && r.kode_unit === psb.kode_unit
+        );
+        if (po) {
+          po.pelunasan_terbayar = pelunasanBaru;
+          po.status = psb.status;
+          po.tgl_lunas = psb.tgl_lunas;
+          po.no_kuitansi_lunas = psb.no_kuitansi_lunas;
+        }
+        return { data: { cicilan: { ...cicilan }, pendaftaran: { ...psb }, sisa_tagihan: sisaBaru }, error: null };
       }
       return { data: null, error: null };
     },
