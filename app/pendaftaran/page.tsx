@@ -33,30 +33,50 @@ import {
   getDynamicTodayIsoWib,
   getTahunAjaranForDate,
   mergeAturanOperasional,
-  readExtendedLocal,
   subscribePengaturanUpdated,
   type SkemaPendaftaranConfig,
 } from '@/lib/pengaturan';
 import { formatRupiah } from '@/lib/laporan';
 import { insertKeuanganTransaksiResilient } from '@/lib/keuangan';
 import { requestNextGlobalNis, requestNextNoRegistrasi } from '@/lib/identifiers';
-import { getUnitDisplayName, toUnitUrlSlug } from '@/lib/unit';
+import { getUnitDisplayName, normalizeUnitKode, toUnitUrlSlug } from '@/lib/unit';
 import {
-  calculatePsbBilling,
+  calculateCustomPsbPaket,
   deletePsbRecord,
   fetchPsbRecords,
+  isVipPaket,
+  matchPsbPaketFromList,
+  normalizePaketKey,
+  normalizePsbPaketListShared,
+  normalizeTitleCaseFinal,
   normalizeWaNumber,
   PSB_JENJANG_OPTIONS,
+  PSB_PAKET_LOCAL_KEY,
   PSB_STATUS_META,
   PSB_TABLE_SQL,
+  resolvePsbApplicantBaseTotal,
   savePsbRecord,
+  toTitleCase,
   toWaMeDigits,
   type PsbPaket,
+  type PsbPaketCustom,
   type PsbPendaftaranRecord,
   type PsbStatus,
 } from '@/lib/psb';
 
 const MIN_PSB_DP = 300000;
+
+function readUnitPsbPaketLocal(kodeUnit?: string): PsbPaketCustom[] {
+  if (typeof window === 'undefined' || !kodeUnit) return [];
+  try {
+    const raw = window.localStorage.getItem(`${PSB_PAKET_LOCAL_KEY}__${kodeUnit}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return normalizePsbPaketListShared(parsed);
+  } catch {
+    return [];
+  }
+}
 
 const REJECT_PRESET_REASONS = [
   'Bukti transfer tidak valid / palsu',
@@ -112,6 +132,7 @@ export default function PendaftaranInternalPage() {
   const [petugasNama, setPetugasNama] = useState('Pengurus PSB / Bendahara');
 
   const [skema, setSkema] = useState<SkemaPendaftaranConfig>(DEFAULT_SKEMA_PENDAFTARAN);
+  const [psbPaketList, setPsbPaketList] = useState<PsbPaketCustom[]>([]);
   const [daftarKamar, setDaftarKamar] = useState<string[]>(DEFAULT_KAMAR_MASTER);
   const [pengaturan, setPengaturan] = useState({
     nama_pesantren: DEFAULT_PENGATURAN_FORM.nama_pesantren,
@@ -165,7 +186,7 @@ export default function PendaftaranInternalPage() {
   const [offDesa, setOffDesa] = useState('');
   const [offKecamatan, setOffKecamatan] = useState('');
   const [offKabupaten, setOffKabupaten] = useState('');
-  const [offPaket, setOffPaket] = useState<PsbPaket>('reguler');
+  const [offPaket, setOffPaket] = useState<string>('reguler');
   const [offDpNominal, setOffDpNominal] = useState<number>(MIN_PSB_DP);
   const [offKeringanan, setOffKeringanan] = useState<number>(0);
   const [offCatatanKeringanan, setOffCatatanKeringanan] = useState('');
@@ -184,27 +205,12 @@ export default function PendaftaranInternalPage() {
 
   const fetchPsbKuotaTerpakai = useCallback(
     async (fallbackRecords: PsbPendaftaranRecord[]): Promise<number> => {
+      if (!activeUnit) return 0;
       try {
-        const { data: rpcData, error: rpcError } = await supabase.rpc('get_psb_kuota_terpakai');
-        if (!rpcError && rpcData !== null && rpcData !== undefined) {
-          const parsed =
-            typeof rpcData === 'number'
-              ? rpcData
-              : typeof rpcData === 'string' && rpcData.trim() !== ''
-              ? Number(rpcData)
-              : NaN;
-          if (Number.isFinite(parsed) && parsed >= 0) {
-            return parsed;
-          }
-        }
-      } catch {
-        // fallback ke query tabel psb_pendaftaran
-      }
-
-      try {
-        let rowsQuery = supabase.from('psb_pendaftaran').select('id, status');
-        if (activeUnit) rowsQuery = rowsQuery.eq('kode_unit', activeUnit);
-        const { data: rows, error: rowsErr } = await rowsQuery;
+        const { data: rows, error: rowsErr } = await supabase
+          .from('psb_pendaftaran')
+          .select('id, status')
+          .eq('kode_unit', activeUnit);
         if (!rowsErr && Array.isArray(rows)) {
           return rows.filter((r) => {
             const st = String((r as { status?: string }).status || '').toLowerCase();
@@ -212,7 +218,7 @@ export default function PendaftaranInternalPage() {
           }).length;
         }
       } catch {
-        // fallback ke records lokal jika tabel belum tersedia
+        // fallback ke records lokal unit aktif jika tabel belum tersedia
       }
 
       return fallbackRecords.filter((r) => {
@@ -226,6 +232,7 @@ export default function PendaftaranInternalPage() {
   const loadAll = useCallback(async () => {
     if (!activeUnit) {
       setRecords([]);
+      setPsbPaketList([]);
       setQuotaUsed(0);
       setSisaKuotaPromoDb(null);
       setLoading(false);
@@ -233,7 +240,6 @@ export default function PendaftaranInternalPage() {
     }
     setLoading(true);
     clearPsbLocalCache();
-    const localExt = readExtendedLocal();
     const [psbRes, setRes, authRes, livePsbIdsRes] = await Promise.all([
       fetchPsbRecords(activeUnit),
       supabase.from('pengaturan_aplikasi').select('*').eq('kode_unit', activeUnit).maybeSingle(),
@@ -264,10 +270,13 @@ export default function PendaftaranInternalPage() {
     } else {
       setSisaKuotaPromoDb(null);
     }
-    const mergedAturan = mergeAturanOperasional(
-      row.aturan_operasional ?? localExt?.aturan_operasional
-    );
+    const mergedAturan = mergeAturanOperasional(row.aturan_operasional);
     setSkema(mergedAturan.pendaftaran);
+    const hasDbPaketCol = Object.prototype.hasOwnProperty.call(row, 'psb_paket_list');
+    const resolvedPakets = hasDbPaketCol
+      ? normalizePsbPaketListShared(row.psb_paket_list)
+      : readUnitPsbPaketLocal(activeUnit);
+    setPsbPaketList(resolvedPakets);
     setDaftarKamar(mergedAturan.daftar_kamar.filter((k) => k !== 'NDALEM'));
     setPengaturan({
       nama_pesantren: String(row.nama_pesantren || DEFAULT_PENGATURAN_FORM.nama_pesantren),
@@ -295,7 +304,7 @@ export default function PendaftaranInternalPage() {
     }
 
     setLoading(false);
-  }, [pengurus, fetchPsbKuotaTerpakai]);
+  }, [activeUnit, pengurus, fetchPsbKuotaTerpakai]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -325,7 +334,12 @@ export default function PendaftaranInternalPage() {
     [skema, maxKuota]
   );
 
-  const activeUnitSlug = toUnitUrlSlug(activeUnit || 'induk_putra');
+  const activePaketOptions = useMemo(
+    () => psbPaketList.filter((p) => p.aktif),
+    [psbPaketList]
+  );
+
+  const activeUnitSlug = activeUnit ? toUnitUrlSlug(activeUnit) : '';
   const sisaKuota =
     sisaKuotaPromoDb !== null
       ? Math.max(0, sisaKuotaPromoDb)
@@ -361,7 +375,7 @@ export default function PendaftaranInternalPage() {
     setOffDesa('');
     setOffKecamatan('');
     setOffKabupaten('');
-    setOffPaket('reguler');
+    setOffPaket(activePaketOptions[0]?.id || 'reguler');
     setOffDpNominal(MIN_PSB_DP);
     setOffKeringanan(0);
     setOffCatatanKeringanan('');
@@ -374,7 +388,7 @@ export default function PendaftaranInternalPage() {
     const q = searchQuery.trim().toLowerCase();
     return records.filter((r) => {
       if (filterStatus !== 'semua' && r.status !== filterStatus) return false;
-      if (filterPaket !== 'semua' && r.paket !== filterPaket) return false;
+      if (filterPaket !== 'semua' && normalizePaketKey(r.paket) !== filterPaket) return false;
       if (!q) return true;
       return (
         r.nama_lengkap.toLowerCase().includes(q) ||
@@ -439,9 +453,9 @@ export default function PendaftaranInternalPage() {
       `--------------------------------\n` +
       `No. Kuitansi : ${noKuitansi}\n` +
       `No. Registrasi : ${rec.no_registrasi}\n` +
-      `Calon Santri : ${rec.nama_lengkap}\n` +
-      `Wali Santri : ${rec.nama_wali}\n` +
-      `Paket : ${rec.paket.toUpperCase()}\n` +
+      `Calon Santri : ${toTitleCase(rec.nama_lengkap)}\n` +
+      `Wali Santri : ${toTitleCase(rec.nama_wali)}\n` +
+      `Paket : ${String(rec.paket || '').toUpperCase()}\n` +
       `Jalur Bayar : ${jalur}\n` +
       `DP Diterima : ${formatRupiah(dpMasuk)}\n` +
       `Total Biaya : ${formatRupiah(totalBiaya)}\n` +
@@ -581,8 +595,8 @@ export default function PendaftaranInternalPage() {
       };
 
       drawPair('No. Registrasi :', rec.no_registrasi, 72, 260, 214);
-      drawPair('Calon Santri :', rec.nama_lengkap, 72, 260, 262);
-      drawPair('Nama Wali :', `${rec.nama_wali} (${rec.no_wa_wali})`, 72, 260, 310, false);
+      drawPair('Calon Santri :', toTitleCase(rec.nama_lengkap), 72, 260, 262);
+      drawPair('Nama Wali :', `${toTitleCase(rec.nama_wali)} (${rec.no_wa_wali})`, 72, 260, 310, false);
       drawPair(
         'Asal Daerah :',
         [rec.desa, rec.kecamatan, rec.kabupaten].filter(Boolean).join(', ') || '-',
@@ -592,7 +606,7 @@ export default function PendaftaranInternalPage() {
         false
       );
 
-      drawPair('Paket Program :', `${rec.paket.toUpperCase()}${rec.dapat_promo_pangkal ? ' (Free Uang Pangkal)' : ''}`, 880, 1080, 214);
+      drawPair('Paket Program :', `${String(rec.paket || '').toUpperCase()}${rec.dapat_promo_pangkal ? ' (Free Uang Pangkal)' : ''}`, 880, 1080, 214);
       drawPair('Jalur Pembayaran :', jalurLabel, 880, 1080, 262);
       drawPair('Total Biaya Paket :', formatRupiah(totalBiaya), 880, 1080, 310);
 
@@ -730,6 +744,22 @@ export default function PendaftaranInternalPage() {
       return;
     }
 
+    if (!activeUnit) {
+      setOfflineError('Unit asrama aktif belum ditentukan.');
+      return;
+    }
+
+    const matchedOffPaket = matchPsbPaketFromList(offPaket, psbPaketList);
+    if (!matchedOffPaket) {
+      setOfflineError('Paket pendaftaran unit ini belum tersedia di Pengaturan → Profil & Info PSB.');
+      return;
+    }
+    const offCalc = calculateCustomPsbPaket(matchedOffPaket, isPromoAktif);
+    if (!Number.isFinite(offCalc.totalEfektif) || offCalc.totalEfektif <= 0) {
+      setOfflineError('Nominal paket pendaftaran harus lebih dari Rp 0. Periksa Pengaturan → Profil & Info PSB.');
+      return;
+    }
+
     setOfflineSaving(true);
     const nowIso = new Date().toISOString();
     const tahunPsbAktif = Number(
@@ -744,21 +774,18 @@ export default function PendaftaranInternalPage() {
       return;
     }
     const noRegistrasi = regRes.noRegistrasi;
-    const billing = calculatePsbBilling({
-      paket: offPaket,
-      jumlahPendaftarTerhitung: quotaUsed,
-      skema: skemaEfektif,
-      forceFreeUangPangkal: isPromoAktif,
-      nominalKeringanan: offKeringanan,
-      dpTerbayar: offLangsungVerifikasi ? nominalDp : 0,
-      pelunasanTerbayar: 0,
-    });
+    const totalBiayaAwal = offCalc.totalEfektif;
+    const keringanan = Math.min(totalBiayaAwal, Math.max(0, Number(offKeringanan || 0)));
+    const totalBiayaAkhir = Math.max(0, totalBiayaAwal - keringanan);
 
     const isActuallyLunas =
-      offLangsungVerifikasi && nominalDp >= billing.totalBiayaAkhir && billing.totalBiayaAkhir > 0;
+      offLangsungVerifikasi && nominalDp >= totalBiayaAkhir && totalBiayaAkhir > 0;
     const noKuitansiDp = offLangsungVerifikasi
       ? `KWT-PSBDP-${todayIso.replace(/-/g, '').slice(2)}-${noRegistrasi.slice(-3)}`
       : '';
+
+    const cleanNamaSantri = normalizeTitleCaseFinal(offNamaLengkap);
+    const cleanNamaWali = normalizeTitleCaseFinal(offNamaWali);
 
     const newRecord: PsbPendaftaranRecord = {
       id:
@@ -773,29 +800,29 @@ export default function PendaftaranInternalPage() {
           ? 'lunas_menunggu_kedatangan'
           : 'dp_terverifikasi'
         : 'menunggu_verifikasi',
-      paket: offPaket,
+      paket: matchedOffPaket.nama as PsbPaket,
       kamar_rencana: '',
       rencana_tgl_masuk: todayIso,
-      nama_lengkap: offNamaLengkap.trim(),
+      nama_lengkap: cleanNamaSantri,
       jk: offJk,
-      tempat_lahir: offTempatLahir.trim(),
+      tempat_lahir: normalizeTitleCaseFinal(offTempatLahir),
       tgl_lahir: offTglLahir || '',
       jenjang_pendidikan: offJenjang,
-      nama_ayah: offNamaWali.trim(),
+      nama_ayah: cleanNamaWali,
       nama_ibu: '',
-      nama_wali: offNamaWali.trim(),
+      nama_wali: cleanNamaWali,
       no_wa_wali: cleanWa,
-      alamat_jalan: offAlamatJalan.trim(),
-      desa: offDesa.trim(),
-      kecamatan: offKecamatan.trim(),
-      kabupaten: offKabupaten.trim(),
+      alamat_jalan: normalizeTitleCaseFinal(offAlamatJalan),
+      desa: normalizeTitleCaseFinal(offDesa),
+      kecamatan: normalizeTitleCaseFinal(offKecamatan),
+      kabupaten: normalizeTitleCaseFinal(offKabupaten),
       provinsi: '',
       kode_pos: '',
-      dapat_promo_pangkal: billing.rincian.isFreeUangPangkal,
-      total_biaya_awal: billing.totalBiayaAwal,
-      nominal_keringanan: billing.nominalKeringanan,
+      dapat_promo_pangkal: offCalc.hasPromoItem,
+      total_biaya_awal: totalBiayaAwal,
+      nominal_keringanan: keringanan,
       catatan_keringanan: offCatatanKeringanan.trim(),
-      total_biaya_akhir: billing.totalBiayaAkhir,
+      total_biaya_akhir: totalBiayaAkhir,
       dp_nominal: nominalDp,
       dp_terbayar: offLangsungVerifikasi ? nominalDp : 0,
       pelunasan_terbayar: 0,
@@ -820,7 +847,7 @@ export default function PendaftaranInternalPage() {
         {
           dompet: 'pendaftaran',
           tipe: 'masuk',
-          kategori: `PSB Offline DP (${offPaket.toUpperCase()})`,
+          kategori: `PSB Offline DP (${String(matchedOffPaket.nama || '').toUpperCase()})`,
           nominal: nominalDp,
           keterangan: `DP PSB Offline ${noRegistrasi} - ${newRecord.nama_lengkap} (${newRecord.nama_wali})`,
           metode_pembayaran: 'tunai',
@@ -855,17 +882,19 @@ export default function PendaftaranInternalPage() {
       return;
     }
 
+    const baseTotal = resolvePsbApplicantBaseTotal(selected, psbPaketList, isPromoAktif);
+    if (!Number.isFinite(baseTotal) || baseTotal <= 0) {
+      showToast(
+        'error',
+        'Total biaya paket pendaftar tidak ditemukan atau Rp 0. Periksa Pengaturan → Profil & Info PSB unit ini.'
+      );
+      return;
+    }
+
     setSavingAction(true);
 
-    const billing = calculatePsbBilling({
-      paket: selected.paket,
-      jumlahPendaftarTerhitung: quotaUsed,
-      skema: skemaEfektif,
-      forceFreeUangPangkal: selected.dapat_promo_pangkal || isPromoAktif,
-      nominalKeringanan: editKeringanan,
-      dpTerbayar: nominalVerif,
-      pelunasanTerbayar: 0,
-    });
+    const keringanan = Math.min(baseTotal, Math.max(0, Number(editKeringanan || 0)));
+    const totalBiayaAkhir = Math.max(0, baseTotal - keringanan);
 
     const noKuitansiDp =
       selected.no_kuitansi_dp ||
@@ -874,20 +903,21 @@ export default function PendaftaranInternalPage() {
     const jalurMetode: 'transfer' | 'tunai' =
       selected.metode_dp === 'tunai' ? 'tunai' : dpVerifMetode;
     const isActuallyLunas =
-      nominalVerif >= billing.totalBiayaAkhir && billing.totalBiayaAkhir > 0;
+      nominalVerif >= totalBiayaAkhir && totalBiayaAkhir > 0;
     const nextStatus: PsbStatus = isActuallyLunas
       ? 'lunas_menunggu_kedatangan'
       : 'dp_terverifikasi';
 
     const updated: PsbPendaftaranRecord = {
       ...selected,
+      kode_unit: selected.kode_unit || activeUnit,
       status: nextStatus,
       metode_dp: jalurMetode,
-      dapat_promo_pangkal: billing.rincian.isFreeUangPangkal,
-      total_biaya_awal: billing.totalBiayaAwal,
-      nominal_keringanan: billing.nominalKeringanan,
+      dapat_promo_pangkal: Boolean(selected.dapat_promo_pangkal),
+      total_biaya_awal: baseTotal,
+      nominal_keringanan: keringanan,
       catatan_keringanan: editCatatanKeringanan.trim(),
-      total_biaya_akhir: billing.totalBiayaAkhir,
+      total_biaya_akhir: totalBiayaAkhir,
       dp_terbayar: nominalVerif,
       tgl_verifikasi_dp: new Date().toISOString(),
       verifikator_dp: petugasNama,
@@ -905,10 +935,10 @@ export default function PendaftaranInternalPage() {
           tipe: 'masuk',
           kategori:
             jalurMetode === 'tunai'
-              ? `PSB Offline DP (${selected.paket.toUpperCase()})`
-              : `PSB Online DP (${selected.paket.toUpperCase()})`,
+              ? `PSB Offline DP (${String(selected.paket || '').toUpperCase()})`
+              : `PSB Online DP (${String(selected.paket || '').toUpperCase()})`,
           nominal: nominalVerif,
-          keterangan: `DP PSB ${selected.no_registrasi} - ${selected.nama_lengkap} (${selected.nama_wali})`,
+          keterangan: `DP PSB ${selected.no_registrasi} - ${toTitleCase(selected.nama_lengkap)} (${toTitleCase(selected.nama_wali)})`,
           metode_pembayaran: jalurMetode,
           tgl_transaksi: todayIso,
           no_kuitansi: noKuitansiDp,
@@ -935,25 +965,26 @@ export default function PendaftaranInternalPage() {
   // Penyesuaian Keringanan Sebelum Diresmikan Jadi Santri Aktif
   const handleSimpanKeringanan = async () => {
     if (!canEdit || !selected) return;
+    const baseTotal = resolvePsbApplicantBaseTotal(selected, psbPaketList, isPromoAktif);
+    if (!Number.isFinite(baseTotal) || baseTotal <= 0) {
+      showToast('error', 'Total biaya paket pendaftar tidak valid.');
+      return;
+    }
+
     setSavingAction(true);
-    const billing = calculatePsbBilling({
-      paket: selected.paket,
-      jumlahPendaftarTerhitung: quotaUsed,
-      skema: skemaEfektif,
-      forceFreeUangPangkal: selected.dapat_promo_pangkal,
-      nominalKeringanan: editKeringanan,
-      dpTerbayar: selected.dp_terbayar,
-      pelunasanTerbayar: selected.pelunasan_terbayar,
-    });
+    const keringanan = Math.min(baseTotal, Math.max(0, Number(editKeringanan || 0)));
+    const totalBiayaAkhir = Math.max(0, baseTotal - keringanan);
 
     const totalPaid = Number(selected.dp_terbayar || 0) + Number(selected.pelunasan_terbayar || 0);
-    const isActuallyLunas = totalPaid >= billing.totalBiayaAkhir && billing.totalBiayaAkhir > 0;
+    const isActuallyLunas = totalPaid >= totalBiayaAkhir && totalBiayaAkhir > 0;
 
     const updated: PsbPendaftaranRecord = {
       ...selected,
-      nominal_keringanan: billing.nominalKeringanan,
+      kode_unit: selected.kode_unit || activeUnit,
+      total_biaya_awal: baseTotal,
+      nominal_keringanan: keringanan,
       catatan_keringanan: editCatatanKeringanan.trim(),
-      total_biaya_akhir: billing.totalBiayaAkhir,
+      total_biaya_akhir: totalBiayaAkhir,
       catatan_pengurus: editCatatanPengurus.trim(),
       status:
         isActuallyLunas && selected.status === 'dp_terverifikasi'
@@ -972,7 +1003,7 @@ export default function PendaftaranInternalPage() {
     showToast('success', 'Nominal keringanan & catatan pengurus diperbarui.');
   };
 
-  // TAHAP 2: Aktivasi tunggal & massal ke tabel santri (menyimpan total_biaya_pendaftaran & dp_terbayar)
+  // TAHAP 2: Aktivasi tunggal & massal ke tabel santri (menyimpan total_biaya_pendaftaran, dp_terbayar & sisa_tagihan asli)
   const activateSinglePsbRecord = async (params: {
     rec: PsbPendaftaranRecord;
     kamar: string;
@@ -980,6 +1011,26 @@ export default function PendaftaranInternalPage() {
     workingSantri: Array<{ id: string; nis?: string | null }>;
   }): Promise<{ ok: boolean; errorMsg?: string; updatedRecord?: PsbPendaftaranRecord; newSantriEntry?: { id: string; nis: string } }> => {
     const { rec, kamar, tglMasuk } = params;
+    const targetUnit = normalizeUnitKode(rec.kode_unit || activeUnit);
+    if (!targetUnit) {
+      return {
+        ok: false,
+        errorMsg: 'Kode unit asrama tidak valid untuk aktivasi santri.',
+      };
+    }
+
+    const baseTotal = resolvePsbApplicantBaseTotal(rec, psbPaketList, isPromoAktif);
+    const totalBiayaPendaftaran =
+      Number(rec.total_biaya_akhir) > 0
+        ? Number(rec.total_biaya_akhir)
+        : Math.max(0, baseTotal - Math.max(0, Number(rec.nominal_keringanan || 0)));
+    if (!Number.isFinite(totalBiayaPendaftaran) || totalBiayaPendaftaran <= 0) {
+      return {
+        ok: false,
+        errorMsg: 'Nominal biaya pendaftaran calon santri tidak valid (Rp 0).',
+      };
+    }
+
     const nisRes = await requestNextGlobalNis(tglMasuk);
     if (!nisRes.nis) {
       return {
@@ -988,42 +1039,43 @@ export default function PendaftaranInternalPage() {
       };
     }
     const assignedNis = nisRes.nis;
-    const targetUnit = rec.kode_unit || activeUnit;
     const isVipRoom =
-      rec.paket === 'vip' || kamar.toUpperCase().includes('VIP');
+      isVipPaket(rec.paket) || kamar.toUpperCase().includes('VIP');
     const tarifSyahriyah = isVipRoom
-      ? Number(skema.syahriyah_vip || 500000)
-      : Number(skema.syahriyah_reguler || 450000);
+      ? Number(skema.syahriyah_vip || 0)
+      : Number(skema.syahriyah_reguler || 0);
 
-    const totalBiayaPendaftaran = Number(rec.total_biaya_akhir || 0);
-    const dpTerbayar = Number(rec.dp_terbayar || 0);
+    const dpTerbayar = Math.max(0, Number(rec.dp_terbayar || 0));
+    const pelunasanTerbayar = Math.max(0, Number(rec.pelunasan_terbayar || 0));
+    const sisaTagihan = Math.max(0, totalBiayaPendaftaran - dpTerbayar - pelunasanTerbayar);
 
     const santriPayload: Record<string, unknown> = {
       nis: assignedNis,
       tgl_masuk: tglMasuk,
-      nama_lengkap: rec.nama_lengkap,
+      nama_lengkap: normalizeTitleCaseFinal(rec.nama_lengkap),
       nik: rec.nik || null,
       kamar,
       tarif_syahriyah: tarifSyahriyah,
-      paket_pendaftaran: rec.paket,
+      paket_pendaftaran: isVipRoom ? 'vip' : 'reguler',
       nominal_pendaftaran: totalBiayaPendaftaran,
       total_biaya_pendaftaran: totalBiayaPendaftaran,
       dp_terbayar: dpTerbayar,
+      sisa_tagihan: sisaTagihan,
       catatan_keringanan: rec.catatan_keringanan || '',
       status: 'aktif',
       jk: rec.jk,
-      tempat_lahir: rec.tempat_lahir || null,
+      tempat_lahir: normalizeTitleCaseFinal(rec.tempat_lahir) || null,
       tgl_lahir: rec.tgl_lahir || null,
-      nama_ayah: rec.nama_ayah || rec.nama_wali,
-      nama_ibu: rec.nama_ibu || null,
+      nama_ayah: normalizeTitleCaseFinal(rec.nama_ayah || rec.nama_wali),
+      nama_ibu: normalizeTitleCaseFinal(rec.nama_ibu) || null,
       no_wa_ayah: rec.no_wa_wali,
-      nama_wali: rec.nama_wali,
+      nama_wali: normalizeTitleCaseFinal(rec.nama_wali),
       no_wa_wali: rec.no_wa_wali,
-      alamat_jalan: rec.alamat_jalan || null,
-      desa: rec.desa || null,
-      kecamatan: rec.kecamatan || null,
-      kabupaten: rec.kabupaten || null,
-      provinsi: rec.provinsi || null,
+      alamat_jalan: normalizeTitleCaseFinal(rec.alamat_jalan) || null,
+      desa: normalizeTitleCaseFinal(rec.desa) || null,
+      kecamatan: normalizeTitleCaseFinal(rec.kecamatan) || null,
+      kabupaten: normalizeTitleCaseFinal(rec.kabupaten) || null,
+      provinsi: normalizeTitleCaseFinal(rec.provinsi) || null,
       kode_pos: rec.kode_pos || null,
       unit_asrama: getUnitDisplayName(targetUnit),
       kode_unit_asrama: targetUnit,
@@ -1038,6 +1090,7 @@ export default function PendaftaranInternalPage() {
     if (santriErr && /column|schema cache/i.test(santriErr.message || '')) {
       const msg = santriErr.message || '';
       const fallbackPayload = { ...santriPayload };
+      if (msg.includes('sisa_tagihan')) delete fallbackPayload.sisa_tagihan;
       if (msg.includes('total_biaya_pendaftaran')) delete fallbackPayload.total_biaya_pendaftaran;
       if (msg.includes('dp_terbayar')) delete fallbackPayload.dp_terbayar;
       if (msg.includes('nominal_pendaftaran')) delete fallbackPayload.nominal_pendaftaran;
@@ -1062,25 +1115,10 @@ export default function PendaftaranInternalPage() {
     }
 
     // Jangan dianggap otomatis lunas jika DP < total biaya; catat Syahriyah Bulan 1 hanya bila sudah lunas penuh
-    const billing = calculatePsbBilling({
-      paket: rec.paket,
-      jumlahPendaftarTerhitung: quotaUsed,
-      skema: skemaEfektif,
-      forceFreeUangPangkal: rec.dapat_promo_pangkal,
-      nominalKeringanan: rec.nominal_keringanan,
-      dpTerbayar,
-      pelunasanTerbayar: rec.pelunasan_terbayar,
-    });
-    const totalPaid = dpTerbayar + Number(rec.pelunasan_terbayar || 0);
+    const totalPaid = dpTerbayar + pelunasanTerbayar;
     const isActuallyLunas = totalPaid >= totalBiayaPendaftaran && totalBiayaPendaftaran > 0;
-    const thresholdSyahriyahLunas =
-      billing.rincian.nominalDompetPendaftaran + billing.rincian.nominalSyahriyahBulanPertama;
 
-    if (
-      isActuallyLunas &&
-      totalPaid >= thresholdSyahriyahLunas &&
-      billing.rincian.nominalSyahriyahBulanPertama > 0
-    ) {
+    if (isActuallyLunas && tarifSyahriyah > 0) {
       const periodeBulan = tglMasuk.slice(0, 7);
       await supabase.from('pembayaran_santri_detail').insert([
         {
@@ -1102,9 +1140,12 @@ export default function PendaftaranInternalPage() {
 
     const updated: PsbPendaftaranRecord = {
       ...rec,
+      kode_unit: targetUnit,
       status: 'diterima_aktif',
       kamar_rencana: kamar,
       rencana_tgl_masuk: tglMasuk,
+      total_biaya_awal: baseTotal,
+      total_biaya_akhir: totalBiayaPendaftaran,
       santri_id: santriId,
       nis_terbit: assignedNis,
       updated_at: new Date().toISOString(),
@@ -1121,7 +1162,7 @@ export default function PendaftaranInternalPage() {
 
   // TAHAP 3: Aktifkan Jadi Santri (Setelah DP Verified — tidak harus lunas dulu)
   const handleResmikanSantri = async () => {
-    if (!canEdit || !selected) return;
+    if (!canEdit || !selected || !activeUnit) return;
     const roomFinal = selectedKamar.trim() || 'Menunggu Penempatan';
     const defaultTahunPsb = Number(
       selected.tahun_psb || skema.tahun_psb || dynamicPsbInfo.tahunPsb || getDynamicTahunPsbInfo().tahunPsb
@@ -1129,7 +1170,10 @@ export default function PendaftaranInternalPage() {
     const tglMasuk = tglMasukAktual || `${defaultTahunPsb}-07-01`;
 
     setSavingAction(true);
-    const { data: existingSantriRows } = await supabase.from('santri').select('id, nis');
+    const { data: existingSantriRows } = await supabase
+      .from('santri')
+      .select('id, nis')
+      .eq('kode_unit_asrama', activeUnit);
     const workingSantri = Array.isArray(existingSantriRows)
       ? (existingSantriRows as Array<{ id: string; nis?: string | null }>)
       : [];
@@ -1153,15 +1197,18 @@ export default function PendaftaranInternalPage() {
     setSelected(record);
     showToast(
       'success',
-      `${record.nama_lengkap} resmi menjadi Santri Aktif (NIS ${record.nis_terbit} · Kamar: ${roomFinal})!`
+      `${toTitleCase(record.nama_lengkap)} resmi menjadi Santri Aktif (NIS ${record.nis_terbit} · Kamar: ${roomFinal})!`
     );
   };
 
   // Centang Massal -> Aktifkan Massal (Menunggu Penempatan + NIS dinamis berurutan)
   const handleBulkAktifkanMassal = async () => {
-    if (!canEdit || selectedEligibleRecords.length === 0) return;
+    if (!canEdit || !activeUnit || selectedEligibleRecords.length === 0) return;
     setBulkActivating(true);
-    const { data: existingSantriRows } = await supabase.from('santri').select('id, nis');
+    const { data: existingSantriRows } = await supabase
+      .from('santri')
+      .select('id, nis')
+      .eq('kode_unit_asrama', activeUnit);
     const workingSantri: Array<{ id: string; nis?: string | null }> = Array.isArray(existingSantriRows)
       ? [...(existingSantriRows as Array<{ id: string; nis?: string | null }>)]
       : [];
@@ -1244,8 +1291,8 @@ export default function PendaftaranInternalPage() {
   };
 
   const handleDeleteRecord = async (id: string) => {
-    if (!canEdit) return;
-    await deletePsbRecord(id);
+    if (!canEdit || !activeUnit) return;
+    await deletePsbRecord(id, activeUnit);
     clearPsbLocalCache();
     const nextRecords = records.filter((r) => r.id !== id);
     setRecords(nextRecords);
@@ -1323,19 +1370,21 @@ export default function PendaftaranInternalPage() {
           <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
             <button
               type="button"
-              onClick={() =>
+              disabled={!activeUnitSlug}
+              onClick={() => {
+                if (!activeUnitSlug || !activeUnit) return;
                 copyPublicUrl(
                   `/daftar/${activeUnitSlug}`,
-                  `Pendaftaran Unit ${getUnitDisplayName(activeUnit || 'induk_putra')}`
-                )
-              }
-              className="flex-1 sm:flex-none min-h-[36px] px-3 py-1.5 bg-emerald-50/80 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 rounded-xl text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap transition"
+                  `Pendaftaran Unit ${getUnitDisplayName(activeUnit)}`
+                );
+              }}
+              className="flex-1 sm:flex-none min-h-[36px] px-3 py-1.5 bg-emerald-50/80 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 rounded-xl text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap transition disabled:opacity-50"
             >
               <ClipboardCopy className="w-3.5 h-3.5 shrink-0" />
               <span>Salin Link Pendaftaran Unit</span>
             </button>
             <a
-              href={`/daftar/${activeUnitSlug}`}
+              href={activeUnitSlug ? `/daftar/${activeUnitSlug}` : '/daftar'}
               target="_blank"
               rel="noopener noreferrer"
               className="min-h-[36px] px-3 py-1.5 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition"
@@ -1572,9 +1621,9 @@ export default function PendaftaranInternalPage() {
                         <span className="font-mono text-[11px] font-bold siap-text-accent">
                           {rec.no_registrasi}
                         </span>
-                        <h3 className="text-sm font-extrabold text-slate-900">{rec.nama_lengkap}</h3>
+                        <h3 className="text-sm font-extrabold text-slate-900">{toTitleCase(rec.nama_lengkap)}</h3>
                         <p className="text-[11px] text-slate-500">
-                          Wali: {rec.nama_wali} · {rec.no_wa_wali}
+                          Wali: {toTitleCase(rec.nama_wali)} · {rec.no_wa_wali}
                         </p>
                       </div>
                     </div>
@@ -1669,7 +1718,7 @@ export default function PendaftaranInternalPage() {
                           <span className="font-mono text-[11px] font-bold siap-text-accent block">
                             {rec.no_registrasi}
                           </span>
-                          <span className="font-bold text-slate-900">{rec.nama_lengkap}</span>
+                          <span className="font-bold text-slate-900">{toTitleCase(rec.nama_lengkap)}</span>
                           {rec.nis_terbit && (
                             <span className="text-[11px] text-slate-500 block">
                               NIS: {rec.nis_terbit} · Kamar {rec.kamar_rencana || 'Menunggu Penempatan'}
@@ -1677,7 +1726,7 @@ export default function PendaftaranInternalPage() {
                           )}
                         </td>
                         <td className="px-4 py-3">
-                          <span className="font-semibold text-slate-800 block">{rec.nama_wali}</span>
+                          <span className="font-semibold text-slate-800 block">{toTitleCase(rec.nama_wali)}</span>
                           <span className="text-[11px] font-mono text-slate-500 block">
                             {rec.no_wa_wali}
                           </span>
@@ -1688,7 +1737,7 @@ export default function PendaftaranInternalPage() {
                         <td className="px-4 py-3">
                           <span
                             className={`px-2 py-0.5 rounded text-[11px] font-bold uppercase ${
-                              rec.paket === 'vip'
+                              isVipPaket(rec.paket)
                                 ? 'bg-indigo-50 text-indigo-800'
                                 : 'bg-slate-100 text-slate-800'
                             }`}
@@ -1746,7 +1795,7 @@ export default function PendaftaranInternalPage() {
                 <p className="font-mono text-xs text-white/80 font-bold">
                   {selected.no_registrasi} · {PSB_STATUS_META[selected.status].label}
                 </p>
-                <h2 className="text-base sm:text-lg font-extrabold">{selected.nama_lengkap}</h2>
+                <h2 className="text-base sm:text-lg font-extrabold">{toTitleCase(selected.nama_lengkap)}</h2>
               </div>
               <button
                 type="button"
@@ -1765,7 +1814,7 @@ export default function PendaftaranInternalPage() {
                   <p className="font-bold text-slate-900 mb-1">Data Calon Santri &amp; Wali</p>
                   <p>
                     <span className="text-slate-500">Wali:</span>{' '}
-                    <strong>{selected.nama_wali}</strong> ({selected.no_wa_wali})
+                    <strong>{toTitleCase(selected.nama_wali)}</strong> ({selected.no_wa_wali})
                   </p>
                   {selected.nik && (
                     <p>
@@ -1808,7 +1857,7 @@ export default function PendaftaranInternalPage() {
                   <div className="pt-2 flex flex-wrap gap-2">
                     <a
                       href={`https://wa.me/${toWaMeDigits(selected.no_wa_wali)}?text=${encodeURIComponent(
-                        `Assalamu'alaikum Bapak/Ibu ${selected.nama_wali}, kami dari Pengurus PSB ${pengaturan.nama_pesantren} menginformasikan pendaftaran ananda ${selected.nama_lengkap} (${selected.no_registrasi}).`
+                        `Assalamu'alaikum Bapak/Ibu ${toTitleCase(selected.nama_wali)}, kami dari Pengurus PSB ${pengaturan.nama_pesantren} menginformasikan pendaftaran ananda ${toTitleCase(selected.nama_lengkap)} (${selected.no_registrasi}).`
                       )}`}
                       target="_blank"
                       rel="noopener noreferrer"
@@ -2324,11 +2373,15 @@ export default function PendaftaranInternalPage() {
                       label="Paket Pendaftaran *"
                       size="sm"
                       value={offPaket}
-                      onChange={(val) => setOffPaket(val === 'vip' ? 'vip' : 'reguler')}
-                      options={[
-                        { value: 'reguler', label: 'Reguler' },
-                        { value: 'vip', label: 'VIP (Al-Fachriyah)' },
-                      ]}
+                      onChange={setOffPaket}
+                      options={
+                        activePaketOptions.length > 0
+                          ? activePaketOptions.map((p) => ({ value: p.id, label: p.nama }))
+                          : [
+                              { value: 'reguler', label: 'Reguler' },
+                              { value: 'vip', label: 'VIP' },
+                            ]
+                      }
                     />
                   </div>
 
@@ -2385,33 +2438,32 @@ export default function PendaftaranInternalPage() {
                 </div>
 
                 {(() => {
-                  const previewBilling = calculatePsbBilling({
-                    paket: offPaket,
-                    jumlahPendaftarTerhitung: quotaUsed,
-                    skema: skemaEfektif,
-                    forceFreeUangPangkal: isPromoAktif,
-                    nominalKeringanan: offKeringanan,
-                    dpTerbayar: Number(offDpNominal || 0),
-                    pelunasanTerbayar: 0,
-                  });
+                  const matchedPreview = matchPsbPaketFromList(offPaket, psbPaketList);
+                  const calcPreview = matchedPreview
+                    ? calculateCustomPsbPaket(matchedPreview, isPromoAktif)
+                    : null;
+                  const totalAwal = calcPreview?.totalEfektif ?? 0;
+                  const totalAkhir = Math.max(0, totalAwal - Math.max(0, Number(offKeringanan || 0)));
+                  const dpMasuk = Math.max(0, Number(offDpNominal || 0));
+                  const sisaKekurangan = Math.max(0, totalAkhir - dpMasuk);
                   return (
                     <div className="siap-soft-box border rounded-xl p-3 grid grid-cols-3 gap-2 text-[11px]">
                       <div>
                         <span className="text-slate-500 block">Total Biaya Paket</span>
                         <strong className="font-mono text-slate-900">
-                          {formatRupiah(previewBilling.totalBiayaAkhir)}
+                          {formatRupiah(totalAkhir)}
                         </strong>
                       </div>
                       <div>
                         <span className="text-slate-500 block">DP Tunai Masuk</span>
                         <strong className="font-mono siap-text-accent">
-                          {formatRupiah(Number(offDpNominal || 0))}
+                          {formatRupiah(dpMasuk)}
                         </strong>
                       </div>
                       <div>
                         <span className="text-slate-500 block">Sisa Kekurangan</span>
                         <strong className="font-mono text-amber-800">
-                          {formatRupiah(previewBilling.sisaTagihan)}
+                          {formatRupiah(sisaKekurangan)}
                         </strong>
                       </div>
                     </div>
@@ -2554,11 +2606,11 @@ export default function PendaftaranInternalPage() {
                           </p>
                           <p>
                             <span className="text-slate-500">Calon Santri:</span>{' '}
-                            <strong>{kuitansiPreview.record.nama_lengkap}</strong>
+                            <strong>{toTitleCase(kuitansiPreview.record.nama_lengkap)}</strong>
                           </p>
                           <p>
                             <span className="text-slate-500">Nama Wali:</span>{' '}
-                            {kuitansiPreview.record.nama_wali} ({kuitansiPreview.record.no_wa_wali})
+                            {toTitleCase(kuitansiPreview.record.nama_wali)} ({kuitansiPreview.record.no_wa_wali})
                           </p>
                         </div>
                         <div className="space-y-1 text-right">

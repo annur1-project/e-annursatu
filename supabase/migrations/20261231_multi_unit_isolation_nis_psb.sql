@@ -284,11 +284,11 @@ CREATE TABLE IF NOT EXISTS public.psb_pendaftaran (
   provinsi TEXT DEFAULT '',
   kode_pos TEXT DEFAULT '',
   dapat_promo_pangkal BOOLEAN NOT NULL DEFAULT true,
-  total_biaya_awal INTEGER NOT NULL DEFAULT 850000,
+  total_biaya_awal INTEGER NOT NULL DEFAULT 0,
   nominal_keringanan INTEGER NOT NULL DEFAULT 0,
   catatan_keringanan TEXT DEFAULT '',
-  total_biaya_akhir INTEGER NOT NULL DEFAULT 850000,
-  dp_nominal INTEGER NOT NULL DEFAULT 500000,
+  total_biaya_akhir INTEGER NOT NULL DEFAULT 0,
+  dp_nominal INTEGER NOT NULL DEFAULT 0,
   dp_terbayar INTEGER NOT NULL DEFAULT 0,
   pelunasan_terbayar INTEGER NOT NULL DEFAULT 0,
   bukti_dp_url TEXT DEFAULT '',
@@ -362,10 +362,10 @@ CREATE TABLE IF NOT EXISTS public.pendaftar_online (
   provinsi TEXT DEFAULT '',
   kode_pos TEXT DEFAULT '',
   dapat_promo_pangkal BOOLEAN NOT NULL DEFAULT true,
-  total_biaya_awal INTEGER NOT NULL DEFAULT 850000,
+  total_biaya_awal INTEGER NOT NULL DEFAULT 0,
   nominal_keringanan INTEGER NOT NULL DEFAULT 0,
-  total_biaya_akhir INTEGER NOT NULL DEFAULT 850000,
-  dp_nominal INTEGER NOT NULL DEFAULT 500000,
+  total_biaya_akhir INTEGER NOT NULL DEFAULT 0,
+  dp_nominal INTEGER NOT NULL DEFAULT 0,
   dp_terbayar INTEGER NOT NULL DEFAULT 0,
   bukti_dp_url TEXT DEFAULT '',
   santri_id UUID REFERENCES public.santri(id) ON DELETE SET NULL,
@@ -666,6 +666,10 @@ DECLARE
   v_tahun INTEGER := coalesce(NULLIF(regexp_replace(coalesce(p_payload ->> 'tahun_psb', ''), '[^0-9]', '', 'g'), '')::integer, EXTRACT(YEAR FROM CURRENT_DATE)::integer);
   v_yy TEXT := right(v_tahun::text, 2);
   v_nik TEXT := NULLIF(regexp_replace(coalesce(p_payload ->> 'nik', ''), '[^0-9]', '', 'g'), '');
+  v_total_awal INTEGER;
+  v_total_akhir INTEGER;
+  v_dp_nominal INTEGER;
+  v_nominal_keringanan INTEGER := GREATEST(0, coalesce(NULLIF(regexp_replace(coalesce(p_payload ->> 'nominal_keringanan', ''), '[^0-9-]', '', 'g'), '')::integer, 0));
   v_no_reg TEXT;
   v_id UUID := coalesce(NULLIF(p_payload ->> 'id', '')::uuid, gen_random_uuid());
   v_sisa_promo INTEGER := 0;
@@ -694,7 +698,22 @@ BEGIN
     RAISE EXCEPTION 'Nomor WhatsApp wali wajib diisi.';
   END IF;
 
-  -- 1. Generate no_registrasi atomic per unit
+  -- Validasi nominal biaya & DP asli dari konfigurasi unit (tanpa default hardcode 850000 / 500000)
+  v_total_awal := NULLIF(regexp_replace(coalesce(p_payload ->> 'total_biaya_awal', ''), '[^0-9]', '', 'g'), '')::integer;
+  v_total_akhir := NULLIF(regexp_replace(coalesce(p_payload ->> 'total_biaya_akhir', ''), '[^0-9]', '', 'g'), '')::integer;
+  v_dp_nominal := NULLIF(regexp_replace(coalesce(p_payload ->> 'dp_nominal', ''), '[^0-9]', '', 'g'), '')::integer;
+
+  IF v_total_awal IS NULL OR v_total_awal <= 0 THEN
+    RAISE EXCEPTION 'Nominal total_biaya_awal wajib diisi lebih dari 0 sesuai paket unit yang dipilih.';
+  END IF;
+  IF v_total_akhir IS NULL OR v_total_akhir <= 0 THEN
+    v_total_akhir := GREATEST(0, v_total_awal - v_nominal_keringanan);
+  END IF;
+  IF v_dp_nominal IS NULL OR v_dp_nominal < 0 THEN
+    RAISE EXCEPTION 'Nominal dp_nominal wajib diisi dengan angka yang valid.';
+  END IF;
+
+  -- 1. Generate no_registrasi atomic per unit (PSB-IP-YY-xxx / PSB-AB-YY-xxx / PSB-AZ-YY-xxx)
   v_no_reg := public.generate_next_no_registrasi(v_unit, v_yy);
 
   -- 2. Kurangi sisa_kuota_promo secara atomic (minimal 0) khusus unit tersebut
@@ -721,7 +740,7 @@ BEGIN
     v_no_reg,
     v_tahun,
     'menunggu_verifikasi',
-    coalesce(NULLIF(p_payload ->> 'paket', ''), 'reguler'),
+    coalesce(NULLIF(btrim(p_payload ->> 'paket'), ''), 'reguler'),
     coalesce(p_payload ->> 'kamar_rencana', ''),
     NULLIF(p_payload ->> 'rencana_tgl_masuk', '')::date,
     btrim(p_payload ->> 'nama_lengkap'),
@@ -741,11 +760,11 @@ BEGIN
     coalesce(p_payload ->> 'provinsi', ''),
     coalesce(p_payload ->> 'kode_pos', ''),
     coalesce((p_payload ->> 'dapat_promo_pangkal')::boolean, true),
-    coalesce((p_payload ->> 'total_biaya_awal')::integer, 850000),
-    0,
-    '',
-    coalesce((p_payload ->> 'total_biaya_akhir')::integer, 850000),
-    coalesce((p_payload ->> 'dp_nominal')::integer, 500000),
+    v_total_awal,
+    v_nominal_keringanan,
+    coalesce(p_payload ->> 'catatan_keringanan', ''),
+    v_total_akhir,
+    v_dp_nominal,
     0,
     0,
     coalesce(p_payload ->> 'bukti_dp_url', ''),

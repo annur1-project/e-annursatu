@@ -64,8 +64,143 @@ export interface PsbPendaftaranRecord {
   updated_at: string;
 }
 
-export const PSB_MIN_DP = 500000;
+export const PSB_MIN_DP = 300000;
 export const LS_PSB_KEY = 'siap_psb_pendaftaran_v1';
+export const PSB_PAKET_LOCAL_KEY = 'siap_psb_paket_list_v1';
+
+/**
+ * Mengubah huruf awal tiap kata menjadi kapital sambil mempertahankan spasi
+ * agar tidak mengganggu posisi kursor saat mengetik.
+ */
+export function toTitleCase(raw: string | null | undefined): string {
+  return String(raw || '')
+    .toLowerCase()
+    .replace(/(^|[\s\-/])([a-z])/g, (_match, sep: string, ch: string) => `${sep}${ch.toUpperCase()}`);
+}
+
+export function normalizeTitleCaseFinal(raw: string | null | undefined): string {
+  return toTitleCase(String(raw || '').replace(/\s+/g, ' ').trim());
+}
+
+export function isVipPaket(paket?: string | null): boolean {
+  return String(paket || '').toLowerCase().includes('vip');
+}
+
+export function normalizePaketKey(paket?: string | null): PsbPaket {
+  return isVipPaket(paket) ? 'vip' : 'reguler';
+}
+
+export interface PsbPaketCostItem {
+  id: string;
+  nama_item: string;
+  nominal: number;
+  ikut_promo_gratis: boolean;
+}
+
+export interface PsbPaketCustom {
+  id: string;
+  nama: string;
+  deskripsi: string;
+  aktif: boolean;
+  items: PsbPaketCostItem[];
+}
+
+export function normalizePsbPaketListShared(raw: unknown): PsbPaketCustom[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === 'object')
+    .map((entry, pIdx) => {
+      const rawItems = Array.isArray(entry.items) ? entry.items : [];
+      const items: PsbPaketCostItem[] = rawItems
+        .filter((it): it is Record<string, unknown> => Boolean(it) && typeof it === 'object')
+        .map((it, iIdx) => ({
+          id: String(it.id || `item-${pIdx + 1}-${iIdx + 1}`),
+          nama_item: String(it.nama_item ?? ''),
+          nominal: Math.max(0, Number(it.nominal || 0)),
+          ikut_promo_gratis: Boolean(it.ikut_promo_gratis),
+        }));
+      return {
+        id: String(entry.id || `paket-${pIdx + 1}`),
+        nama: String(entry.nama ?? ''),
+        deskripsi: String(entry.deskripsi ?? ''),
+        aktif: entry.aktif !== false,
+        items,
+      };
+    });
+}
+
+export function calculateCustomPsbPaket(paket: PsbPaketCustom, isPromoAktif: boolean): {
+  items: Array<PsbPaketCostItem & { nominalNormal: number; nominalBayar: number; isFreePromo: boolean }>;
+  totalNormal: number;
+  totalEfektif: number;
+  hasPromoItem: boolean;
+} {
+  let totalNormal = 0;
+  let totalEfektif = 0;
+  let hasPromoItem = false;
+
+  const items = paket.items.map((it) => {
+    const nominalNormal = Math.max(0, Number(it.nominal || 0));
+    const isFreePromo = Boolean(isPromoAktif && it.ikut_promo_gratis);
+    if (isFreePromo) hasPromoItem = true;
+    const nominalBayar = isFreePromo ? 0 : nominalNormal;
+    totalNormal += nominalNormal;
+    totalEfektif += nominalBayar;
+    return { ...it, nominalNormal, nominalBayar, isFreePromo };
+  });
+
+  return { items, totalNormal, totalEfektif, hasPromoItem };
+}
+
+export function matchPsbPaketFromList(
+  paketNameOrId: string | null | undefined,
+  paketList: PsbPaketCustom[]
+): PsbPaketCustom | null {
+  if (!Array.isArray(paketList) || paketList.length === 0) return null;
+  const target = String(paketNameOrId || '').trim().toLowerCase();
+  if (!target) return null;
+  const exact = paketList.find(
+    (p) => p.nama.trim().toLowerCase() === target || p.id.trim().toLowerCase() === target
+  );
+  if (exact) return exact;
+  if (target.includes('vip')) {
+    return (
+      paketList.find(
+        (p) => p.nama.toLowerCase().includes('vip') || p.id.toLowerCase().includes('vip')
+      ) || null
+    );
+  }
+  if (target.includes('reg')) {
+    return (
+      paketList.find(
+        (p) => p.nama.toLowerCase().includes('reg') || p.id.toLowerCase().includes('reg')
+      ) || null
+    );
+  }
+  return null;
+}
+
+export function resolvePsbApplicantBaseTotal(
+  rec: Pick<PsbPendaftaranRecord, 'total_biaya_awal' | 'total_biaya_akhir' | 'nominal_keringanan' | 'paket' | 'dapat_promo_pangkal'>,
+  paketList: PsbPaketCustom[],
+  isPromoAktif: boolean
+): number {
+  const savedAwal = Number(rec.total_biaya_awal || 0);
+  if (Number.isFinite(savedAwal) && savedAwal > 0) return savedAwal;
+
+  const savedAkhir = Number(rec.total_biaya_akhir || 0);
+  if (Number.isFinite(savedAkhir) && savedAkhir > 0) {
+    return savedAkhir + Math.max(0, Number(rec.nominal_keringanan || 0));
+  }
+
+  const matched = matchPsbPaketFromList(rec.paket, paketList);
+  if (matched) {
+    const calc = calculateCustomPsbPaket(matched, Boolean(rec.dapat_promo_pangkal || isPromoAktif));
+    if (calc.totalEfektif > 0) return calc.totalEfektif;
+  }
+
+  return 0;
+}
 
 export const PSB_JENJANG_OPTIONS = [
   'MTs / SMP',
@@ -177,6 +312,7 @@ export const PSB_STATUS_META: Record<
 
 export const PSB_TABLE_SQL = `CREATE TABLE IF NOT EXISTS psb_pendaftaran (
   id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
+  kode_unit text NOT NULL,
   no_registrasi text NOT NULL UNIQUE,
   tahun_psb integer NOT NULL DEFAULT 2027,
   status text NOT NULL DEFAULT 'menunggu_verifikasi',
@@ -184,6 +320,7 @@ export const PSB_TABLE_SQL = `CREATE TABLE IF NOT EXISTS psb_pendaftaran (
   kamar_rencana text DEFAULT '',
   rencana_tgl_masuk date,
   nama_lengkap text NOT NULL,
+  nik text,
   jk text NOT NULL DEFAULT 'L',
   tempat_lahir text DEFAULT '',
   tgl_lahir date,
@@ -199,11 +336,11 @@ export const PSB_TABLE_SQL = `CREATE TABLE IF NOT EXISTS psb_pendaftaran (
   provinsi text DEFAULT '',
   kode_pos text DEFAULT '',
   dapat_promo_pangkal boolean NOT NULL DEFAULT true,
-  total_biaya_awal integer NOT NULL DEFAULT 850000,
+  total_biaya_awal integer NOT NULL DEFAULT 0,
   nominal_keringanan integer NOT NULL DEFAULT 0,
   catatan_keringanan text DEFAULT '',
-  total_biaya_akhir integer NOT NULL DEFAULT 850000,
-  dp_nominal integer NOT NULL DEFAULT 500000,
+  total_biaya_akhir integer NOT NULL DEFAULT 0,
+  dp_nominal integer NOT NULL DEFAULT 0,
   dp_terbayar integer NOT NULL DEFAULT 0,
   pelunasan_terbayar integer NOT NULL DEFAULT 0,
   bukti_dp_url text DEFAULT '',
@@ -427,7 +564,7 @@ export async function fetchPsbRecords(kodeUnit?: string): Promise<{
   tableMissing: boolean;
 }> {
   const localRows = readLocalPsb().filter((r) =>
-    kodeUnit ? !r.kode_unit || r.kode_unit === kodeUnit : true
+    kodeUnit ? r.kode_unit === kodeUnit : true
   );
   try {
     let query = supabase
@@ -499,11 +636,21 @@ export async function savePsbRecord(record: PsbPendaftaranRecord): Promise<{
   }
 }
 
-export async function deletePsbRecord(id: string): Promise<void> {
+export async function deletePsbRecord(id: string, kodeUnit?: string): Promise<void> {
   const local = readLocalPsb();
-  writeLocalPsb(local.filter((r) => r.id !== id));
+  writeLocalPsb(
+    local.filter((r) => {
+      if (r.id !== id) return true;
+      if (kodeUnit && r.kode_unit && r.kode_unit !== kodeUnit) return true;
+      return false;
+    })
+  );
   try {
-    await supabase.from('psb_pendaftaran').delete().eq('id', id);
+    let query = supabase.from('psb_pendaftaran').delete().eq('id', id);
+    if (kodeUnit) {
+      query = query.eq('kode_unit', kodeUnit);
+    }
+    await query;
   } catch {
     // local already updated
   }

@@ -214,10 +214,10 @@ function computePsbPaketTotals(paket: PsbPaketCustom): { totalNormal: number; to
   return { totalNormal, totalPromo };
 }
 
-function readPsbPaketLocal(): PsbPaketCustom[] | null {
-  if (typeof window === 'undefined') return null;
+function readPsbPaketLocal(kodeUnit?: string): PsbPaketCustom[] | null {
+  if (typeof window === 'undefined' || !kodeUnit) return null;
   try {
-    const raw = window.localStorage.getItem(PSB_PAKET_LOCAL_KEY);
+    const raw = window.localStorage.getItem(`${PSB_PAKET_LOCAL_KEY}__${kodeUnit}`);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) && parsed.length > 0 ? parsed : null;
@@ -226,10 +226,10 @@ function readPsbPaketLocal(): PsbPaketCustom[] | null {
   }
 }
 
-function writePsbPaketLocal(list: PsbPaketCustom[]): void {
-  if (typeof window === 'undefined') return;
+function writePsbPaketLocal(list: PsbPaketCustom[], kodeUnit?: string): void {
+  if (typeof window === 'undefined' || !kodeUnit) return;
   try {
-    window.localStorage.setItem(PSB_PAKET_LOCAL_KEY, JSON.stringify(list));
+    window.localStorage.setItem(`${PSB_PAKET_LOCAL_KEY}__${kodeUnit}`, JSON.stringify(list));
   } catch {
     // ignore storage quota errors
   }
@@ -1335,7 +1335,7 @@ export default function PengaturanPage() {
     };
 
     const hasDbPaketCol = Object.prototype.hasOwnProperty.call(rowObj, 'psb_paket_list');
-    const rawPaketList = hasDbPaketCol ? rowObj.psb_paket_list : readPsbPaketLocal();
+    const rawPaketList = hasDbPaketCol ? rowObj.psb_paket_list : readPsbPaketLocal(kodeUnit);
     const resolvedPaketList = normalizePsbPaketList(rawPaketList, nextForm.aturan_operasional.pendaftaran);
 
     const rawSisaKuota = Number(rowObj.sisa_kuota_promo);
@@ -1583,7 +1583,7 @@ export default function PengaturanPage() {
         }
         setSaving(false);
         writeExtendedLocal(ext);
-        writePsbPaketLocal(psbPaketList);
+        writePsbPaketLocal(psbPaketList, kodeUnit);
         writeTemaLocal(formData.aturan_operasional.tema);
         writeTemaModeOverride(null);
         applyThemeToDocument(formData.aturan_operasional.tema, { logoUrl: formData.logo_url });
@@ -1617,7 +1617,7 @@ export default function PengaturanPage() {
         await cascadeRenameKamarInDatabase(renames, kodeUnit);
       }
       writeExtendedLocal(ext);
-      writePsbPaketLocal(psbPaketList);
+      writePsbPaketLocal(psbPaketList, kodeUnit);
       writeTemaLocal(formData.aturan_operasional.tema);
       writeTemaModeOverride(null);
       applyThemeToDocument(formData.aturan_operasional.tema, { logoUrl: formData.logo_url });
@@ -1644,7 +1644,7 @@ export default function PengaturanPage() {
 
     setSaving(false);
     writeExtendedLocal(ext);
-    writePsbPaketLocal(psbPaketList);
+    writePsbPaketLocal(psbPaketList, kodeUnit);
     writeTemaLocal(formData.aturan_operasional.tema);
     writeTemaModeOverride(null);
     applyThemeToDocument(formData.aturan_operasional.tema, { logoUrl: formData.logo_url });

@@ -34,9 +34,12 @@ import {
 import { formatRupiah } from '@/lib/laporan';
 import {
   compressBuktiTransfer,
+  normalizeTitleCaseFinal,
   normalizeWaNumber,
   PSB_JENJANG_OPTIONS,
+  PSB_PAKET_LOCAL_KEY,
   PSB_PROFIL_PONDOK,
+  toTitleCase,
   toWaMeDigits,
   type PsbPaket,
   type PsbPendaftaranRecord,
@@ -47,21 +50,6 @@ import { PsbPondokInfoCard, PsbPublicHeader } from '@/components/PsbPondokInfo';
 import { CustomDatePicker, CustomDropdown, ToastNotification } from '@/components/ui';
 
 const MIN_DP_BOOKING = 300000;
-const PSB_PAKET_LOCAL_KEY = 'siap_psb_paket_list_v1';
-
-/**
- * Mengubah huruf awal tiap kata menjadi kapital sambil mempertahankan spasi
- * agar tidak mengganggu posisi kursor saat mengetik.
- */
-function toTitleCase(raw: string): string {
-  return raw
-    .toLowerCase()
-    .replace(/(^|[\s\-/])([a-z])/g, (_match, sep: string, ch: string) => `${sep}${ch.toUpperCase()}`);
-}
-
-function normalizeTitleCaseFinal(raw: string): string {
-  return toTitleCase(raw.replace(/\s+/g, ' ').trim());
-}
 
 interface PsbPaketCostItem {
   id: string;
@@ -143,12 +131,9 @@ function normalizePsbPaketList(raw: unknown, fallbackSkema: SkemaPendaftaranConf
 }
 
 function readPsbPaketLocal(kodeUnit?: string): PsbPaketCustom[] | null {
-  if (typeof window === 'undefined') return null;
+  if (typeof window === 'undefined' || !kodeUnit) return null;
   try {
-    const unitKey = kodeUnit ? `${PSB_PAKET_LOCAL_KEY}__${kodeUnit}` : '';
-    const raw =
-      (unitKey ? window.localStorage.getItem(unitKey) : null) ||
-      window.localStorage.getItem(PSB_PAKET_LOCAL_KEY);
+    const raw = window.localStorage.getItem(`${PSB_PAKET_LOCAL_KEY}__${kodeUnit}`);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) && parsed.length > 0 ? parsed : null;
@@ -269,23 +254,6 @@ export default function DaftarPublicForm({ unitKode = 'induk_putra' }: { unitKod
     let active = true;
     const fetchKuotaTerpakai = async (fallbackRecords: PsbPendaftaranRecord[]): Promise<number> => {
       try {
-        const { data: rpcData, error: rpcError } = await supabase.rpc('get_psb_kuota_terpakai');
-        if (!rpcError && rpcData !== null && rpcData !== undefined) {
-          const parsed =
-            typeof rpcData === 'number'
-              ? rpcData
-              : typeof rpcData === 'string' && rpcData.trim() !== ''
-              ? Number(rpcData)
-              : NaN;
-          if (Number.isFinite(parsed) && parsed >= 0) {
-            return parsed;
-          }
-        }
-      } catch {
-        // lanjut ke fallback query tabel psb_pendaftaran
-      }
-
-      try {
         const { data: rows, error: rowsErr } = await supabase
           .from('psb_pendaftaran')
           .select('id, status')
@@ -307,7 +275,7 @@ export default function DaftarPublicForm({ unitKode = 'induk_putra' }: { unitKod
     };
 
     const loadInit = async () => {
-      const localExt = readExtendedLocal();
+      const localExt = lockedUnit === 'induk_putra' ? readExtendedLocal() : null;
       const [setRes] = await Promise.all([
         supabase.from('pengaturan_aplikasi').select('*').eq('kode_unit', lockedUnit).maybeSingle(),
       ]);
@@ -319,9 +287,18 @@ export default function DaftarPublicForm({ unitKode = 'induk_putra' }: { unitKod
       const row = (setRes.data || {}) as Record<string, unknown>;
       if (typeof row.sisa_kuota_promo === 'number' && Number.isFinite(row.sisa_kuota_promo)) {
         setDbSisaKuotaPromo(Math.max(0, row.sisa_kuota_promo));
+      } else if (
+        typeof row.sisa_kuota_promo === 'string' &&
+        row.sisa_kuota_promo.trim() !== '' &&
+        Number.isFinite(Number(row.sisa_kuota_promo))
+      ) {
+        setDbSisaKuotaPromo(Math.max(0, Number(row.sisa_kuota_promo)));
+      } else {
+        setDbSisaKuotaPromo(null);
       }
+      const hasDbAturan = Boolean(row.aturan_operasional && typeof row.aturan_operasional === 'object');
       const mergedAturan = mergeAturanOperasional(
-        row.aturan_operasional ?? localExt?.aturan_operasional
+        hasDbAturan ? row.aturan_operasional : localExt?.aturan_operasional
       );
       setSkema(mergedAturan.pendaftaran);
       const hasDbPaketCol = Object.prototype.hasOwnProperty.call(row, 'psb_paket_list');
@@ -334,13 +311,11 @@ export default function DaftarPublicForm({ unitKode = 'induk_putra' }: { unitKod
           normalizedPakets.some((p) => p.aktif && p.id === prev) ? prev : firstActive.id
         );
       }
-      const rawAturanObj =
-        (row.aturan_operasional && typeof row.aturan_operasional === 'object'
-          ? (row.aturan_operasional as Record<string, unknown>)
-          : undefined) ||
-        (localExt?.aturan_operasional && typeof localExt.aturan_operasional === 'object'
-          ? (localExt.aturan_operasional as unknown as Record<string, unknown>)
-          : undefined);
+      const rawAturanObj = hasDbAturan
+        ? (row.aturan_operasional as Record<string, unknown>)
+        : localExt?.aturan_operasional && typeof localExt.aturan_operasional === 'object'
+        ? (localExt.aturan_operasional as unknown as Record<string, unknown>)
+        : undefined;
       const unitProfilDefaults = buildDefaultProfilPondokForUnit(
         lockedUnit,
         typeof row.alamat_lengkap === 'string' ? row.alamat_lengkap : undefined,
@@ -550,6 +525,11 @@ export default function DaftarPublicForm({ unitKode = 'induk_putra' }: { unitKod
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
+    if (!Number.isFinite(selectedBilling.totalEfektif) || selectedBilling.totalEfektif <= 0) {
+      setErrorMsg('Total biaya paket pendaftaran tidak valid. Mohon hubungi admin PSB unit ini.');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
     if (!buktiUrl) {
       setErrorMsg('Mohon unggah foto/screenshot bukti transfer DP terlebih dahulu.');
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -635,7 +615,7 @@ export default function DaftarPublicForm({ unitKode = 'induk_putra' }: { unitKod
     const waText = encodeURIComponent(
       `Assalamu'alaikum Admin PSB ${pengaturan.nama_pesantren}.\nSaya wali santri telah mengirim pendaftaran online:\n` +
         `• No. Registrasi: ${submittedRecord.no_registrasi}\n` +
-        `• Nama Calon Santri: ${submittedRecord.nama_lengkap}\n` +
+        `• Nama Calon Santri: ${toTitleCase(submittedRecord.nama_lengkap)}\n` +
         `• Paket: ${submittedRecord.paket}\n` +
         `• Transfer DP: ${formatRupiah(submittedRecord.dp_nominal)}\n` +
         `• Tanggal Daftar: ${submittedRecord.rencana_tgl_masuk}\n` +

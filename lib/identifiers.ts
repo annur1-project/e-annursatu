@@ -94,7 +94,7 @@ export async function requestNextNoRegistrasi(
     }
     const code = typeof data === 'string' ? data.trim() : String(data || '').trim();
     const expectedPrefix = `PSB-${getUnitShortCode(unit)}-${tahun2Digit}-`;
-    if (!code || !code.startsWith('PSB-')) {
+    if (!code || !code.startsWith(expectedPrefix)) {
       return {
         noRegistrasi: null,
         error: `Nomor registrasi tidak valid (diharapkan awalan ${expectedPrefix}).`,

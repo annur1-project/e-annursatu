@@ -1070,7 +1070,10 @@ function createMockSupabaseClient(): SupabaseClient {
         return { data: `${yy}${String(nextSeq).padStart(4, '0')}`, error: null };
       }
       if (fnName === 'generate_next_no_registrasi') {
-        const unit = normalizeUnitKode(params?.p_kode_unit) || 'induk_putra';
+        const unit = normalizeUnitKode(params?.p_kode_unit);
+        if (!unit) {
+          return { data: null, error: { message: 'kode_unit tidak valid untuk generate nomor registrasi PSB.' } };
+        }
         const yy = String(params?.p_tahun_2digit || new Date().getFullYear()).slice(-2).padStart(2, '0');
         const key = `${unit}:${yy}`;
         const short = getUnitShortCode(unit);
@@ -1097,6 +1100,15 @@ function createMockSupabaseClient(): SupabaseClient {
         if (rawNik && rawNik.length !== 16) {
           return { data: null, error: { message: 'NIK harus terdiri dari tepat 16 digit angka.' } };
         }
+        const totalAwal = Number(payload.total_biaya_awal);
+        const totalAkhir = Number(payload.total_biaya_akhir);
+        const dpNominal = Number(payload.dp_nominal);
+        if (!Number.isFinite(totalAwal) || totalAwal <= 0 || !Number.isFinite(totalAkhir) || totalAkhir <= 0) {
+          return { data: null, error: { message: 'Nominal biaya paket pendaftaran wajib diisi lebih dari 0.' } };
+        }
+        if (!Number.isFinite(dpNominal) || dpNominal < 0) {
+          return { data: null, error: { message: 'Nominal DP tidak valid.' } };
+        }
         const tahunPsb = Number(payload.tahun_psb || new Date().getFullYear());
         const yy = String(tahunPsb).slice(-2).padStart(2, '0');
         const key = `${unit}:${yy}`;
@@ -1113,6 +1125,11 @@ function createMockSupabaseClient(): SupabaseClient {
           nik: rawNik || null,
           no_registrasi: noReg,
           tahun_psb: tahunPsb,
+          total_biaya_awal: Math.round(totalAwal),
+          total_biaya_akhir: Math.round(totalAkhir),
+          dp_nominal: Math.round(dpNominal),
+          dp_terbayar: 0,
+          pelunasan_terbayar: 0,
           status: 'menunggu_verifikasi',
           created_at: new Date().toISOString(),
         };
